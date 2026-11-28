@@ -105,6 +105,21 @@ export const cvDraftSchema = z.object({
 });
 export type CvDraft = z.infer<typeof cvDraftSchema>;
 
+export const CV_VALIDATION_LIMITS = {
+  passChars: 60,
+  fieldChars: 200,
+  messageChars: 500,
+} as const;
+
+/** Bounded diagnostic metadata for the final failed extraction pass. */
+const cvValidationFailureSchema = z.object({
+  pass: z.string().max(CV_VALIDATION_LIMITS.passChars),
+  stage: z.enum(['schema', 'content', 'evidence']),
+  field: z.string().max(CV_VALIDATION_LIMITS.fieldChars),
+  message: z.string().max(CV_VALIDATION_LIMITS.messageChars),
+});
+export type CvValidationFailure = z.infer<typeof cvValidationFailureSchema>;
+
 export const cvDiagnosticsSchema = z.object({
   detected: nonNegativeInt,
   ambiguous: nonNegativeInt,
@@ -121,6 +136,7 @@ export const cvDiagnosticsSchema = z.object({
   ]),
   warnings: z.array(z.string().max(60)).max(20),
   errorCode: z.string().max(60).nullable(),
+  validationFailure: cvValidationFailureSchema.optional(),
   durationMs: nonNegativeInt,
 });
 export type CvDiagnostics = z.infer<typeof cvDiagnosticsSchema>;

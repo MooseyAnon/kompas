@@ -75,8 +75,8 @@ const output = {
     {
       title: lines[5],
       companyName: lines[6],
-      startDate: lines[7],
-      endDate: lines[8],
+      startDate: '2025-06',
+      endDate: '2025-09',
       experienceDetail: [lines[9]],
     },
     {
@@ -91,7 +91,7 @@ const output = {
     {
       schoolName: lines[14],
       startDate: lines[15],
-      endDate: lines[16],
+      endDate: null,
       qualifications: [lines[17]],
     },
     {
@@ -455,6 +455,138 @@ describe('LLM-first CV projection', () => {
     expect(inference.generate).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    ['Feb 2018 – Nov 2021', '2018-02', '2021-11'],
+    ['Apr – Aug 2019', '2019-04', '2019-08'],
+    ['Oct 2017 – Mar 2020', '2017-10', '2020-03'],
+    ['2020 – 2023', '2020', '2023'],
+    ['Jul 2022 – Present', '2022-07', null],
+    ['15 Feb 2018 – 20 Nov 2021', '2018-02-15', '2021-11-20'],
+    ['no dates stated', null, null],
+  ])(
+    'preserves proposed date precision in review candidates for %s',
+    async (source, startDate, endDate) => {
+      const inference = client((pass: string) => {
+        if (pass === 'employment') {
+          return {
+            experience: [{ ...output.experience[0], startDate, endDate }],
+          };
+        }
+
+        if (pass === 'education') {
+          return {
+            education: [{ ...output.education[0], startDate, endDate }],
+          };
+        }
+
+        return section(pass);
+      });
+
+      const { draft } = await interpretFullCv(
+        {
+          ...extracted,
+          blocks: [...extracted.blocks, { kind: 'line', text: source }],
+        },
+        inference,
+        new AbortController().signal,
+      );
+      expect(inference.generate).toHaveBeenCalledTimes(4);
+
+      for (const entry of draft.experiences.slice(0, 2)) {
+        expect(entry.startDate.value).toBe(startDate);
+        expect(entry.endDate.value).toBe(endDate);
+
+        if (startDate !== null) {
+          expect(entry.startDate.status).toBe('needs_review');
+        }
+
+        if (endDate !== null) {
+          expect(entry.endDate.status).toBe('needs_review');
+        }
+      }
+
+      for (const [request] of inference.generate.mock.calls.slice(1, 3)) {
+        expect(request.messages[0].content).toContain(
+          source === 'no dates stated'
+            ? 'no dates stated ->'
+            : `"${source}" ->`,
+        );
+        expect(request.messages[0].content).not.toContain('dates as written');
+      }
+    },
+  );
+
+  it.each([
+    ['employment', 'experience', 'Apr', '2021-11', 'startDate'],
+    ['employment', 'experience', '2020-15', '2021-11', 'startDate'],
+    ['employment', 'experience', '2020-06', '2019-08', 'endDate'],
+    ['education', 'education', '2019-02-29', '2021', 'startDate'],
+    ['education', 'education', '2020', 'present', 'endDate'],
+    ['education', 'education', '2023', '2020', 'endDate'],
+  ])(
+    'repairs invalid dates in %s: %s %s–%s',
+    async (pass, key, startDate, endDate, field) => {
+      const inference = client();
+      const generate = inference.generate.getMockImplementation();
+      assert(generate);
+
+      let invalidSent = false;
+      inference.generate.mockImplementation(async (request) => {
+        const result = await generate(request);
+
+        if (!invalidSent && request.messages[0].content.includes(`/${pass}.`)) {
+          invalidSent = true;
+          return {
+            ...result,
+            output: {
+              [key]: [
+                {
+                  ...(pass === 'employment'
+                    ? output.experience[0]
+                    : output.education[0]),
+                  startDate,
+                  endDate,
+                },
+              ],
+            },
+          };
+        }
+        return result;
+      });
+
+      await interpretFullCv(extracted, inference, new AbortController().signal);
+      expect(inference.generate).toHaveBeenCalledTimes(5);
+
+      const repairCall = inference.generate.mock.calls.find(
+        ([request]) => request.messages.length === 4,
+      );
+      assert(repairCall);
+
+      const [repair] = repairCall;
+      expect(repair.messages[3].content).toContain(`${key}.0.${field}`);
+      expect(repair.messages[2].content).toContain(startDate);
+    },
+  );
+
+  it('bounds date repair and reports the final invalid field', async () => {
+    const inference = client((pass: string) =>
+      pass === 'employment'
+        ? { experience: [{ ...output.experience[0], startDate: 'Apr' }] }
+        : section(pass),
+    );
+    await expect(
+      interpretFullCv(extracted, inference, new AbortController().signal),
+    ).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+      validationFailure: {
+        pass: 'employment',
+        stage: 'content',
+        field: 'experience.0.startDate',
+      },
+    });
+    expect(inference.generate).toHaveBeenCalledTimes(3);
+  });
+
   it('merges only each pass’s owned fields and combines duplicate skill context', async () => {
     const inference = client((pass: string) =>
       pass === 'skills-projects'
@@ -535,7 +667,7 @@ describe('LLM-first CV projection', () => {
       evidence: null,
     });
     expect(draft.experiences.map((e) => e.startDate.value)).toEqual([
-      'Jun 2025',
+      '2025-06',
       '2022',
       '2026',
       '2020',

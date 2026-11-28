@@ -3,129 +3,40 @@ import {
   getDocument,
   PasswordResponses,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import mammoth from 'mammoth';
-import JSZip from 'jszip';
 import {
   DOCUMENT_MAX_BYTES,
   SUPPORTED_DOCUMENT_TYPES,
 } from '../../../shared/contracts';
 
-export type ExtractionErrorCode =
-  | 'UNSUPPORTED_FORMAT'
-  | 'CORRUPT_DOCUMENT'
-  | 'ENCRYPTED_DOCUMENT'
-  | 'DOCUMENT_UNAVAILABLE'
-  | 'RESOURCE_LIMIT'
-  | 'CANCELLED'
-  | 'EXTRACTION_FAILED';
+import { extractDocx } from './extractors/docx';
+import {
+  check,
+  ExtractionError,
+  MAX_BLOCKS,
+  normalise,
+  type ExtractedDocument,
+  type ExtractionAdapter,
+  type TextBlock,
+} from './extractors/shared';
 
-/** Typed extraction failure; `message` equals `code` so it is safe to log. */
-export class ExtractionError extends Error {
-  constructor(readonly code: ExtractionErrorCode) {
-    super(code);
-  }
-}
-
-export interface TextBlock {
-  text: string;
-  kind: 'line' | 'paragraph' | 'heading';
-  page?: number;
-  paragraph?: number;
-}
-
-export interface ExtractedDocument {
-  adapterId: string;
-  adapterVersion: string;
-  blocks: TextBlock[];
-  text: string;
-  quality: 'usable' | 'insufficient_text' | 'partial';
-  warnings: string[];
-  pageCount?: number;
-}
-
-/** Converts the bytes of one supported media type into bounded text blocks. */
-export interface ExtractionAdapter {
-  mediaType: string;
-  id: string;
-  extract(bytes: Uint8Array, signal?: AbortSignal): Promise<ExtractedDocument>;
-}
+export {
+  ExtractionError,
+  type ExtractionErrorCode,
+  type TextBlock,
+  type ExtractedDocument,
+  type ExtractionAdapter,
+} from './extractors/shared';
 
 type PdfDocument = Awaited<ReturnType<typeof getDocument>['promise']>;
 type PdfPage = Awaited<ReturnType<PdfDocument['getPage']>>;
-type ZipEntry = JSZip.JSZipObject;
 
-const ADAPTER_VERSION = '1';
-
-const MAX_TEXT = 120_000;
-const MAX_BLOCKS = 3000;
 const MAX_PAGES = 60;
-const MAX_WARNINGS = 20;
-const MAX_ZIP_ENTRIES = 150;
-const MAX_UNCOMPRESSED = 32 * 1024 * 1024;
 
 /** Vertical distance (PDF units) beyond which text items start a new line. */
 const LINE_BREAK_Y_TOLERANCE = 3;
 
 /** Leftward jump (PDF units) treated as a return to the start of a line. */
 const BACKWARD_JUMP_X_TOLERANCE = 10;
-
-const DOCX_REQUIRED_ENTRIES = ['word/document.xml', '[Content_Types].xml'];
-
-function check(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new ExtractionError('CANCELLED');
-}
-
-function classifyQuality(
-  text: string,
-  warnings: string[],
-): ExtractedDocument['quality'] {
-  if (!text) return 'insufficient_text';
-  if (warnings.includes('truncated')) return 'partial';
-
-  return 'usable';
-}
-
-/**
- * Collapse whitespace, drop empty blocks and enforce the block/text budgets.
- * Appends `truncated` / `scanned_or_image_only` to `warnings` as applicable.
- */
-function normalise(
-  id: string,
-  blocks: TextBlock[],
-  warnings: string[],
-  pageCount?: number,
-): ExtractedDocument {
-  const bounded: TextBlock[] = [];
-  let length = 0;
-
-  for (const block of blocks) {
-    const text = block.text.replace(/\s+/g, ' ').trim();
-    if (!text) continue;
-
-    const exceedsBudget =
-      bounded.length >= MAX_BLOCKS || length + text.length > MAX_TEXT;
-    if (exceedsBudget) {
-      warnings.push('truncated');
-      break;
-    }
-
-    bounded.push({ ...block, text });
-    length += text.length + 1;
-  }
-
-  const text = bounded.map((b) => b.text).join('\n');
-  if (!text) warnings.push('scanned_or_image_only');
-
-  return {
-    adapterId: id,
-    adapterVersion: ADAPTER_VERSION,
-    blocks: bounded,
-    text,
-    quality: classifyQuality(text, warnings),
-    warnings: [...new Set(warnings)].slice(0, MAX_WARNINGS),
-    ...(pageCount === undefined ? {} : { pageCount }),
-  };
-}
 
 /**
  * Group one page's positioned text items into `line` blocks appended to
@@ -250,86 +161,12 @@ export class PdfExtractionAdapter implements ExtractionAdapter {
   }
 }
 
-/**
- * JSZip keeps the central-directory size on a private field. An entry without
- * it is treated as over the limit so unknown sizes are never trusted.
- */
-function declaredUncompressedSize(entry: ZipEntry): number {
-  const internal = entry as unknown as {
-    _data?: { uncompressedSize?: number };
-  };
-
-  return internal._data?.uncompressedSize ?? MAX_UNCOMPRESSED + 1;
-}
-
-/** Reject zip bombs, path traversal and archives missing DOCX parts. */
-function assertSafeDocxArchive(zip: JSZip): void {
-  const entries = Object.values(zip.files).filter((entry) => !entry.dir);
-
-  const hasUnsafePath = entries.some(
-    (entry) => entry.name.includes('..') || entry.name.startsWith('/'),
-  );
-  if (entries.length > MAX_ZIP_ENTRIES || hasUnsafePath) {
-    throw new ExtractionError('RESOURCE_LIMIT');
-  }
-
-  let inflated = 0;
-  for (const entry of entries) {
-    inflated += declaredUncompressedSize(entry);
-    if (inflated > MAX_UNCOMPRESSED) {
-      throw new ExtractionError('RESOURCE_LIMIT');
-    }
-  }
-
-  if (!DOCX_REQUIRED_ENTRIES.every((name) => zip.file(name))) {
-    throw new ExtractionError('CORRUPT_DOCUMENT');
-  }
-}
-
-async function loadZip(bytes: Uint8Array): Promise<JSZip> {
-  try {
-    // CRC validation inflates every entry before we can enforce size limits.
-    return await JSZip.loadAsync(bytes);
-  } catch {
-    throw new ExtractionError('CORRUPT_DOCUMENT');
-  }
-}
-
-/** DOCX raw-text extraction via mammoth, after archive safety checks. */
 export class DocxExtractionAdapter implements ExtractionAdapter {
   readonly mediaType = SUPPORTED_DOCUMENT_TYPES[1].mediaType;
   readonly id = 'mammoth';
 
-  async extract(
-    bytes: Uint8Array,
-    signal?: AbortSignal,
-  ): Promise<ExtractedDocument> {
-    check(signal);
-
-    const zip = await loadZip(bytes);
-    assertSafeDocxArchive(zip);
-    check(signal);
-
-    try {
-      const result = await mammoth.extractRawText({
-        buffer: Buffer.from(bytes),
-      });
-      check(signal);
-
-      const blocks: TextBlock[] = result.value
-        .split(/\n+/)
-        .map((text, paragraph) => ({
-          text,
-          kind: 'paragraph' as const,
-          paragraph,
-        }));
-      const warnings = result.messages.length ? ['format_warning'] : [];
-
-      return normalise(this.id, blocks, warnings);
-    } catch {
-      if (signal?.aborted) throw new ExtractionError('CANCELLED');
-      throw new ExtractionError('CORRUPT_DOCUMENT');
-    }
+  extract(bytes: Uint8Array, signal?: AbortSignal): Promise<ExtractedDocument> {
+    return extractDocx(bytes, signal);
   }
 }
 

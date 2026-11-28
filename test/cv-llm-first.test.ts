@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { assert, describe, expect, it, vi } from 'vitest';
 import {
   jsonSchemaObjectSchema,
   type JsonValue,
@@ -339,7 +339,7 @@ describe('LLM-first CV projection', () => {
     await expect(
       interpretFullCv(extracted, inference, new AbortController().signal),
     ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
-    expect(inference.generate).toHaveBeenCalledTimes(3);
+    expect(inference.generate).toHaveBeenCalledTimes(4);
   });
 
   it.each([
@@ -359,7 +359,7 @@ describe('LLM-first CV projection', () => {
       4,
     ],
   ])(
-    'rejects an invalid %s section immediately',
+    'rejects an invalid %s section after one corrective retry',
     async (pass, invalid, calls) => {
       const inference = client((name: string) =>
         name === pass ? invalid : section(name),
@@ -367,7 +367,7 @@ describe('LLM-first CV projection', () => {
       await expect(
         interpretFullCv(extracted, inference, new AbortController().signal),
       ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
-      expect(inference.generate).toHaveBeenCalledTimes(calls);
+      expect(inference.generate).toHaveBeenCalledTimes(calls + 1);
       const request = inference.generate.mock.calls[calls - 1][0];
       if (request.responseFormat?.type !== 'json_schema')
         throw new Error('Missing section schema');
@@ -376,6 +376,84 @@ describe('LLM-first CV projection', () => {
       ).toBe(false);
     },
   );
+
+  it('repairs contact and evidence issues together, then continues the remaining passes', async () => {
+    const inference = client();
+    const generate = inference.generate.getMockImplementation();
+    assert(generate);
+
+    inference.generate.mockImplementationOnce(async (request) => ({
+      ...(await generate(request)),
+      output: {
+        ...section('personal'),
+        email: 'LinkedIn Email Portfolio',
+        inferences: [
+          {
+            ...output.inferences[0],
+            evidence: '[paragraph 99] Cardiff University',
+          },
+        ],
+      },
+    }));
+
+    const { draft } = await interpretFullCv(
+      extracted,
+      inference,
+      new AbortController().signal,
+    );
+    expect(inference.generate).toHaveBeenCalledTimes(5);
+
+    const [first, repair] = inference.generate.mock.calls.map(
+      ([request]) => request,
+    );
+    expect(first.messages).toHaveLength(2);
+    expect(repair.messages).toHaveLength(4);
+    expect(repair.messages[2]).toMatchObject({ role: 'assistant' });
+    expect(repair.messages[2].content).toContain('LinkedIn Email Portfolio');
+    expect(repair.messages[3].content).toContain('email');
+    expect(repair.messages[3].content).toContain('inferences.0.evidence');
+    assert(first.limits?.timeoutMs && repair.limits?.timeoutMs);
+    expect(repair.limits.timeoutMs).toBeLessThanOrEqual(first.limits.timeoutMs);
+    expect(draft.extras.email.value).toBe(output.email);
+  });
+
+  it('repairs a schema failure before validating personal details', async () => {
+    const inference = client();
+    const generate = inference.generate.getMockImplementation();
+    assert(generate);
+
+    inference.generate.mockImplementationOnce(async (request) => ({
+      ...(await generate(request)),
+      output: { ...section('personal'), summary: [] },
+    }));
+
+    const { draft } = await interpretFullCv(
+      extracted,
+      inference,
+      new AbortController().signal,
+    );
+
+    expect(inference.generate).toHaveBeenCalledTimes(5);
+    expect(inference.generate.mock.calls[1][0].messages[3].content).toContain(
+      '"stage":"schema","field":"summary"',
+    );
+    expect(draft.profile.summary.value).toBe(output.summary);
+  });
+
+  it('reports the final validation stage and field after the repair is exhausted', async () => {
+    const inference = client((pass: string) =>
+      pass === 'personal'
+        ? { ...section(pass), email: 'LinkedIn Email Portfolio' }
+        : section(pass),
+    );
+    await expect(
+      interpretFullCv(extracted, inference, new AbortController().signal),
+    ).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+      validationFailure: { pass: 'personal', stage: 'content', field: 'email' },
+    });
+    expect(inference.generate).toHaveBeenCalledTimes(2);
+  });
 
   it('merges only each pass’s owned fields and combines duplicate skill context', async () => {
     const inference = client((pass: string) =>
@@ -540,7 +618,7 @@ describe('LLM-first CV projection', () => {
         expect(inference.generate).toHaveBeenCalledTimes(4);
       } else {
         await expect(run).rejects.toMatchObject({ code: 'INVALID_EVIDENCE' });
-        expect(inference.generate).toHaveBeenCalledOnce();
+        expect(inference.generate).toHaveBeenCalledTimes(2);
       }
     },
   );
@@ -601,6 +679,74 @@ describe('LLM-first CV projection', () => {
     ).rejects.toMatchObject({ code: 'TIMEOUT' });
     expect(inference.generate).not.toHaveBeenCalled();
   });
+
+  it('honours cancellation before repairing invalid output', async () => {
+    const controller = new AbortController();
+    const inference = client({ ...section('personal'), email: 'invalid' });
+    const generate = inference.generate.getMockImplementation();
+    assert(generate);
+
+    inference.generate.mockImplementationOnce(async (request) => {
+      const result = await generate(request);
+      controller.abort();
+      return result;
+    });
+
+    await expect(
+      interpretFullCv(extracted, inference, controller.signal),
+    ).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(inference.generate).toHaveBeenCalledOnce();
+  });
+
+  it('does not repair a response received after the shared deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const deadlineAt = Date.now() + 1_000;
+      const inference = client({ ...section('personal'), email: 'invalid' });
+      const generate = inference.generate.getMockImplementation();
+      assert(generate);
+
+      inference.generate.mockImplementationOnce(async (request) => {
+        const result = await generate(request);
+        vi.setSystemTime(deadlineAt);
+        return result;
+      });
+
+      await expect(
+        interpretFullCv(
+          extracted,
+          inference,
+          new AbortController().signal,
+          deadlineAt,
+        ),
+      ).rejects.toMatchObject({ code: 'TIMEOUT' });
+      expect(inference.generate).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['INVALID_RESPONSE', 'INVALID_SCHEMA'] as const)(
+    'does not repair an inference-level %s failure',
+    async (code) => {
+      const inference = client();
+      inference.generate.mockResolvedValueOnce({
+        requestId: crypto.randomUUID(),
+        providerId: 'mock',
+        modelId: 'mock-cv',
+        status: 'failed',
+        output: null,
+        toolCalls: [],
+        usage: null,
+        error: { code, message: 'Structured output rejected.' },
+      });
+
+      await expect(
+        interpretFullCv(extracted, inference, new AbortController().signal),
+      ).rejects.toMatchObject({ code });
+      expect(inference.generate).toHaveBeenCalledOnce();
+    },
+  );
 
   it('cancels the full operation during a later pass', async () => {
     const controller = new AbortController();
@@ -735,7 +881,14 @@ describe('LLM-first CV projection', () => {
         }
         throw new Error('CV operation did not settle');
       };
-      expect((await settled()).diagnostics.errorCode).toBe('INVALID_EVIDENCE');
+      expect((await settled()).diagnostics).toMatchObject({
+        errorCode: 'INVALID_EVIDENCE',
+        validationFailure: {
+          pass: 'personal',
+          stage: 'evidence',
+          field: 'inferences.0.evidence',
+        },
+      });
       expect(legacySpy).not.toHaveBeenCalled();
       const legacy = parseCv(extracted).draft;
       legacySpy.mockClear();
@@ -749,8 +902,16 @@ describe('LLM-first CV projection', () => {
       inference = client();
       service = new CvImportsService(repo, reader, inference);
       expect(service.get(first.id).draft?.parserVersion).toBe('cv-v1');
+      expect(service.get(first.id).diagnostics.validationFailure).toMatchObject(
+        {
+          pass: 'personal',
+          stage: 'evidence',
+          field: 'inferences.0.evidence',
+        },
+      );
       service.retry(first.id);
       const fresh = await settled();
+      expect(fresh.diagnostics.validationFailure).toBeUndefined();
       expect(fresh.draft?.parserVersion).toBe(FULL_CV_VERSION);
       expect(fresh.draft?.modelProvenance?.providerId).toBe('mock');
       expect(reader.extract).toHaveBeenCalledTimes(3);

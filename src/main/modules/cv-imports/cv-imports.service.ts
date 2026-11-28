@@ -240,4 +240,8 @@ function markFailed(item: CvImport, error: unknown): void {
       : 'MODEL_FAILED';
   item.diagnostics.modelStatus =
     error instanceof ExtractionError ? 'not_needed' : 'failed';
+
+  if (error instanceof CvModelError && error.validationFailure) {
+    item.diagnostics.validationFailure = error.validationFailure;
+  }
 }

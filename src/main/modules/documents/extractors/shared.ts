@@ -66,6 +66,7 @@ export function normalise(
   blocks: TextBlock[],
   warnings: string[],
   pageCount?: number,
+  adapterVersion = ADAPTER_VERSION,
 ): ExtractedDocument {
   const bounded: TextBlock[] = [];
   let length = 0;
@@ -90,7 +91,7 @@ export function normalise(
 
   return {
     adapterId: id,
-    adapterVersion: ADAPTER_VERSION,
+    adapterVersion,
     blocks: bounded,
     text,
     quality: classifyQuality(text, warnings),

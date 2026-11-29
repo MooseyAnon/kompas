@@ -216,6 +216,8 @@ describe('inference telemetry privacy', () => {
       priority: 'normal',
       attemptsMade: 1,
       retriesUsed: 0,
+      transientRetriesUsed: 0,
+      invalidOutputRetriesUsed: 0,
       queueDepth: 0,
     });
   });

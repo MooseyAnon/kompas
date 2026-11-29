@@ -481,8 +481,11 @@ export const generationResultSchema = z.object({
   usage: usageSchema,
   error: inferenceErrorSchema.optional(),
   /** Logical-entry retry accounting; absent on low-level worker results. */
-  attemptsMade: z.number().int().nonnegative().max(3).optional(),
+  attemptsMade: z.number().int().nonnegative().max(4).optional(),
+  /** Caller-configured transient retries; excludes the invalid-output retry. */
   maxRetries: z.number().int().min(0).max(2).optional(),
+  /** One inference-owned retry shared by INVALID_RESPONSE and INVALID_SCHEMA. */
+  invalidOutputRetriesUsed: z.number().int().min(0).max(1).optional(),
   lastErrorCode: inferenceErrorCodeSchema.optional(),
 });
 export type GenerationResult = z.infer<typeof generationResultSchema>;

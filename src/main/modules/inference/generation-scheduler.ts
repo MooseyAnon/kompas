@@ -22,6 +22,10 @@ export type GenerationEntry = GenerationRequestInput & {
   telemetryOperation?: string;
   execution: {
     priority: GenerationPriority;
+    /**
+     * Transient retries only; inference owns one additional invalid-output
+     * retry, even when maxRetries is zero. Tool runs are never replayed.
+     */
     retry?: { maxRetries: 0 | 1 | 2 };
     signal?: AbortSignal;
     onEvent?: (event: GenerationEvent) => void;
@@ -35,6 +39,8 @@ type DispatchGeneration = (
   timeoutMs: number,
 ) => Promise<GenerationResult>;
 
+type RetryKind = 'transient' | 'invalid_output';
+
 interface Scheduled {
   entry: GenerationEntry;
   id: string;
@@ -42,6 +48,8 @@ interface Scheduled {
   enqueuedAt: number;
   dispatchedAt: number | null;
   attemptsMade: number;
+  transientRetriesUsed: number;
+  invalidOutputRetriesUsed: number;
   controller: AbortController;
   timer: ReturnType<typeof setTimeout>;
   detach: () => void;
@@ -73,6 +81,14 @@ const TRANSIENT_ERROR_CODES = new Set<InferenceErrorCode>([
   'WORKER_UNAVAILABLE',
   'TIMEOUT',
 ]);
+
+const INVALID_OUTPUT_ERROR_CODES = new Set<InferenceErrorCode>([
+  'INVALID_RESPONSE',
+  'INVALID_SCHEMA',
+]);
+
+/** Shared across both output error codes and never reset by transient retries. */
+const MAX_INVALID_OUTPUT_RETRIES = 1;
 
 const DEFAULT_MAX_RETRIES = 2;
 
@@ -205,6 +221,8 @@ export class GenerationScheduler {
       enqueuedAt: Date.now(),
       dispatchedAt: null,
       attemptsMade: 0,
+      transientRetriesUsed: 0,
+      invalidOutputRetriesUsed: 0,
       controller: new AbortController(),
       timer: setTimeout(() => this.abort(id, true), timeoutMs),
       detach: () => {},
@@ -276,64 +294,80 @@ export class GenerationScheduler {
   // --- execution ------------------------------------------------------------
 
   /**
-   * Dispatch with bounded retries for transient failures, within the
-   * request's overall deadline measured from when it was enqueued.
+   * Use independent retry budgets within the original deadline. Each retry
+   * spends exactly one budget, bounding tool-free entries to four attempts.
    */
   private async run(item: Scheduled): Promise<void> {
     const { entry, controller } = item;
-    const maxRetries = maxRetriesOf(entry);
-
-    // A tool run may have performed an external effect even if the worker crashes.
     const hasTools = !!entry.toolNames?.length;
-    const allowedRetries = hasTools ? 0 : maxRetries;
-    let lastCode: InferenceErrorCode = 'INTERNAL';
+    let retryKind: RetryKind | undefined;
 
-    for (let attempt = 0; attempt <= allowedRetries; attempt++) {
-      if (controller.signal.aborted) {
-        break;
-      }
-
+    while (!controller.signal.aborted) {
       const remainingMs = this.remainingMs(item);
       if (remainingMs < INFERENCE_LIMITS.minTimeoutMs) {
-        lastCode = 'TIMEOUT';
-        break;
+        this.finishUnsuccessful(item, 'TIMEOUT', false);
+        return;
       }
 
-      item.attemptsMade++;
-      const result = await this.attempt(item, remainingMs);
-      if (controller.signal.aborted) {
-        break;
-      }
+      const result = await this.attempt(item, remainingMs, retryKind);
+      if (controller.signal.aborted) return;
 
       if (result.status === 'completed' || result.status === 'cancelled') {
         this.finish(
           item,
-          { ...result, attemptsMade: item.attemptsMade, maxRetries },
+          result,
           result.status === 'completed' ? 'completed' : 'cancelled_active',
         );
         return;
       }
 
-      lastCode = result.error?.code ?? 'INTERNAL';
-      if (!TRANSIENT_ERROR_CODES.has(lastCode) || hasTools) {
-        this.finish(
-          item,
-          { ...result, attemptsMade: item.attemptsMade, maxRetries },
-          'failed',
-        );
+      const lastCode = result.error?.code ?? 'INTERNAL';
+      retryKind = this.nextRetryKind(item, lastCode);
+
+      if (!retryKind) {
+        const transientExhausted =
+          !hasTools &&
+          TRANSIENT_ERROR_CODES.has(lastCode) &&
+          item.transientRetriesUsed >= maxRetriesOf(entry);
+
+        if (transientExhausted) {
+          this.finishUnsuccessful(item, lastCode, true);
+        } else {
+          // Output retry exhaustion retains the final error and its details.
+          this.finish(item, result, 'failed');
+        }
         return;
       }
 
-      if (attempt === allowedRetries) {
-        break;
-      }
+      await backoff(
+        controller.signal,
+        RETRY_BACKOFF_STEP_MS * item.attemptsMade,
+      );
+    }
+  }
 
-      await backoff(controller.signal, RETRY_BACKOFF_STEP_MS * (attempt + 1));
+  private nextRetryKind(
+    item: Scheduled,
+    code: InferenceErrorCode,
+  ): RetryKind | undefined {
+    // A tool run may already have performed an external effect.
+    if (item.entry.toolNames?.length) return undefined;
+
+    if (
+      INVALID_OUTPUT_ERROR_CODES.has(code) &&
+      item.invalidOutputRetriesUsed < MAX_INVALID_OUTPUT_RETRIES
+    ) {
+      return 'invalid_output';
     }
 
-    if (!controller.signal.aborted) {
-      this.finishUnsuccessful(item, lastCode, allowedRetries);
+    if (
+      TRANSIENT_ERROR_CODES.has(code) &&
+      item.transientRetriesUsed < maxRetriesOf(item.entry)
+    ) {
+      return 'transient';
     }
+
+    return undefined;
   }
 
   private remainingMs(item: Scheduled): number {
@@ -347,12 +381,18 @@ export class GenerationScheduler {
   private async attempt(
     item: Scheduled,
     remainingMs: number,
+    retryKind: RetryKind | undefined,
   ): Promise<GenerationResult> {
     const { entry, id, controller } = item;
     const timeoutMs = Math.min(
       INFERENCE_LIMITS.maxTimeoutMs,
       Math.floor(remainingMs),
     );
+
+    // Backoff, cancellation, or deadline expiry alone must not spend a retry.
+    item.attemptsMade++;
+    if (retryKind === 'transient') item.transientRetriesUsed++;
+    if (retryKind === 'invalid_output') item.invalidOutputRetriesUsed++;
 
     try {
       return await this.dispatch(
@@ -395,12 +435,8 @@ export class GenerationScheduler {
   private finishUnsuccessful(
     item: Scheduled,
     lastCode: InferenceErrorCode,
-    allowedRetries: number,
+    exhausted: boolean,
   ): void {
-    const exhausted =
-      item.attemptsMade > 0 &&
-      TRANSIENT_ERROR_CODES.has(lastCode) &&
-      item.attemptsMade > allowedRetries;
     const code = exhausted ? 'RETRIES_EXHAUSTED' : lastCode;
     const result = failureResult(
       item.entry,
@@ -428,6 +464,13 @@ export class GenerationScheduler {
       return;
     }
 
+    const settledResult: GenerationResult = {
+      ...result,
+      attemptsMade: item.attemptsMade,
+      maxRetries: maxRetriesOf(item.entry),
+      invalidOutputRetriesUsed: item.invalidOutputRetriesUsed,
+    };
+
     item.settled = true;
     clearTimeout(item.timer);
     item.detach();
@@ -443,19 +486,19 @@ export class GenerationScheduler {
     this.record(
       item,
       stage,
-      result.error?.code ?? null,
-      result.lastErrorCode ?? null,
+      settledResult.error?.code ?? null,
+      settledResult.lastErrorCode ?? null,
     );
 
     try {
       item.entry.execution.onEvent?.(
-        toTerminalEvent(result, item.id, ++item.lastSeq),
+        toTerminalEvent(settledResult, item.id, ++item.lastSeq),
       );
     } catch {
       // A progress callback cannot change the settled result.
     }
 
-    item.resolve(result);
+    item.resolve(settledResult);
   }
 
   private rememberFinished(id: string): void {
@@ -495,6 +538,8 @@ export class GenerationScheduler {
         totalMs: Math.max(0, now - item.enqueuedAt),
         attemptsMade: item.attemptsMade,
         retriesUsed: Math.max(0, item.attemptsMade - 1),
+        transientRetriesUsed: item.transientRetriesUsed,
+        invalidOutputRetriesUsed: item.invalidOutputRetriesUsed,
         lastErrorCode,
       },
     });
@@ -600,6 +645,7 @@ function failureResult(
     error: { code, message },
     attemptsMade,
     maxRetries,
+    invalidOutputRetriesUsed: 0,
   };
 }
 
@@ -619,5 +665,6 @@ function cancelledResult(
     toolCalls: [],
     attemptsMade,
     maxRetries,
+    invalidOutputRetriesUsed: 0,
   };
 }

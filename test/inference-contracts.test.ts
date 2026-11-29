@@ -133,6 +133,33 @@ describe('inference request/result/event contracts', () => {
         .success,
     ).toBe(false);
   });
+
+  it('bounds additive retry accounting while retaining low-level result compatibility', () => {
+    const result = {
+      requestId: uuid(),
+      providerId: 'mock',
+      modelId: 'mock-static',
+      status: 'completed',
+      output: 'answer',
+      toolCalls: [],
+      usage: null,
+      attemptsMade: 4,
+      maxRetries: 2,
+      invalidOutputRetriesUsed: 1,
+    };
+
+    expect(generationResultSchema.safeParse(result).success).toBe(true);
+    for (const invalid of [
+      { attemptsMade: 5 },
+      { maxRetries: 3 },
+      { invalidOutputRetriesUsed: 2 },
+      { invalidOutputRetriesUsed: -1 },
+    ]) {
+      expect(
+        generationResultSchema.safeParse({ ...result, ...invalid }).success,
+      ).toBe(false);
+    }
+  });
 });
 
 describe('worker transport protocol v1', () => {

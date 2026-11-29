@@ -377,7 +377,7 @@ describe('LLM-first CV projection', () => {
     },
   );
 
-  it('repairs contact and evidence issues together, then continues the remaining passes', async () => {
+  it('repairs contact issues without including evidence mismatches in the repair', async () => {
     const inference = client();
     const generate = inference.generate.getMockImplementation();
     assert(generate);
@@ -411,7 +411,7 @@ describe('LLM-first CV projection', () => {
     expect(repair.messages[2]).toMatchObject({ role: 'assistant' });
     expect(repair.messages[2].content).toContain('LinkedIn Email Portfolio');
     expect(repair.messages[3].content).toContain('email');
-    expect(repair.messages[3].content).toContain('inferences.0.evidence');
+    expect(repair.messages[3].content).not.toContain('inferences.0.evidence');
     assert(first.limits?.timeoutMs && repair.limits?.timeoutMs);
     expect(repair.limits.timeoutMs).toBeLessThanOrEqual(first.limits.timeoutMs);
     expect(draft.extras.email.value).toBe(output.email);
@@ -711,15 +711,15 @@ describe('LLM-first CV projection', () => {
     }
   });
   it.each([
-    ['"[paragraph 1] Mechanical & Electrical Engineering Student"', true],
-    ['[paragraph 1] Mechanical & Electrical Engineering Student', true],
-    ['“[paragraph 1] Mechanical & Electrical Engineering Student”', true],
-    ['"[paragraph 1]"', false],
-    ['[paragraph 1]', false],
-    ['"[paragraph 1] Invented qualification"', false],
+    ['"[paragraph 1] Mechanical & Electrical Engineering Student"', 1],
+    ['[paragraph 99] Mechanical & Electrical Engineering Student', 1],
+    ['“[paragraph 1] Mechanical & Electrical Engineering Student”', 1],
+    ['"[paragraph 1]"', 0],
+    ['[paragraph 1]', 0],
+    ['"[paragraph 1] Invented qualification"', 0],
   ])(
-    'checks inference evidence against serialized CV text: %s',
-    async (evidence, valid) => {
+    'records confidence without an evidence-only retry or failure: %s',
+    async (evidence, confidenceScore) => {
       const source: ExtractedDocument = {
         ...extracted,
         blocks: [
@@ -744,36 +744,20 @@ describe('LLM-first CV projection', () => {
         inference,
         new AbortController().signal,
       );
-      if (valid) {
-        const { draft } = await run;
-        expect(draft.details?.inferences[0].evidence).toBe(evidence);
-        expect(inference.generate).toHaveBeenCalledTimes(4);
-      } else {
-        await expect(run).rejects.toMatchObject({ code: 'INVALID_EVIDENCE' });
-        expect(inference.generate).toHaveBeenCalledTimes(2);
-      }
+      const { draft } = await run;
+
+      expect(draft.details?.inferences[0]).toMatchObject({
+        evidence,
+        confidenceScore,
+      });
+
+      expect(inference.generate).toHaveBeenCalledTimes(4);
     },
   );
-  it('fails visibly on unavailable model, evidence mismatch, unsupported values, cancelled and oversize', async () => {
+  it('fails visibly on unavailable model, unsupported values, cancelled and oversize', async () => {
     await expect(
       interpretFullCv(extracted, undefined, new AbortController().signal),
     ).rejects.toMatchObject({ code: 'MODEL_UNAVAILABLE' });
-    await expect(
-      interpretFullCv(
-        extracted,
-        client((pass: string) =>
-          pass === 'personal'
-            ? {
-                ...section(pass),
-                inferences: [
-                  { ...output.inferences[0], evidence: 'invented quote' },
-                ],
-              }
-            : section(pass),
-        ),
-        new AbortController().signal,
-      ),
-    ).rejects.toMatchObject({ code: 'INVALID_EVIDENCE' });
     await expect(
       interpretFullCv(
         extracted,
@@ -995,9 +979,7 @@ describe('LLM-first CV projection', () => {
         pass === 'personal'
           ? {
               ...section(pass),
-              inferences: [
-                { ...output.inferences[0], evidence: 'unsupported quote' },
-              ],
+              email: 'invalid',
             }
           : section(pass),
       );
@@ -1014,11 +996,11 @@ describe('LLM-first CV projection', () => {
         throw new Error('CV operation did not settle');
       };
       expect((await settled()).diagnostics).toMatchObject({
-        errorCode: 'INVALID_EVIDENCE',
+        errorCode: 'INVALID_RESPONSE',
         validationFailure: {
           pass: 'personal',
-          stage: 'evidence',
-          field: 'inferences.0.evidence',
+          stage: 'content',
+          field: 'email',
         },
       });
       expect(legacySpy).not.toHaveBeenCalled();
@@ -1037,8 +1019,8 @@ describe('LLM-first CV projection', () => {
       expect(service.get(first.id).diagnostics.validationFailure).toMatchObject(
         {
           pass: 'personal',
-          stage: 'evidence',
-          field: 'inferences.0.evidence',
+          stage: 'content',
+          field: 'email',
         },
       );
       service.retry(first.id);
@@ -1046,6 +1028,9 @@ describe('LLM-first CV projection', () => {
       expect(fresh.diagnostics.validationFailure).toBeUndefined();
       expect(fresh.draft?.parserVersion).toBe(FULL_CV_VERSION);
       expect(fresh.draft?.modelProvenance?.providerId).toBe('mock');
+      expect(
+        repo.get(first.id)?.draft?.details?.inferences[0].confidenceScore,
+      ).toBe(1);
       expect(reader.extract).toHaveBeenCalledTimes(3);
       expect(legacySpy).not.toHaveBeenCalled();
       legacySpy.mockRestore();

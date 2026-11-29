@@ -50,6 +50,8 @@ const cvFieldInferenceSchema = z.object({
   value: z.string().max(300),
   reason: z.string().max(800),
   evidence: z.string().max(700),
+  /** Lexical evidence/source similarity, not inference correctness. */
+  confidenceScore: z.number().min(0).max(1).optional(),
 });
 
 /** Raw per-section text kept privately for review; not canonical data. */
@@ -91,6 +93,7 @@ export const cvDraftSchema = z.object({
     'cv-extract-full-v1',
     'cv-extract-four-pass-v2',
     'cv-extract-four-pass-v3',
+    'cv-extract-four-pass-v4',
   ]),
   adapterId: z.string().max(40),
   adapterVersion: z.string().max(20),

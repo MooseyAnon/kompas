@@ -14,8 +14,9 @@ import {
 import type { ExtractedDocument } from '../documents/extraction';
 import type { GenerationEntry } from '../inference/inference.service';
 import type { CvInferenceClient } from './model';
+import { sourceConfidence } from './source-confidence';
 
-export const FULL_CV_VERSION = 'cv-extract-four-pass-v3';
+export const FULL_CV_VERSION = 'cv-extract-four-pass-v4';
 export const CV_PARSE_TIMEOUT_MS = 180_000;
 
 const MIN_PASS_REMAINING_MS = 100;
@@ -346,26 +347,6 @@ const MAX_EXPERIENCES = 40;
 const normalized = (text: string) =>
   text.replace(/\s+/g, ' ').trim().toLocaleLowerCase();
 
-/** Inference evidence must be a literal source quote, optionally wrapped in quotation marks. */
-function matchesInferenceEvidence(evidence: string, source: string): boolean {
-  const matches = (value: string) =>
-    value.length > 0 &&
-    !/^\[(?:page \d+|paragraph \d+|line|paragraph|heading)\]$/.test(value) &&
-    source.includes(value);
-
-  if (matches(normalized(evidence))) return true;
-
-  const quoted = evidence.trim();
-  if (
-    (quoted.startsWith('"') && quoted.endsWith('"')) ||
-    (quoted.startsWith('“') && quoted.endsWith('”')) ||
-    (quoted.startsWith("'") && quoted.endsWith("'"))
-  )
-    return matches(normalized(quoted.slice(1, -1)));
-
-  return false;
-}
-
 /**
  * Wraps a model-proposed value as a candidate. Values not found in the source,
  * and all dates, are marked for review rather than treated as extracted facts.
@@ -617,12 +598,11 @@ async function runPass<T>(
   };
 }
 
-/** Report contact and evidence issues together for the single repair attempt. */
+/** Only malformed contact details trigger domain repair in the personal pass. */
 function validatePersonal(
-  personal: Pick<InterpretedCv, 'email' | 'phoneNumber' | 'inferences'>,
-  text: string,
+  personal: Pick<InterpretedCv, 'email' | 'phoneNumber'>,
 ): ValidationIssue[] {
-  const { email, phoneNumber, inferences } = personal;
+  const { email, phoneNumber } = personal;
   const issues: ValidationIssue[] = [];
 
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -643,19 +623,6 @@ function validatePersonal(
         'Use a phone number from the CV containing only digits, +, parentheses, ' +
         'dots, spaces or hyphens (5–80 characters), or null if absent.',
     });
-  }
-
-  const source = normalized(text);
-  for (const [index, item] of inferences.entries()) {
-    if (!matchesInferenceEvidence(item.evidence, source)) {
-      issues.push({
-        stage: 'evidence',
-        field: `inferences.${index}.evidence`,
-        message:
-          'Use an exact quote from the CV, including correct paragraph labels ' +
-          'if present, or remove the unsupported inference.',
-      });
-    }
   }
 
   return issues;
@@ -803,6 +770,12 @@ function buildDraft(
     summary.reasons = ['model_generated_summary'];
   }
 
+  const source = extracted.blocks.map((block) => block.text).join('\n');
+  const inferences = data.inferences.map((inference) => ({
+    ...inference,
+    confidenceScore: sourceConfidence(inference.evidence, source),
+  }));
+
   return {
     parserVersion: FULL_CV_VERSION,
     adapterId: extracted.adapterId,
@@ -835,7 +808,7 @@ function buildDraft(
         technologies: p.technologies,
       })),
       skills: skills.map((s) => s.extraInformation),
-      inferences: data.inferences,
+      inferences,
     },
   };
 }
@@ -899,9 +872,7 @@ export async function interpretFullCv(
     deadlineAt,
   };
 
-  const personal = await runPass(context, PASSES.personal, (data) =>
-    validatePersonal(data, text),
-  );
+  const personal = await runPass(context, PASSES.personal, validatePersonal);
 
   const employment = await runPass(context, PASSES.employment, (data) =>
     validateDates(data.experience, 'experience'),

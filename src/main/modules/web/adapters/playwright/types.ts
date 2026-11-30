@@ -38,6 +38,8 @@ export interface PageHandle {
   close(): Promise<void>;
 }
 
+export type BrowserStateMode = 'clean-slate' | 'persistent';
+
 export interface OpenPageOptions {
   signal: AbortSignal;
   /** Absolute `Date.now()` millisecond deadline shared with the caller. */
@@ -46,6 +48,8 @@ export interface OpenPageOptions {
   settleMs?: number;
   /** Smoke-only: permit loopback request URLs. Never set on production IPC. */
   allowLoopback?: boolean;
+  /** Defaults to clean-slate: a fresh, isolated context for this operation. */
+  stateMode?: BrowserStateMode;
 }
 
 /** Diagnostic browser inventory plus the browser the adapter would select. */
@@ -66,7 +70,7 @@ export interface BrowserEngine {
    * `launchVerified`.
    */
   inventory(options?: { verifyLaunch?: boolean }): Promise<BrowserInventory>;
-  /** Open an independent page in the shared context and navigate (SSRF-guarded). */
+  /** Open a page with the requested state isolation and navigate (SSRF-guarded). */
   open(url: string, options: OpenPageOptions): Promise<PageHandle>;
   /** Close any running browser and reject future opens. */
   shutdown?(): Promise<void>;

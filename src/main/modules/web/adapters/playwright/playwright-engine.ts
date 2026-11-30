@@ -1,10 +1,9 @@
-import type { BrowserContext, Page, Route } from 'playwright-core';
+import type { Page } from 'playwright-core';
 import type {
   BrowserInfo,
   WebBrowserId,
 } from '../../../../../shared/contracts';
 import { WEB_LIMITS } from '../../../../../shared/contracts';
-import { isAllowedRequestUrl } from '../../url-safety';
 import { WebError } from '../../web.error';
 import {
   createBrowserResolver,
@@ -12,13 +11,9 @@ import {
   type InstalledBrowser,
   type PlatformBrowserResolver,
 } from './browser-resolver';
-import type { BrowserIdentity } from './browser-identity';
-import {
-  applyUserAgent,
-  deriveBrowserIdentity,
-  launchPersistentBrowser,
-  type BrowserStateDeps,
-} from './browser-state';
+import { BrowserSession } from './browser-session';
+import { routeBrowserRequest } from './browser-routing';
+import type { BrowserOperation, BrowserStateDeps } from './browser-state';
 import {
   DUCKDUCKGO_EXTRACTION,
   SEARCH_READY_SELECTOR,
@@ -26,12 +21,14 @@ import {
 import type {
   BrowserEngine,
   BrowserInventory,
+  BrowserStateMode,
   OpenPageOptions,
   PageHandle,
   SearchExtraction,
 } from './types';
 
-export const BROWSER_IDLE_MS = 120_000;
+export { BROWSER_IDLE_MS } from './browser-session';
+
 const MAX_ACTIVE_PAGES = 2;
 const MAX_QUEUED_PAGES = 8;
 
@@ -43,12 +40,6 @@ const SEARCH_SETTLE_MS = 500;
 
 export interface PlaywrightEngineDeps extends BrowserStateDeps {
   resolver?: PlatformBrowserResolver;
-}
-
-interface RunningBrowser {
-  context: BrowserContext;
-  channel: string;
-  identity: Promise<BrowserIdentity>;
 }
 
 /**
@@ -70,158 +61,142 @@ export function createPlaywrightEngine(
 
 class PlaywrightEngine {
   private readonly resolver: PlatformBrowserResolver;
-  private running: RunningBrowser | undefined;
-  private launching: Promise<RunningBrowser> | undefined;
-  private closing: Promise<void> | undefined;
-  private idleTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly sessions: Record<BrowserStateMode, BrowserSession>;
   private stopped = false;
   /** Page slots currently held by open operations. */
   private active = 0;
-  private readonly pages = new Set<Page>();
+  private readonly cleanups = new Set<() => Promise<void>>();
   /** FIFO of slot grants for operations waiting on {@link MAX_ACTIVE_PAGES}. */
   private readonly waiting: Array<() => void> = [];
 
-  constructor(private readonly deps: PlaywrightEngineDeps) {
+  constructor(deps: PlaywrightEngineDeps) {
     this.resolver = deps.resolver ?? createBrowserResolver();
+    this.sessions = {
+      'clean-slate': new BrowserSession('clean-slate', deps),
+      persistent: new BrowserSession('persistent', deps),
+    };
   }
 
-  private throwIfStopped(): void {
-    if (this.stopped) throw new WebError('CANCELLED');
+  async inventory(
+    options: { verifyLaunch?: boolean } = {},
+  ): Promise<BrowserInventory> {
+    const installed = this.resolver.discover();
+    const selected = selectLaunchableBrowser(installed);
+    const verifyLaunch = options.verifyLaunch === true;
+    const verified =
+      verifyLaunch && selected?.channel
+        ? await this.sessions['clean-slate'].verifyLaunch(selected.channel)
+        : false;
+
+    const browsers = installed
+      .slice(0, WEB_LIMITS.maxBrowsers)
+      .map((browser) =>
+        describeBrowser(
+          browser,
+          verifyLaunch && browser.id === selected?.id,
+          verified,
+        ),
+      );
+
+    return {
+      browsers,
+      ...(selected ? { selectedId: selected.id } : {}),
+    };
   }
 
-  private clearIdleTimer(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = undefined;
-  }
-
-  private startIdleTimer(): void {
-    if (this.stopped || this.active !== 0 || !this.running) return;
-
-    this.clearIdleTimer();
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = undefined;
-      if (this.active === 0) void this.closeBrowser();
-    }, BROWSER_IDLE_MS);
-  }
-
-  private closeBrowser(): Promise<void> {
-    this.clearIdleTimer();
-    if (!this.running) return this.closing ?? Promise.resolve();
-
-    const instance = this.running;
-    this.running = undefined;
-    this.closing = instance.context
-      .close()
-      .catch(() => {})
-      .then(() => {
-        this.closing = undefined;
-      });
-
-    return this.closing;
-  }
-
-  private releaseSlot(): void {
-    this.active -= 1;
-    this.waiting[0]?.();
-    this.startIdleTimer();
-  }
-
-  private async launch(channel: string): Promise<BrowserContext> {
-    return launchPersistentBrowser(channel, this.deps);
-  }
-
-  /** Return a connected browser for `channel`, launching it at most once. */
-  private async acquireBrowser(channel: string): Promise<RunningBrowser> {
-    this.clearIdleTimer();
-    this.throwIfStopped();
-    if (this.closing) await this.closing;
-    this.throwIfStopped();
-
-    const reusable =
-      this.running?.channel === channel &&
-      this.running.context.browser()?.isConnected();
-    if (reusable) return this.running!;
-
-    if (this.running) {
-      // The installed-browser selection changed (or the process disconnected).
-      // Never tear down pages belonging to another in-flight operation.
-      if (this.pages.size > 0 || this.active > 1) {
-        throw new WebError('BROWSER_UNAVAILABLE');
-      }
-      await this.closeBrowser();
+  async open(url: string, options: OpenPageOptions): Promise<PageHandle> {
+    const selected = selectLaunchableBrowser(this.resolver.discover());
+    if (!selected?.channel) {
+      throw new WebError('BROWSER_UNAVAILABLE');
     }
 
-    this.throwIfStopped();
-    this.launching ??= this.startLaunch(channel);
+    const release = await this.reserve(options);
+    const session = this.sessions[options.stateMode ?? 'clean-slate'];
+    let retained = false;
+    let operation: BrowserOperation | undefined;
+    let page: Page | undefined;
+    let closed = false;
+    let cleanupPromise: Promise<void> | undefined;
 
-    const instance = await this.launching;
-    if (instance.channel !== channel) throw new WebError('BROWSER_UNAVAILABLE');
+    const onAbort = () => {
+      void cleanup();
+    };
 
-    return instance;
-  }
+    const cleanup = async () => {
+      if (closed) return cleanupPromise;
 
-  private startLaunch(channel: string): Promise<RunningBrowser> {
-    const pending: Promise<RunningBrowser> = this.launch(channel)
-      .then((context) => this.attachContext(context, channel))
-      .catch((error: unknown) => {
-        if (error instanceof WebError) throw error;
-        throw new WebError('BROWSER_LAUNCH_FAILED');
-      })
-      .finally(() => {
-        if (this.launching === pending) this.launching = undefined;
-      });
+      closed = true;
+      options.signal.removeEventListener('abort', onAbort);
 
-    return pending;
-  }
+      cleanupPromise = (async () => {
+        page?.removeListener('close', onAbort);
 
-  /** Guard a freshly launched context and make it the running browser. */
-  private async attachContext(
-    context: BrowserContext,
-    channel: string,
-  ): Promise<RunningBrowser> {
-    await this.closeIfStopped(context);
+        await operation?.close().catch(() => {});
+
+        this.cleanups.delete(cleanup);
+        if (retained) session.release();
+
+        release();
+      })();
+
+      return cleanupPromise;
+    };
 
     try {
-      // Page routing takes precedence. This strict fallback also guards
-      // the first popup request, which page.route cannot intercept.
-      await context.route('**/*', (route) => routeRequest(route));
+      this.assertUsable(options);
+      session.retain();
+      retained = true;
+
+      const state = await session.acquire(selected.channel, true);
+      this.assertUsable(options);
+
+      const identity = await state.identity;
+      this.assertUsable(options);
+
+      operation = state.createOperation(
+        identity,
+        options.allowLoopback === true,
+      );
+      this.cleanups.add(cleanup);
+      options.signal.addEventListener('abort', onAbort, { once: true });
+
+      page = await operation.openPage();
+      if (!closed) page.on('close', onAbort);
+
+      this.assertUsable(options);
+
+      await operation.applyIdentity(page);
+      this.assertUsable(options);
+
+      const handle = await navigate(page, selected, url, options);
+
+      return { ...handle, close: cleanup };
     } catch (error) {
-      await context.close().catch(() => {});
+      await cleanup();
       throw error;
     }
-
-    await this.closeIfStopped(context);
-
-    const instance: RunningBrowser = {
-      context,
-      channel,
-      identity: deriveBrowserIdentity(context),
-    };
-    context.on('close', () => {
-      if (this.running === instance) {
-        this.running = undefined;
-        this.clearIdleTimer();
-      }
-    });
-    this.running = instance;
-
-    return instance;
   }
 
-  private async closeIfStopped(context: BrowserContext): Promise<void> {
-    if (!this.stopped) return;
+  async shutdown(): Promise<void> {
+    this.stopped = true;
 
-    await context.close().catch(() => {});
-    throw new WebError('CANCELLED');
+    while (this.waiting.length > 0) this.waiting[0]();
+
+    const shutdowns = Object.values(this.sessions).map((session) =>
+      session.shutdown(),
+    );
+
+    await Promise.allSettled([...this.cleanups].map((cleanup) => cleanup()));
+    await Promise.all(shutdowns);
   }
 
   /**
    * Reserve one of the bounded page slots, waiting FIFO when all are busy.
-   * Returns an idempotent release function.
+   * Returns an idempotent release function. The caller rechecks usability
+   * after this await and releases the slot on interruption.
    */
   private async reserve(options: OpenPageOptions): Promise<() => void> {
     this.assertUsable(options);
-    this.clearIdleTimer();
 
     if (this.active < MAX_ACTIVE_PAGES) {
       this.active += 1;
@@ -231,17 +206,11 @@ class PlaywrightEngine {
       await this.waitForSlot(options);
     }
 
-    try {
-      this.assertUsable(options);
-    } catch (error) {
-      this.releaseSlot();
-      throw error;
-    }
-
     let released = false;
 
     return () => {
       if (released) return;
+
       released = true;
       this.releaseSlot();
     };
@@ -262,117 +231,17 @@ class PlaywrightEngine {
     });
   }
 
+  private releaseSlot(): void {
+    this.active -= 1;
+    this.waiting[0]?.();
+  }
+
   private assertUsable(options: OpenPageOptions): void {
     throwIfCancelled(options.signal);
-    this.throwIfStopped();
+
+    if (this.stopped) throw new WebError('CANCELLED');
+
     throwIfExpired(options.deadline);
-  }
-
-  async inventory(
-    options: { verifyLaunch?: boolean } = {},
-  ): Promise<BrowserInventory> {
-    const installed = this.resolver.discover();
-    const selected = selectLaunchableBrowser(installed);
-    const verifyLaunch = options.verifyLaunch === true;
-    const verified =
-      verifyLaunch && selected?.channel
-        ? await this.verifyBrowserLaunch(selected.channel)
-        : false;
-
-    const browsers = installed
-      .slice(0, WEB_LIMITS.maxBrowsers)
-      .map((browser) =>
-        describeBrowser(
-          browser,
-          verifyLaunch && browser.id === selected?.id,
-          verified,
-        ),
-      );
-
-    return {
-      browsers,
-      ...(selected ? { selectedId: selected.id } : {}),
-    };
-  }
-
-  private async verifyBrowserLaunch(channel: string): Promise<boolean> {
-    try {
-      await this.acquireBrowser(channel);
-      this.startIdleTimer();
-
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async open(url: string, options: OpenPageOptions): Promise<PageHandle> {
-    const selected = selectLaunchableBrowser(this.resolver.discover());
-    if (!selected?.channel) {
-      throw new WebError('BROWSER_UNAVAILABLE');
-    }
-
-    const release = await this.reserve(options);
-    let page: Page | undefined;
-    let closed = false;
-    let cleanupPromise: Promise<void> | undefined;
-
-    const onAbort = () => {
-      void cleanup();
-    };
-
-    const cleanup = async () => {
-      if (closed) return cleanupPromise;
-      closed = true;
-      options.signal.removeEventListener('abort', onAbort);
-      cleanupPromise = (async () => {
-        if (page) {
-          this.pages.delete(page);
-          page.removeListener('close', onAbort);
-          if (!page.isClosed()) await page.close().catch(() => {});
-        }
-        release();
-      })();
-
-      return cleanupPromise;
-    };
-
-    try {
-      const instance = await this.acquireBrowser(selected.channel);
-      throwIfCancelled(options.signal);
-      throwIfExpired(options.deadline);
-
-      const identity = await instance.identity;
-      this.assertUsable(options);
-
-      page = await instance.context.newPage();
-      this.pages.add(page);
-      page.on('close', onAbort);
-      options.signal.addEventListener('abort', onAbort, { once: true });
-      if (this.stopped || options.signal.aborted)
-        throw new WebError('CANCELLED');
-      throwIfExpired(options.deadline);
-
-      await applyUserAgent(instance.context, page, identity);
-      throwIfCancelled(options.signal);
-      throwIfExpired(options.deadline);
-
-      const handle = await navigate(page, selected, url, options);
-
-      return { ...handle, close: cleanup };
-    } catch (error) {
-      await cleanup();
-      throw error;
-    }
-  }
-
-  async shutdown(): Promise<void> {
-    this.stopped = true;
-    this.clearIdleTimer();
-    while (this.waiting.length > 0) this.waiting[0]();
-    await Promise.allSettled([...this.pages].map((page) => page.close()));
-    if (this.launching) await this.launching.catch(() => {});
-    await this.closeBrowser();
   }
 }
 
@@ -411,7 +280,7 @@ async function navigate(
   options: OpenPageOptions,
 ): Promise<Omit<PageHandle, 'close'>> {
   await page.route('**/*', (route) =>
-    routeRequest(route, options.allowLoopback),
+    routeBrowserRequest(route, options.allowLoopback),
   );
 
   page.on('download', (download) => void download.cancel().catch(() => {}));
@@ -476,16 +345,6 @@ async function extractSearch(
   }
 
   return page.evaluate(DUCKDUCKGO_EXTRACTION) as Promise<SearchExtraction>;
-}
-
-function routeRequest(route: Route, allowLoopback = false): void {
-  const request = route.request();
-  if (!isAllowedRequestUrl(request.url(), { allowLoopback })) {
-    void route.abort();
-    return;
-  }
-
-  void route.continue();
 }
 
 /** Give client-side rendering a bounded, cancellable moment to settle. */

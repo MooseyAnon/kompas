@@ -1,16 +1,34 @@
 # Background browser behaviour
 
-Search and ReadPage share one managed persistent context per selected installed
-Chrome/Edge channel. Operations own independent pages. Identity detection uses a
-blank page in that same context; its best-effort User-Agent override only replaces
-the native `HeadlessChrome` product token, preserving the installed browser version.
+Search and ReadPage default to clean slate: each operation owns a fresh, isolated
+context in a reused installed Chrome/Edge process. Cookies and local storage are
+not shared between operations, including concurrent requests. Completing or
+cancelling an operation closes its whole context.
+
+Internal callers can opt into persistence per request with
+`engine.open(url, { ...options, stateMode: 'persistent' })`. Persistent operations
+own independent pages in a shared, disk-backed context, using the existing
+channel-specific profile under Electron userData. Closing one operation closes
+its page, preserving the shared context and profile. Clean-slate requests never
+use that profile or inherit its state.
+
+One app-lifetime engine manages the two sessions independently, launching each
+lazily and closing it after two idle minutes. Requests of either mode share the
+same limit of two active operations and eight queued operations. Shutdown stops
+both sessions. Inventory launch verification uses clean slate.
+
+Both modes derive identity from a blank probe page in their own browser session.
+The best-effort User-Agent normalization only replaces the native `HeadlessChrome`
+product token, preserving the installed browser version. Clean slate applies the
+UA through context options; persistence applies it per page through CDP.
 
 Images, fonts and media load normally. URL routing still rejects non-HTTP(S) and
 private-host requests, including navigation and subresources. The context-level
-fallback guards unowned pages and the first popup request; page-level routing
-keeps the smoke-only loopback exception isolated to its operation. Existing
-navigation deadlines, cancellation and page cleanup bound background operations;
-resource completion is not an additional readiness condition.
+fallback guards the first popup request and, in persistent mode, unowned pages.
+Clean-slate context routing and persistent page routing keep the smoke-only
+loopback exception isolated to its operation. Existing navigation deadlines,
+cancellation and cleanup bound background operations; resource completion is not
+an additional readiness condition.
 
 ## Retained restrictions and defaults
 
@@ -43,12 +61,18 @@ a compatibility limitation until the network-enforcement blocker is resolved.
 ## Verification
 
 Run web regression tests with `npx vitest run test/web-*.test.ts`. Opt in to the
-installed-Chrome resource-rendering and Pack 1 persistence smoke tests with:
+installed-Chrome resource-rendering and state-isolation/persistence smoke tests
+with:
 
 ```sh
 WEB_BROWSER_SMOKE=1 npx vitest run test/web-browser-behaviour.smoke.test.ts test/web-persistent-browser.smoke.test.ts
 ```
 
-The resource fixture checks decoded images, a loaded font, decoded audio, native
-Chrome version/normalized UA on page and requests, blocked worker registration,
-and a rejected loopback navigation alongside an unaffected concurrent page.
+The resource fixture checks both modes for decoded images, a loaded font, decoded
+audio, native Chrome version/normalized UA on page and requests, blocked worker
+registration, and a rejected loopback navigation alongside an unaffected
+concurrent page.
+
+The state fixture interleaves both modes against the same origin, checks isolated
+clean-slate storage even while another operation is live, and verifies persistent
+state across browser and engine restarts.

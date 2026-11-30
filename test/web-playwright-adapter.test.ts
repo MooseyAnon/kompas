@@ -122,6 +122,7 @@ describe('Playwright adapter readPage', () => {
     });
     expect(f.closed()).toBe(1);
     expect(f.lastOptions()?.settleMs).toBe(WEB_LIMITS.readPageRenderSettleMs);
+    expect(f.lastOptions()?.stateMode).toBeUndefined();
   });
 
   it.each([0, 75])(
@@ -137,6 +138,7 @@ describe('Playwright adapter readPage', () => {
       expect(f.lastOptions()?.settleMs).toBe(settleMs);
       await adapter.search!('role', ctx());
       expect(f.lastOptions()?.settleMs).toBe(settleMs);
+      expect(f.lastOptions()?.stateMode).toBeUndefined();
     },
   );
 

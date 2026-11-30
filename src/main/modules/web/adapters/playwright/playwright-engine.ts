@@ -1,6 +1,4 @@
 import type { BrowserContext, Page, Route } from 'playwright-core';
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
 import type {
   BrowserInfo,
   WebBrowserId,
@@ -14,7 +12,13 @@ import {
   type InstalledBrowser,
   type PlatformBrowserResolver,
 } from './browser-resolver';
-import { buildIdentity, type BrowserIdentity } from './browser-identity';
+import type { BrowserIdentity } from './browser-identity';
+import {
+  applyUserAgent,
+  deriveBrowserIdentity,
+  launchPersistentBrowser,
+  type BrowserStateDeps,
+} from './browser-state';
 import {
   DUCKDUCKGO_EXTRACTION,
   SEARCH_READY_SELECTOR,
@@ -27,7 +31,6 @@ import type {
   SearchExtraction,
 } from './types';
 
-const LAUNCH_TIMEOUT_MS = 15_000;
 export const BROWSER_IDLE_MS = 120_000;
 const MAX_ACTIVE_PAGES = 2;
 const MAX_QUEUED_PAGES = 8;
@@ -38,39 +41,8 @@ const SEARCH_READY_MAX_MS = 10_000;
 /** Short settle so a just-appeared result is fully populated before read. */
 const SEARCH_SETTLE_MS = 500;
 
-/**
- * Launch args. We use Chrome's **new** headless mode (`--headless=new`) — the
- * real Chrome code path (real GPU, `window.chrome`), not the old
- * `chrome-headless-shell`. It is passed to the browser directly; Playwright is
- * launched with `headless: false` so it does not inject the old headless flag.
- * No window exists, so no window-position/throttling args are needed.
- */
-const NEW_HEADLESS_ARGS = ['--headless=new'];
-
-/** Minimal surface of `playwright-core` we depend on (lazy-loaded). */
-interface ChromiumLauncher {
-  launchPersistentContext(
-    userDataDir: string,
-    options: {
-      channel?: string;
-      headless?: boolean;
-      timeout?: number;
-      args?: string[];
-      acceptDownloads: boolean;
-      serviceWorkers: 'block';
-      bypassCSP: boolean;
-      ignoreHTTPSErrors: boolean;
-      javaScriptEnabled: boolean;
-    },
-  ): Promise<BrowserContext>;
-}
-
-export interface PlaywrightEngineDeps {
+export interface PlaywrightEngineDeps extends BrowserStateDeps {
   resolver?: PlatformBrowserResolver;
-  /** Injectable Chromium launcher (defaults to lazy `playwright-core`). */
-  launchChromium?: ChromiumLauncher['launchPersistentContext'];
-  /** Defaults lazily to Electron's app.getPath('userData'). */
-  userDataPath?: string;
 }
 
 interface RunningBrowser {
@@ -82,7 +54,7 @@ interface RunningBrowser {
 /**
  * Production {@link BrowserEngine} backed by `playwright-core` driving an
  * **installed** Chrome/Edge via launch channels. No browser is bundled or
- * downloaded. All Playwright types are confined to this file.
+ * downloaded. Playwright types stay within this adapter.
  */
 export function createPlaywrightEngine(
   deps: PlaywrightEngineDeps = {},
@@ -155,22 +127,7 @@ class PlaywrightEngine {
   }
 
   private async launch(channel: string): Promise<BrowserContext> {
-    const profilePath = join(
-      this.deps.userDataPath ?? electronUserDataPath(),
-      'web-browser-profiles',
-      channel,
-    );
-    const options = launchOptions(channel);
-    if (this.deps.launchChromium) {
-      return this.deps.launchChromium(profilePath, options);
-    }
-
-    // Call the launcher on the chromium object so playwright keeps its `this`
-    // binding (its internal `_playwright` wiring). Extracting the method
-    // detaches the receiver and breaks the launcher.
-    const chromium = await loadChromium();
-
-    return chromium.launchPersistentContext(profilePath, options);
+    return launchPersistentBrowser(channel, this.deps);
   }
 
   /** Return a connected browser for `channel`, launching it at most once. */
@@ -419,29 +376,6 @@ class PlaywrightEngine {
   }
 }
 
-function electronUserDataPath(): string {
-  const electron = requireFromHere('electron') as typeof import('electron');
-
-  return electron.app.getPath('userData');
-}
-
-function launchOptions(channel: string) {
-  return {
-    channel,
-    headless: false,
-    timeout: LAUNCH_TIMEOUT_MS,
-    args: NEW_HEADLESS_ARGS,
-    acceptDownloads: false,
-    // Safety depends on routing every navigation/subresource through our URL
-    // guard. Playwright routing cannot cover all service-worker traffic, so
-    // retain this restriction until equivalent network enforcement exists.
-    serviceWorkers: 'block' as const,
-    bypassCSP: false,
-    ignoreHTTPSErrors: false,
-    javaScriptEnabled: true,
-  };
-}
-
 /** Diagnostic, path-free description of one installed browser. */
 function describeBrowser(
   browser: InstalledBrowser,
@@ -468,25 +402,6 @@ function describeBrowser(
     launchVerified,
     ...(reason ? { reason } : {}),
   };
-}
-
-/**
- * A persistent context cannot change its UA after launch. Apply the same
- * normalized native UA to this page without context-wide state.
- */
-async function applyUserAgent(
-  context: BrowserContext,
-  page: Page,
-  identity: BrowserIdentity,
-): Promise<void> {
-  if (!identity.userAgent) return;
-
-  const session = await context.newCDPSession(page);
-  await session.send('Emulation.setUserAgentOverride', {
-    userAgent: identity.userAgent,
-  });
-  // Keep the session attached until page.close(): detaching immediately
-  // resets Chrome's emulation override before navigation.
 }
 
 async function navigate(
@@ -647,34 +562,6 @@ function remainingMs(deadline: number): number {
   return Math.max(0, deadline - Date.now());
 }
 
-/**
- * Read the launched browser's own User-Agent from a throwaway `about:blank`
- * page (no network) and normalize **only** the `HeadlessChrome` token to a
- * regular Chrome identity. New headless uses the installed Chrome binary; its
- * `Sec-CH-UA` client hints are already a normal `"Google Chrome"` identity in
- * the secure contexts we actually navigate, so we leave them untouched.
- *
- * The UA is derived from the running browser — no hardcoded UA string.
- * Best-effort: on any failure we fall back to no override.
- */
-async function deriveBrowserIdentity(
-  context: BrowserContext,
-): Promise<BrowserIdentity> {
-  let probe: Page | undefined;
-  try {
-    // Chrome supplies an initial blank page for persistent launches. Close all
-    // startup pages so only operation-owned pages remain after the probe.
-    await Promise.all(context.pages().map((page) => page.close()));
-    probe = await context.newPage();
-    const userAgent = await probe.evaluate(() => navigator.userAgent);
-    return buildIdentity(userAgent);
-  } catch {
-    return {};
-  } finally {
-    await probe?.close().catch(() => {});
-  }
-}
-
 function throwIfCancelled(signal: AbortSignal): void {
   if (signal.aborted) {
     throw new WebError('CANCELLED');
@@ -685,22 +572,4 @@ function throwIfExpired(deadline: number): void {
   if (Date.now() >= deadline) {
     throw new WebError('TIMEOUT');
   }
-}
-
-/** Lazy-load `playwright-core` so tests and non-reader paths never import it. */
-declare const __filename: string;
-const requireFromHere = createRequire(__filename);
-
-async function loadChromium(): Promise<ChromiumLauncher> {
-  // A real CJS require (not a dynamic `import()`) keeps playwright-core's
-  // internal `_playwright` binding intact in the packaged/bundled main process.
-  const mod = requireFromHere('playwright-core') as {
-    chromium?: ChromiumLauncher;
-    default?: { chromium?: ChromiumLauncher };
-  };
-  const chromium = mod.chromium ?? mod.default?.chromium;
-  if (!chromium) {
-    throw new WebError('BROWSER_LAUNCH_FAILED');
-  }
-  return chromium;
 }

@@ -2,13 +2,15 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chromium, type BrowserContext } from 'playwright-core';
+import { chromium, type Browser, type BrowserContext } from 'playwright-core';
 import { expect, it } from 'vitest';
 import { createPlaywrightEngine } from '../src/main/modules/web/adapters/playwright/playwright-engine';
 
-it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
-  'renders images, fonts and media in installed Chrome while retaining network safeguards',
-  async () => {
+it
+  .skipIf(process.env.WEB_BROWSER_SMOKE !== '1')
+  .each(['clean-slate', 'persistent'] as const)(
+  'renders images, fonts and media in installed Chrome with safeguards (%s)',
+  async (stateMode) => {
     const userDataPath = await mkdtemp(join(tmpdir(), 'web-behaviour-smoke-'));
     const font = await readFile(
       new URL(
@@ -88,9 +90,16 @@ it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
       throw new Error('Missing fixture port');
     const origin = `http://127.0.0.1:${address.port}`;
     let context: BrowserContext | undefined;
+    let browser: Browser | undefined;
     let launches = 0;
     const engine = createPlaywrightEngine({
       userDataPath,
+      launchCleanSlateChromium: async (options) => {
+        launches += 1;
+        browser = await chromium.launch(options);
+
+        return browser;
+      },
       launchChromium: async (profile, options) => {
         launches += 1;
         context = await chromium.launchPersistentContext(profile, options);
@@ -101,6 +110,7 @@ it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
       signal: new AbortController().signal,
       deadline: Date.now() + 15_000,
       settleMs: 0,
+      stateMode,
     });
     try {
       const page = await engine.open(origin, {
@@ -118,14 +128,15 @@ it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
         serviceWorker: 'blocked',
       });
       expect(state.ua).not.toContain('HeadlessChrome');
-      const nativeVersion = context!.browser()!.version().split('.')[0];
+      const operationContext = context ?? browser!.contexts()[0];
+      const nativeVersion = operationContext.browser()!.version().split('.')[0];
       expect(state.ua).toContain(`Chrome/${nativeVersion}.`);
       expect(userAgents.every((ua) => ua === state.ua)).toBe(true);
       expect(requests).toEqual(
         expect.arrayContaining(['/image.svg', '/font.ttf', '/audio.wav']),
       );
       expect(requests).not.toContain('/sw.js');
-      expect(context!.serviceWorkers()).toHaveLength(0);
+      expect(operationContext.serviceWorkers()).toHaveLength(0);
       // The same loopback server must remain inaccessible to ordinary operations.
       await expect(
         engine.open(`${origin}/disallowed`, options()),

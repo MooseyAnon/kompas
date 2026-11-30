@@ -7,6 +7,7 @@ import { AppError } from '../../ipc/errors';
 import { isWebError } from '../web/web.error';
 import type { WebService } from '../web/web.service';
 import { classifyExternalUrl } from '../web/url-safety';
+import { providerOf } from './collectors/shared';
 import {
   candidateRoleTitle,
   verifyJobDescription,
@@ -426,6 +427,13 @@ export class CanonicalResolver {
       this.repo.resolutionResultDecision(resultId, 'not_opened', 'policy');
       return false;
     }
+
+    // Collection providers are discovery sources, not canonical destinations.
+    if (providerOf(new URL(url))) {
+      this.repo.resolutionResultDecision(resultId, 'not_opened', 'policy');
+      return false;
+    }
+
     if (unique.has(url)) {
       this.repo.resolutionResultDecision(resultId, 'not_opened', 'duplicate');
       return false;
@@ -495,6 +503,12 @@ export class CanonicalResolver {
     }
     if (!classifyExternalUrl(page.url).ok) {
       this.reject(ctx, resultId, 'page_unavailable');
+      return 'next';
+    }
+
+    // Redirects must not turn an eligible result into an excluded canonical URL.
+    if (providerOf(new URL(page.url))) {
+      this.repo.resolutionResultDecision(resultId, 'rejected', 'policy');
       return 'next';
     }
 

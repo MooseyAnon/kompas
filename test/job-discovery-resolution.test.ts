@@ -724,7 +724,7 @@ it.each([
 it.each([
   ['unknown ATS', 'https://tenant.hiring-cloud.example/vacancy/42'],
   ['aggregator', 'https://vacancy-reposts.example/listing/42'],
-  ['job board', 'https://www.indeed.com/viewjob?jk=42'],
+  ['job board', 'https://www.gradcracker.com/hub/42/acme/internship/42'],
 ])(
   'selects a valid %s JD without location or requisition evidence',
   async (_, url) => {
@@ -902,16 +902,18 @@ it('ranks non-employer pages across searches and lets identity outweigh source a
   );
 });
 
-it('reads all five eligible URLs after an exceptional match and prefers a later employer listing', async () => {
+it('reads five eligible URLs in order, skipping LinkedIn and Indeed', async () => {
   const { id, candidate } = run((config) => {
     config.run.maxTargetedSearchesPerCandidate = 1;
     config.run.maxPagesPerTargetedSearch = 5;
   });
   const employerUrl = 'https://careers.acme.com/jobs/42';
   const urls = [
+    'https://uk.linkedin.com/jobs/view/engineering-intern-42',
     'https://hiring-cloud.example/jobs/42',
     canonical,
-    'https://uk.linkedin.com/jobs/view/engineering-intern-42',
+    'https://uk.indeed.com/viewjob?jk=42',
+    'https://www.gradcracker.com/hub/42/acme/internship/42',
     'https://reposts.example/jobs/42',
     employerUrl,
     'https://careers.acme.com/jobs/43',
@@ -934,7 +936,13 @@ it('reads all five eligible URLs after an exceptional match and prefers a later 
 
   expect((await service.resolve({ id }))[0].canonicalUrl).toBe(employerUrl);
   expect(search).toHaveBeenCalledTimes(1);
-  expect(readPage.mock.calls.map(([url]) => url)).toEqual(urls.slice(0, 5));
+  expect(readPage.mock.calls.map(([url]) => url)).toEqual([
+    urls[1],
+    urls[2],
+    urls[4],
+    urls[5],
+    employerUrl,
+  ]);
   expect(service.get({ id }).stats.targetedPagesRead).toBe(5);
 
   const diagnostics = service.resolutionDiagnostics({
@@ -943,12 +951,122 @@ it('reads all five eligible URLs after an exceptional match and prefers a later 
   });
 
   expect(diagnostics.attempts[0].searches[0].results).toMatchObject([
+    { disposition: 'not_opened', reason: 'policy' },
     { disposition: 'rejected', reason: null },
     { disposition: 'rejected', reason: null },
+    { disposition: 'not_opened', reason: 'policy' },
     { disposition: 'rejected', reason: null },
     { disposition: 'rejected', reason: null },
     { url: employerUrl, disposition: 'accepted', reason: null },
     { disposition: 'not_opened', reason: 'budget' },
+  ]);
+});
+
+it('leaves candidates unresolved when every result is LinkedIn or Indeed', async () => {
+  const { id, candidate } = run();
+  const urls = [
+    'https://linkedin.com/jobs/view/engineering-intern-42',
+    'https://uk.linkedin.com/jobs/view/engineering-intern-42',
+    'https://indeed.com/viewjob?jk=42',
+    'https://uk.indeed.com/viewjob?jk=42',
+  ];
+  const readPage = vi.fn(async (url: string) => page(url));
+  const service = new DiscoveryRunsService(
+    repo,
+    searches,
+    () => new Date(now),
+    { ...web(() => urls, page), readPage },
+  );
+
+  expect((await service.resolve({ id }))[0]).toMatchObject({
+    canonicalUrl: null,
+    resolutionStatus: 'unresolved',
+    resolutionReason: 'no_match',
+  });
+  expect(readPage).not.toHaveBeenCalled();
+  expect(service.get({ id }).stats).toMatchObject({
+    targetedSearches: 2,
+    targetedPagesRead: 0,
+  });
+
+  const diagnostics = service.resolutionDiagnostics({
+    id,
+    sourceId: candidate.sourceId,
+  });
+
+  for (const search of diagnostics.attempts[0].searches) {
+    expect(search.results).toMatchObject(
+      urls.map((url) => ({
+        url,
+        disposition: 'not_opened',
+        reason: 'policy',
+      })),
+    );
+  }
+});
+
+it('does not fall back to LinkedIn or Indeed after other pages fail verification', async () => {
+  const { id } = run();
+  const urls = [
+    'https://uk.linkedin.com/jobs/view/engineering-intern-42',
+    canonical,
+    'https://uk.indeed.com/viewjob?jk=42',
+  ];
+  const readPage = vi.fn(async (url: string) => ({
+    ...page(url),
+    title: url === canonical ? 'Accountant - Acme' : page().title,
+  }));
+  const service = new DiscoveryRunsService(
+    repo,
+    searches,
+    () => new Date(now),
+    { ...web(() => urls, page), readPage },
+  );
+
+  expect((await service.resolve({ id }))[0]).toMatchObject({
+    canonicalUrl: null,
+    resolutionStatus: 'unresolved',
+    resolutionReason: 'identity_mismatch',
+  });
+  expect(readPage.mock.calls.map(([url]) => url)).toEqual([canonical]);
+});
+
+it.each([
+  'https://uk.linkedin.com/jobs/view/engineering-intern-42',
+  'https://uk.indeed.com/viewjob?jk=42',
+])('rejects redirects to excluded providers: %s', async (redirectUrl) => {
+  const { id, candidate } = run((config) => {
+    config.run.maxTargetedSearchesPerCandidate = 1;
+  });
+  const service = new DiscoveryRunsService(
+    repo,
+    searches,
+    () => new Date(now),
+    web(
+      () => [canonical],
+      () => ({ ...page(redirectUrl), requestedUrl: canonical }),
+    ),
+  );
+
+  expect((await service.resolve({ id }))[0]).toMatchObject({
+    canonicalUrl: null,
+    resolutionStatus: 'unresolved',
+    resolutionReason: 'no_match',
+  });
+  expect(service.get({ id }).stats.targetedPagesRead).toBe(1);
+
+  const diagnostics = service.resolutionDiagnostics({
+    id,
+    sourceId: candidate.sourceId,
+  });
+
+  expect(diagnostics.attempts[0].searches[0].results).toMatchObject([
+    {
+      url: canonical,
+      disposition: 'rejected',
+      reason: 'policy',
+      captureId: null,
+    },
   ]);
 });
 

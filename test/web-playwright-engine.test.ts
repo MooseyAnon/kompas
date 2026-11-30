@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import type { BrowserContext, Route } from 'playwright-core';
+import type { Browser, BrowserContext, Route } from 'playwright-core';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WEB_LIMITS } from '../src/shared/contracts';
@@ -13,6 +13,7 @@ import type {
   InstalledBrowser,
   PlatformBrowserResolver,
 } from '../src/main/modules/web/adapters/playwright/browser-resolver';
+import type { BrowserStateMode } from '../src/main/modules/web/adapters/playwright/types';
 
 function createPlaywrightEngine(deps: PlaywrightEngineDeps) {
   return createEngine({ userDataPath: '/test/user-data', ...deps });
@@ -51,7 +52,10 @@ function fakePage() {
   };
 }
 
-function fakeBrowser(pageFactory = fakePage) {
+function fakeContext(
+  pageFactory = fakePage,
+  allPages?: ReturnType<typeof fakePage>[],
+) {
   const events = new EventEmitter();
   let connected = true;
   const close = vi.fn(async () => {
@@ -90,6 +94,7 @@ function fakeBrowser(pageFactory = fakePage) {
         }),
       };
       pages.push(page);
+      allPages?.push(page);
       return page;
     }),
   };
@@ -100,8 +105,37 @@ function fakeBrowser(pageFactory = fakePage) {
     close: browser.close,
     disconnect: () => {
       connected = false;
+      events.emit('disconnected');
       events.emit('close');
     },
+  };
+}
+
+function fakeBrowser(pageFactory = fakePage) {
+  const pages: ReturnType<typeof fakePage>[] = [];
+  const root = fakeContext(pageFactory, pages);
+  const contexts: ReturnType<typeof fakeContext>[] = [];
+  const browser = {
+    ...root.browser,
+    isConnected: () => root.browser.browser()!.isConnected(),
+    newContext: vi.fn(async () => {
+      const context = fakeContext(pageFactory, pages);
+      contexts.push(context);
+
+      return context.browser;
+    }),
+    close: vi.fn(async () => {
+      await Promise.all(contexts.map((context) => context.close()));
+      await root.close();
+    }),
+  };
+
+  return {
+    ...root,
+    browser: browser as unknown as Browser & BrowserContext,
+    pages,
+    contexts,
+    close: browser.close,
   };
 }
 
@@ -134,7 +168,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser(() => page);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     const { adapter } = createPlaywrightAdapter({
       engine,
@@ -173,7 +207,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser(() => page);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     const { adapter } = createPlaywrightAdapter({
       engine,
@@ -219,7 +253,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
       const instance = fakeBrowser(() => page);
       const engine = createPlaywrightEngine({
         resolver: installed(channel),
-        launchChromium: async () => instance.browser,
+        launchCleanSlateChromium: async () => instance.browser,
       });
       const { adapter } = createPlaywrightAdapter({
         engine,
@@ -258,7 +292,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser(() => page);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     await expect(
       engine.open('https://example.org/', options()),
@@ -278,8 +312,14 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     });
 
     const [first, second] = await Promise.all([
-      engine.open('https://example.org/', options()),
-      engine.open('https://example.org/', options()),
+      engine.open('https://example.org/', {
+        ...options(),
+        stateMode: 'persistent',
+      }),
+      engine.open('https://example.org/', {
+        ...options(),
+        stateMode: 'persistent',
+      }),
     ]);
     expect(launch).toHaveBeenCalledOnce();
     expect(launch).toHaveBeenCalledWith(
@@ -321,7 +361,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
       .mockResolvedValueOnce(secondBrowser.browser);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: launch,
+      launchCleanSlateChromium: launch,
     });
 
     await (await engine.open('https://example.org/', options())).close();
@@ -340,7 +380,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser();
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     const abort = new AbortController();
     const first = await engine.open(
@@ -371,7 +411,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
       .mockResolvedValueOnce(secondBrowser.browser);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: launch,
+      launchCleanSlateChromium: launch,
     });
 
     expect(
@@ -394,7 +434,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const launch = vi.fn(async () => instance.browser);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: launch,
+      launchCleanSlateChromium: launch,
     });
     const first = await engine.open('https://example.org/', options());
     const second = await engine.open('https://example.org/', options());
@@ -414,7 +454,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser();
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     const first = await engine.open('https://example.org/', options());
     const second = await engine.open('https://example.org/', options());
@@ -445,7 +485,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
       .mockResolvedValueOnce(secondBrowser.browser);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: launch,
+      launchCleanSlateChromium: launch,
     });
 
     await (await engine.open('https://example.org/', options())).close();
@@ -459,17 +499,17 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
   });
 
   it('does not leave a browser running if shutdown occurs during launch', async () => {
-    let finishLaunch: ((context: BrowserContext) => void) | undefined;
+    let finishLaunch: ((browser: Browser) => void) | undefined;
     const instance = fakeBrowser();
     const launch = vi.fn(
       () =>
-        new Promise<BrowserContext>((resolve) => {
+        new Promise<Browser>((resolve) => {
           finishLaunch = resolve;
         }),
     );
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: launch,
+      launchCleanSlateChromium: launch,
     });
     const opening = engine.open('https://example.org/', options());
     await vi.waitFor(() => expect(launch).toHaveBeenCalledOnce());
@@ -484,7 +524,10 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser();
     const resolver = installed(channel);
     const launch = vi.fn(async () => instance.browser);
-    const engine = createPlaywrightEngine({ resolver, launchChromium: launch });
+    const engine = createPlaywrightEngine({
+      resolver,
+      launchCleanSlateChromium: launch,
+    });
     await engine.inventory({ verifyLaunch: true });
     let finishClose: (() => void) | undefined;
     vi.spyOn(instance.browser, 'close').mockImplementation(
@@ -507,12 +550,12 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
 
   it('does not navigate when the operation deadline expires during launch', async () => {
     vi.useFakeTimers();
-    let finishLaunch: ((context: BrowserContext) => void) | undefined;
+    let finishLaunch: ((browser: Browser) => void) | undefined;
     const instance = fakeBrowser();
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: () =>
-        new Promise<BrowserContext>((resolve) => {
+      launchCleanSlateChromium: () =>
+        new Promise<Browser>((resolve) => {
           finishLaunch = resolve;
         }),
     });
@@ -535,9 +578,13 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     });
     const first = await engine.open('https://example.org/', {
       ...options(),
+      stateMode: 'persistent',
       allowLoopback: true,
     });
-    const second = await engine.open('https://example.org/', options());
+    const second = await engine.open('https://example.org/', {
+      ...options(),
+      stateMode: 'persistent',
+    });
     const route = {
       request: () => ({
         url: () => 'http://127.0.0.1/test',
@@ -572,8 +619,14 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
       launchChromium: launch,
     });
     const [first, second] = await Promise.all([
-      engine.open('https://example.org/', options()),
-      engine.open('https://example.org/', options()),
+      engine.open('https://example.org/', {
+        ...options(),
+        stateMode: 'persistent',
+      }),
+      engine.open('https://example.org/', {
+        ...options(),
+        stateMode: 'persistent',
+      }),
     ]);
     expect(launch).toHaveBeenCalledOnce();
     expect(instance.pages).toHaveLength(3);
@@ -594,34 +647,41 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     await engine.shutdown?.();
   });
 
-  it('continues without a UA override if identity probing fails', async () => {
-    const instance = fakeBrowser(() => {
-      const page = fakePage();
-      page.evaluate.mockRejectedValue(new Error('probe failed'));
-      return page;
-    });
-    const engine = createPlaywrightEngine({
-      resolver: installed(channel),
-      launchChromium: async () => instance.browser,
-    });
-    const handle = await engine.open('https://example.org/', options());
-    expect(instance.browser.newCDPSession).not.toHaveBeenCalled();
-    expect(instance.pages[0].close).toHaveBeenCalledOnce();
-    expect(await handle.title()).toBe('Example');
-    await handle.close();
-    await engine.shutdown?.();
-  });
+  it.each(['clean-slate', 'persistent'] as const)(
+    'continues without a UA override if identity probing fails (%s)',
+    async (stateMode) => {
+      const instance = fakeBrowser(() => {
+        const page = fakePage();
+        page.evaluate.mockRejectedValue(new Error('probe failed'));
+        return page;
+      });
+      const engine = createPlaywrightEngine({
+        resolver: installed(channel),
+        launchCleanSlateChromium: async () => instance.browser,
+        launchChromium: async () => instance.browser,
+      });
+      const handle = await engine.open('https://example.org/', {
+        ...options(),
+        stateMode,
+      });
+      expect(instance.browser.newCDPSession).not.toHaveBeenCalled();
+      expect(instance.pages[0].close).toHaveBeenCalledOnce();
+      expect(await handle.title()).toBe('Example');
+      await handle.close();
+      await engine.shutdown?.();
+    },
+  );
 
   it('allows ordinary resources while rejecting unsafe navigation and network URLs', async () => {
     const instance = fakeBrowser();
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     const handle = await engine.open('https://example.org/', options());
     const handlers = [
       instance.pages[1].route.mock.calls[0][1],
-      instance.fallbackRoute.mock.calls[0][1],
+      instance.contexts[1].fallbackRoute.mock.calls[0][1],
     ];
     for (const handler of handlers) {
       for (const resourceType of [
@@ -669,7 +729,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser();
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     const first = await engine.open('https://example.org/', options());
     const second = await engine.open('https://example.org/', options());
@@ -694,7 +754,7 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
     const instance = fakeBrowser();
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: async () => instance.browser,
+      launchCleanSlateChromium: async () => instance.browser,
     });
     await engine.open('https://example.org/', options());
     await engine.open('https://example.org/', options());
@@ -721,25 +781,520 @@ describe.each(['chrome', 'msedge'] as const)('shared %s browser', (channel) => {
       .mockResolvedValue(instance.browser);
     const engine = createPlaywrightEngine({
       resolver: installed(channel),
-      launchChromium: launch,
+      launchCleanSlateChromium: launch,
     });
     await expect(
       engine.open('https://example.org/', options()),
     ).rejects.toMatchObject({ code: 'BROWSER_LAUNCH_FAILED' });
     await engine.inventory({ verifyLaunch: true });
     await vi.waitFor(() => expect(instance.pages[0].close).toHaveBeenCalled());
-    vi.spyOn(instance.browser, 'newPage').mockRejectedValueOnce(
+    const failedContext = fakeContext();
+    vi.spyOn(failedContext.browser, 'newPage').mockRejectedValueOnce(
       new Error('page failed'),
+    );
+    vi.mocked(instance.browser.newContext).mockResolvedValueOnce(
+      failedContext.browser,
     );
     await expect(
       engine.open('https://example.org/', options()),
     ).rejects.toThrow('page failed');
+    expect(failedContext.close).toHaveBeenCalledOnce();
     const [first, second] = await Promise.all([
       engine.open('https://example.org/', options()),
       engine.open('https://example.org/', options()),
     ]);
     await first.close();
     await second.close();
+    await engine.shutdown?.();
+  });
+});
+
+function mixedEngine() {
+  const resolver = installed('chrome');
+  const clean = fakeBrowser();
+  const persistent = fakeBrowser();
+  const launchClean = vi.fn(async () => clean.browser);
+  const launchPersistent = vi.fn(async () => persistent.browser);
+  const engine = createPlaywrightEngine({
+    resolver,
+    launchCleanSlateChromium: launchClean,
+    launchChromium: launchPersistent,
+  });
+
+  return { engine, resolver, clean, persistent, launchClean, launchPersistent };
+}
+
+function requestOptions(stateMode?: BrowserStateMode) {
+  return { ...options(), settleMs: 0, stateMode };
+}
+
+describe('per-request browser state', () => {
+  it('defaults to isolated contexts, normalizes their UA and reuses the process', async () => {
+    const { engine, clean, launchClean, launchPersistent } = mixedEngine();
+    const first = await engine.open('https://example.org/', requestOptions());
+    const second = await engine.open('https://example.org/', requestOptions());
+
+    expect(launchClean).toHaveBeenCalledExactlyOnceWith({
+      channel: 'chrome',
+      headless: false,
+      timeout: 15_000,
+      args: ['--headless=new'],
+    });
+    expect(launchPersistent).not.toHaveBeenCalled();
+    expect(clean.contexts).toHaveLength(3); // probe and two operation contexts
+    expect(clean.contexts[0].close).toHaveBeenCalledOnce();
+    expect(clean.contexts[1].close).not.toHaveBeenCalled();
+    expect(clean.contexts[2].close).not.toHaveBeenCalled();
+    expect(clean.browser.newContext).toHaveBeenLastCalledWith({
+      acceptDownloads: false,
+      serviceWorkers: 'block',
+      bypassCSP: false,
+      ignoreHTTPSErrors: false,
+      javaScriptEnabled: true,
+      userAgent: 'Chrome/123',
+    });
+    expect(clean.browser.newCDPSession).not.toHaveBeenCalled();
+
+    await first.close();
+    await first.close();
+
+    expect(clean.contexts[1].close).toHaveBeenCalledOnce();
+    expect(clean.contexts[2].close).not.toHaveBeenCalled();
+    expect(clean.close).not.toHaveBeenCalled();
+
+    await second.close();
+    await engine.shutdown?.();
+  });
+
+  it('verifies clean slate without launching the persistent profile', async () => {
+    const { engine, launchClean, launchPersistent } = mixedEngine();
+
+    expect(
+      (await engine.inventory({ verifyLaunch: true })).browsers[0]
+        .launchVerified,
+    ).toBe(true);
+    expect(launchClean).toHaveBeenCalledOnce();
+    expect(launchPersistent).not.toHaveBeenCalled();
+
+    const first = await engine.open('https://example.org/', requestOptions());
+    const second = await engine.open(
+      'https://example.org/',
+      requestOptions('persistent'),
+    );
+
+    expect(launchClean).toHaveBeenCalledOnce();
+    expect(launchPersistent).toHaveBeenCalledOnce();
+
+    await first.close();
+    await second.close();
+    await engine.shutdown?.();
+  });
+
+  it('shares the concurrency limit and bounded queue across both modes', async () => {
+    const { engine, clean, persistent, launchClean, launchPersistent } =
+      mixedEngine();
+    const first = await engine.open('https://example.org/', requestOptions());
+    const second = await engine.open(
+      'https://example.org/',
+      requestOptions('persistent'),
+    );
+    const abort = new AbortController();
+    const third = engine.open('https://example.org/', {
+      ...requestOptions('persistent'),
+      signal: abort.signal,
+    });
+
+    expect(clean.pages).toHaveLength(2);
+    expect(persistent.pages).toHaveLength(2);
+
+    await first.close();
+    const thirdPage = await third;
+
+    expect(persistent.pages).toHaveLength(3);
+    expect(launchClean).toHaveBeenCalledOnce();
+    expect(launchPersistent).toHaveBeenCalledOnce();
+
+    const queued = Array.from({ length: 8 }, (_, index) =>
+      expect(
+        engine.open(
+          'https://example.org/',
+          requestOptions(index % 2 === 0 ? 'clean-slate' : 'persistent'),
+        ),
+      ).rejects.toMatchObject({ code: 'CANCELLED' }),
+    );
+
+    await expect(
+      engine.open('https://example.org/', requestOptions()),
+    ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+    await engine.shutdown?.();
+    await Promise.all(queued);
+    await second.close();
+    await thirdPage.close();
+
+    expect(clean.close).toHaveBeenCalledOnce();
+    expect(persistent.close).toHaveBeenCalledOnce();
+  });
+
+  it('expires each session independently while the other mode is active', async () => {
+    vi.useFakeTimers();
+    const { engine, clean, persistent } = mixedEngine();
+    const first = await engine.open('https://example.org/', requestOptions());
+    const second = await engine.open(
+      'https://example.org/',
+      requestOptions('persistent'),
+    );
+
+    await first.close();
+    await vi.advanceTimersByTimeAsync(BROWSER_IDLE_MS);
+
+    expect(clean.close).toHaveBeenCalledOnce();
+    expect(persistent.close).not.toHaveBeenCalled();
+    expect(await second.title()).toBe('Example');
+
+    await second.close();
+    await vi.advanceTimersByTimeAsync(BROWSER_IDLE_MS);
+
+    expect(persistent.close).toHaveBeenCalledOnce();
+
+    await engine.shutdown?.();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('changes browser selection per session without closing another active mode', async () => {
+    const {
+      engine,
+      resolver,
+      clean,
+      persistent,
+      launchClean,
+      launchPersistent,
+    } = mixedEngine();
+    await (await engine.open('https://example.org/', requestOptions())).close();
+    const current = await engine.open(
+      'https://example.org/',
+      requestOptions('persistent'),
+    );
+
+    vi.spyOn(resolver, 'discover').mockImplementation(
+      installed('msedge').discover,
+    );
+    const nextClean = fakeBrowser();
+    launchClean.mockResolvedValueOnce(nextClean.browser);
+
+    expect(await engine.inventory({ verifyLaunch: true })).toMatchObject({
+      selectedId: 'msedge',
+      browsers: [{ id: 'msedge', launchVerified: true }],
+    });
+    expect(clean.close).toHaveBeenCalledOnce();
+    expect(persistent.close).not.toHaveBeenCalled();
+    expect(await current.title()).toBe('Example');
+
+    await expect(
+      engine.open('https://example.org/', requestOptions('persistent')),
+    ).rejects.toMatchObject({ code: 'BROWSER_UNAVAILABLE' });
+
+    await current.close();
+    const nextPersistent = fakeBrowser();
+    launchPersistent.mockResolvedValueOnce(nextPersistent.browser);
+    const next = await engine.open(
+      'https://example.org/',
+      requestOptions('persistent'),
+    );
+
+    expect(persistent.close).toHaveBeenCalledOnce();
+    expect(launchPersistent).toHaveBeenLastCalledWith(
+      join('/test/user-data', 'web-browser-profiles', 'msedge'),
+      expect.objectContaining({ channel: 'msedge' }),
+    );
+
+    await next.close();
+    await engine.shutdown?.();
+  });
+
+  describe.each(['clean-slate', 'persistent'] as const)(
+    '%s lifecycle',
+    (mode) => {
+      it.each(['cancel', 'shutdown'] as const)(
+        'cleans up page allocation that completes after %s',
+        async (interruption) => {
+          const { engine, clean, persistent } = mixedEngine();
+
+          // Complete identity probing before delaying the next operation page.
+          await (
+            await engine.open('https://example.org/', requestOptions(mode))
+          ).close();
+
+          const isolated = fakeContext();
+          const context =
+            mode === 'clean-slate' ? isolated.browser : persistent.browser;
+
+          if (mode === 'clean-slate') {
+            vi.mocked(clean.browser.newContext).mockResolvedValueOnce(context);
+          }
+
+          const createPage = context.newPage.bind(context);
+          let finishCreate: (() => void) | undefined;
+          vi.spyOn(context, 'newPage').mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                finishCreate = () => {
+                  void createPage().then(resolve);
+                };
+              }),
+          );
+
+          const abort = new AbortController();
+          const opening = expect(
+            engine.open('https://example.org/', {
+              ...requestOptions(mode),
+              signal: abort.signal,
+            }),
+          ).rejects.toMatchObject({ code: 'CANCELLED' });
+
+          await vi.waitFor(() => expect(finishCreate).toBeDefined());
+
+          let shutdown: Promise<void> | undefined;
+
+          if (interruption === 'shutdown') shutdown = engine.shutdown?.();
+          else abort.abort();
+
+          finishCreate!();
+
+          await opening;
+          await shutdown;
+
+          const latePage =
+            mode === 'clean-slate' ? isolated.pages[0] : persistent.pages[2];
+
+          expect(latePage.close).toHaveBeenCalledOnce();
+
+          if (mode === 'clean-slate') {
+            expect(isolated.close).toHaveBeenCalledOnce();
+          }
+
+          if (interruption === 'cancel') {
+            const next = await engine.open(
+              'https://example.org/',
+              requestOptions(mode),
+            );
+            await next.close();
+          }
+
+          await engine.shutdown?.();
+        },
+      );
+
+      it('cancels only the owning operation across modes', async () => {
+        const { engine, clean, persistent } = mixedEngine();
+        const otherMode = mode === 'clean-slate' ? 'persistent' : 'clean-slate';
+        const abort = new AbortController();
+        const first = await engine.open('https://example.org/', {
+          ...requestOptions(mode),
+          signal: abort.signal,
+        });
+        const second = await engine.open(
+          'https://example.org/',
+          requestOptions(otherMode),
+        );
+
+        abort.abort();
+        await first.close();
+
+        expect(clean.close).not.toHaveBeenCalled();
+        expect(persistent.close).not.toHaveBeenCalled();
+        expect(await second.title()).toBe('Example');
+
+        if (mode === 'clean-slate') {
+          expect(clean.contexts[1].close).toHaveBeenCalledOnce();
+          expect(persistent.pages[1].close).not.toHaveBeenCalled();
+        } else {
+          expect(persistent.pages[1].close).toHaveBeenCalledOnce();
+          expect(clean.contexts[1].close).not.toHaveBeenCalled();
+        }
+
+        await second.close();
+        await engine.shutdown?.();
+      });
+
+      it('recovers from a launch failure without disrupting the other mode', async () => {
+        const { engine, launchClean, launchPersistent } = mixedEngine();
+        const launcher =
+          mode === 'clean-slate' ? launchClean : launchPersistent;
+        const otherMode = mode === 'clean-slate' ? 'persistent' : 'clean-slate';
+        launcher.mockRejectedValueOnce(new Error('launch failed'));
+
+        await expect(
+          engine.open('https://example.org/', requestOptions(mode)),
+        ).rejects.toMatchObject({ code: 'BROWSER_LAUNCH_FAILED' });
+
+        const other = await engine.open(
+          'https://example.org/',
+          requestOptions(otherMode),
+        );
+        const recovered = await engine.open(
+          'https://example.org/',
+          requestOptions(mode),
+        );
+
+        expect(launcher).toHaveBeenCalledTimes(2);
+        expect(await other.title()).toBe('Example');
+
+        await recovered.close();
+        await other.close();
+        await engine.shutdown?.();
+      });
+
+      it('relaunches after disconnect without disturbing the other session', async () => {
+        const { engine, clean, persistent, launchClean, launchPersistent } =
+          mixedEngine();
+        const instance = mode === 'clean-slate' ? clean : persistent;
+        const launcher =
+          mode === 'clean-slate' ? launchClean : launchPersistent;
+        const otherMode = mode === 'clean-slate' ? 'persistent' : 'clean-slate';
+
+        await (
+          await engine.open('https://example.org/', requestOptions(mode))
+        ).close();
+        const other = await engine.open(
+          'https://example.org/',
+          requestOptions(otherMode),
+        );
+        instance.disconnect();
+
+        const replacement = fakeBrowser();
+        launcher.mockResolvedValueOnce(replacement.browser);
+        const next = await engine.open(
+          'https://example.org/',
+          requestOptions(mode),
+        );
+
+        expect(launcher).toHaveBeenCalledTimes(2);
+        expect(await other.title()).toBe('Example');
+
+        await next.close();
+        await other.close();
+        await engine.shutdown?.();
+        expect(replacement.close).toHaveBeenCalledOnce();
+      });
+
+      it('closes a late launch when shutdown overlaps both sessions', async () => {
+        const { engine, clean, persistent, launchClean, launchPersistent } =
+          mixedEngine();
+        const instance = mode === 'clean-slate' ? clean : persistent;
+        const launcher =
+          mode === 'clean-slate' ? launchClean : launchPersistent;
+        const otherMode = mode === 'clean-slate' ? 'persistent' : 'clean-slate';
+        let finishLaunch:
+          | ((browser: Browser & BrowserContext) => void)
+          | undefined;
+        launcher.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishLaunch = resolve;
+            }),
+        );
+
+        const other = await engine.open(
+          'https://example.org/',
+          requestOptions(otherMode),
+        );
+        const opening = expect(
+          engine.open('https://example.org/', requestOptions(mode)),
+        ).rejects.toMatchObject({ code: 'CANCELLED' });
+        await vi.waitFor(() => expect(finishLaunch).toBeDefined());
+
+        const shutdown = engine.shutdown?.();
+        finishLaunch!(instance.browser);
+
+        await opening;
+        await shutdown;
+        await other.close();
+
+        expect(clean.close).toHaveBeenCalledOnce();
+        expect(persistent.close).toHaveBeenCalledOnce();
+      });
+    },
+  );
+
+  it('cleans up a context when routing fails and preserves both operation slots', async () => {
+    const { engine, clean } = mixedEngine();
+    await (await engine.open('https://example.org/', requestOptions())).close();
+
+    const failedContext = fakeContext();
+    vi.mocked(failedContext.browser.route).mockRejectedValueOnce(
+      new Error('routing failed'),
+    );
+    vi.mocked(clean.browser.newContext).mockResolvedValueOnce(
+      failedContext.browser,
+    );
+
+    await expect(
+      engine.open('https://example.org/', requestOptions()),
+    ).rejects.toThrow('routing failed');
+
+    expect(failedContext.close).toHaveBeenCalledOnce();
+    expect(failedContext.browser.newPage).not.toHaveBeenCalled();
+
+    vi.mocked(clean.browser.newContext).mockRejectedValueOnce(
+      new Error('context failed'),
+    );
+
+    await expect(
+      engine.open('https://example.org/', requestOptions()),
+    ).rejects.toThrow('context failed');
+
+    const [first, second] = await Promise.all([
+      engine.open('https://example.org/', requestOptions()),
+      engine.open('https://example.org/', requestOptions()),
+    ]);
+
+    await first.close();
+    await second.close();
+    await engine.shutdown?.();
+  });
+
+  it('closes a persistent launch with failed routing before retrying', async () => {
+    const { engine, launchPersistent } = mixedEngine();
+    const failed = fakeBrowser();
+    failed.fallbackRoute.mockRejectedValueOnce(new Error('routing failed'));
+    launchPersistent.mockResolvedValueOnce(failed.browser);
+
+    await expect(
+      engine.open('https://example.org/', requestOptions('persistent')),
+    ).rejects.toMatchObject({ code: 'BROWSER_LAUNCH_FAILED' });
+
+    expect(failed.close).toHaveBeenCalledOnce();
+
+    const next = await engine.open(
+      'https://example.org/',
+      requestOptions('persistent'),
+    );
+    await next.close();
+    await engine.shutdown?.();
+  });
+
+  it('closes only the operation page if persistent UA application fails', async () => {
+    const { engine, persistent, launchPersistent } = mixedEngine();
+    vi.mocked(persistent.browser.newCDPSession).mockRejectedValueOnce(
+      new Error('CDP failed'),
+    );
+
+    await expect(
+      engine.open('https://example.org/', requestOptions('persistent')),
+    ).rejects.toThrow('CDP failed');
+
+    expect(persistent.pages[1].close).toHaveBeenCalledOnce();
+    expect(persistent.close).not.toHaveBeenCalled();
+
+    const next = await engine.open(
+      'https://example.org/',
+      requestOptions('persistent'),
+    );
+
+    expect(launchPersistent).toHaveBeenCalledOnce();
+
+    await next.close();
     await engine.shutdown?.();
   });
 });

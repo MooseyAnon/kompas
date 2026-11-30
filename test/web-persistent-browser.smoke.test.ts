@@ -9,19 +9,24 @@ import { createPlaywrightEngine } from '../src/main/modules/web/adapters/playwri
 // Explicit opt-in: uses installed Chrome, never downloads a browser. The profile
 // and local fixture contain synthetic state only and are removed after shutdown.
 it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
-  'persists cookies and local storage across pages, browser restarts and engine restarts',
+  'isolates clean-slate requests while preserving state across persistent pages and restarts',
   async () => {
     const userDataPath = await mkdtemp(join(tmpdir(), 'web-profile-smoke-'));
     const server = createServer((request, response) => {
       response.setHeader('Content-Type', 'text/html');
-      if (request.url === '/seed') {
+      let seed: string | undefined;
+
+      if (request.url === '/seed') seed = 'synthetic';
+      else if (request.url === '/seed-clean') seed = 'isolated';
+
+      if (seed) {
         response.setHeader(
           'Set-Cookie',
-          'session=synthetic; Max-Age=3600; Path=/; SameSite=Lax',
+          `session=${seed}; Max-Age=3600; Path=/; SameSite=Lax`,
         );
       }
       response.end(`<html><body><script>
-        ${request.url === '/seed' ? "localStorage.setItem('identity', 'synthetic');" : ''}
+        ${seed ? `localStorage.setItem('identity', '${seed}');` : ''}
         document.body.textContent = JSON.stringify({cookie: document.cookie,
           storage: localStorage.getItem('identity'), ua: navigator.userAgent});
       </script></body></html>`);
@@ -45,11 +50,16 @@ it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
         },
       });
     let engine = makeEngine();
-    const options = (signal = new AbortController().signal) => ({
-      signal,
+    const cleanOptions = () => ({
+      signal: new AbortController().signal,
       deadline: Date.now() + 15_000,
       settleMs: 0,
       allowLoopback: true,
+    });
+    const options = (signal = new AbortController().signal) => ({
+      ...cleanOptions(),
+      signal,
+      stateMode: 'persistent' as const,
     });
     const read = async () => {
       const page = await engine.open(`${origin}/read`, options());
@@ -73,6 +83,55 @@ it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
       await read();
       expect(launches).toBe(1);
 
+      // Both paths can read the same origin concurrently without sharing state.
+      const [clean, persisted] = await Promise.all([
+        engine.open(`${origin}/read`, cleanOptions()),
+        engine.open(`${origin}/read`, options()),
+      ]);
+      expect(JSON.parse(await clean.visibleText())).toMatchObject({
+        cookie: '',
+        storage: null,
+      });
+      expect(JSON.parse(await persisted.visibleText())).toMatchObject({
+        cookie: 'session=synthetic',
+        storage: 'synthetic',
+      });
+      await clean.close();
+
+      const cleanSeed = await engine.open(
+        `${origin}/seed-clean`,
+        cleanOptions(),
+      );
+      expect(JSON.parse(await cleanSeed.visibleText())).toMatchObject({
+        cookie: 'session=isolated',
+        storage: 'isolated',
+      });
+      expect(JSON.parse(await persisted.visibleText())).toMatchObject({
+        cookie: 'session=synthetic',
+        storage: 'synthetic',
+      });
+      await persisted.close();
+
+      // A fresh context remains empty even while the seeded clean page is live.
+      const nextClean = await engine.open(`${origin}/read`, cleanOptions());
+      expect(JSON.parse(await nextClean.visibleText())).toMatchObject({
+        cookie: '',
+        storage: null,
+      });
+      await nextClean.close();
+      await cleanSeed.close();
+
+      const sequentialClean = await engine.open(
+        `${origin}/read`,
+        cleanOptions(),
+      );
+      expect(JSON.parse(await sequentialClean.visibleText())).toMatchObject({
+        cookie: '',
+        storage: null,
+      });
+      await sequentialClean.close();
+      await read();
+
       const abort = new AbortController();
       const [first, second] = await Promise.all([
         engine.open(`${origin}/read`, options(abort.signal)),
@@ -91,6 +150,15 @@ it.skipIf(process.env.WEB_BROWSER_SMOKE !== '1')(
       // Exercise the production lazy loader as well as the injectable launcher.
       engine = createPlaywrightEngine({ userDataPath });
       await read();
+      const restartedClean = await engine.open(
+        `${origin}/read`,
+        cleanOptions(),
+      );
+      expect(JSON.parse(await restartedClean.visibleText())).toMatchObject({
+        cookie: '',
+        storage: null,
+      });
+      await restartedClean.close();
     } finally {
       await engine.shutdown!();
       await new Promise<void>((resolve, reject) =>

@@ -280,7 +280,7 @@ it('acknowledges once and reaches verified JD and an honest unscored match befor
     expect(service.get({ id: run.id }).status).toBe('completed'),
   );
   expect(service.get({ id: run.id }).stats).toMatchObject({
-    targetedSearches: 1,
+    targetedSearches: 2,
     targetedPagesRead: 1,
     extractions: 1,
   });

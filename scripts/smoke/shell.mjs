@@ -146,9 +146,10 @@ export async function settingsSmoke(harness) {
         GENERATION_TARGET_MS,
       );
       await openDestination(session.page, 'settings');
-      assert.equal(
-        await session.page.getByTestId('ai-timeout-input').inputValue(),
-        String(GENERATION_TARGET_SECONDS),
+      await waitFor(
+        () => session.page.getByTestId('ai-timeout-input').inputValue(),
+        (value) => value === String(GENERATION_TARGET_SECONDS),
+        'saved Local AI timeout displayed after restart',
       );
       await session.page.getByTestId('ai-timeout-reset').click();
       await contains(

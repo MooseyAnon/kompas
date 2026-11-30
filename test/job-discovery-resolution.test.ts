@@ -622,8 +622,10 @@ it('matches a compound candidate label and a variant role heading without exact 
     canonicalUrl: official,
     resolutionReason: 'verified',
   });
-  expect(queries).toHaveLength(1);
-  expect(queries[0]).toBe('Software Engineer, Intern Stripe London');
+  expect(queries).toEqual([
+    'Software Engineer, Intern Stripe London',
+    'Software Engineer, Intern Stripe careers',
+  ]);
   expect(verifyJobDescription(variant, candidate).evidence).toMatchObject({
     title: true,
     company: true,
@@ -847,16 +849,16 @@ it('does not mistake role subheadings on a careers directory for an individual J
   });
 });
 
-it('ranks plausible pages across searches and lets identity outweigh source authority', async () => {
+it('ranks non-employer pages across searches and lets identity outweigh source authority', async () => {
   const { id, candidate } = run();
-  const official = 'https://careers.acme.example/jobs/placement';
+  const ats = canonical;
   const middle = 'https://some-board.example/jobs/intern';
   const strongest = 'https://reposts.example/jobs/intern';
   let calls = 0;
   const readPage = vi.fn(async (url: string) => ({
     ...page(url, description.replace(' in London', '')),
     title:
-      url === official
+      url === ats
         ? 'Engineering Placement Intern - Acme'
         : url === middle
           ? 'Engineering Summer Intern - Acme'
@@ -869,7 +871,7 @@ it('ranks plausible pages across searches and lets identity outweigh source auth
     {
       search: async () => ({
         providerId: 'fake',
-        results: (++calls === 1 ? [official, middle] : [strongest]).map(
+        results: (++calls === 1 ? [ats, middle] : [strongest]).map(
           (url, i) => ({ url, rank: i + 1, title: 'Job' }),
         ),
       }),
@@ -879,7 +881,7 @@ it('ranks plausible pages across searches and lets identity outweigh source auth
   await service.resolve({ id });
   expect(service.candidates({ id })[0].canonicalUrl).toBe(strongest);
   expect(readPage.mock.calls.map(([url]) => url)).toEqual([
-    official,
+    ats,
     middle,
     strongest,
   ]);
@@ -900,13 +902,24 @@ it('ranks plausible pages across searches and lets identity outweigh source auth
   );
 });
 
-it('stops early on exceptional identity evidence even on an unknown domain', async () => {
-  const { id } = run();
-  const url = 'https://hiring-cloud.example/jobs/42';
+it('reads all five eligible URLs after an exceptional match and prefers a later employer listing', async () => {
+  const { id, candidate } = run((config) => {
+    config.run.maxTargetedSearchesPerCandidate = 1;
+    config.run.maxPagesPerTargetedSearch = 5;
+  });
+  const employerUrl = 'https://careers.acme.com/jobs/42';
+  const urls = [
+    'https://hiring-cloud.example/jobs/42',
+    canonical,
+    'https://uk.linkedin.com/jobs/view/engineering-intern-42',
+    'https://reposts.example/jobs/42',
+    employerUrl,
+    'https://careers.acme.com/jobs/43',
+  ];
   const readPage = vi.fn(async (link: string) => page(link));
   const search = vi.fn(async () => ({
     providerId: 'fake',
-    results: [url, canonical].map((link, i) => ({
+    results: urls.map((link, i) => ({
       url: link,
       title: 'Job',
       rank: i + 1,
@@ -918,9 +931,111 @@ it('stops early on exceptional identity evidence even on an unknown domain', asy
     () => new Date(now),
     { search, readPage },
   );
-  expect((await service.resolve({ id }))[0].canonicalUrl).toBe(url);
+
+  expect((await service.resolve({ id }))[0].canonicalUrl).toBe(employerUrl);
   expect(search).toHaveBeenCalledTimes(1);
-  expect(readPage).toHaveBeenCalledTimes(1);
+  expect(readPage.mock.calls.map(([url]) => url)).toEqual(urls.slice(0, 5));
+  expect(service.get({ id }).stats.targetedPagesRead).toBe(5);
+
+  const diagnostics = service.resolutionDiagnostics({
+    id,
+    sourceId: candidate.sourceId,
+  });
+
+  expect(diagnostics.attempts[0].searches[0].results).toMatchObject([
+    { disposition: 'rejected', reason: null },
+    { disposition: 'rejected', reason: null },
+    { disposition: 'rejected', reason: null },
+    { disposition: 'rejected', reason: null },
+    { url: employerUrl, disposition: 'accepted', reason: null },
+    { disposition: 'not_opened', reason: 'budget' },
+  ]);
+});
+
+it.each(['first', 'last'])(
+  'prefers a verified employer listing with weaker identity when read %s',
+  async (position) => {
+    const { id } = run((config) => {
+      config.run.maxTargetedSearchesPerCandidate = 1;
+    });
+    const employerUrl = 'https://careers.acme.com/jobs/42';
+    const urls =
+      position === 'first'
+        ? [employerUrl, canonical]
+        : [canonical, employerUrl];
+    const readPage = vi.fn(async (url: string) =>
+      page(
+        url,
+        url === employerUrl
+          ? description.replace(' in London', '')
+          : description,
+      ),
+    );
+    const service = new DiscoveryRunsService(
+      repo,
+      searches,
+      () => new Date(now),
+      { ...web(() => urls, page), readPage },
+    );
+
+    expect((await service.resolve({ id }))[0].canonicalUrl).toBe(employerUrl);
+    expect(readPage.mock.calls.map(([url]) => url)).toEqual(urls);
+  },
+);
+
+it('compares verified employer listings by identity confidence', async () => {
+  const { id } = run((config) => {
+    config.run.maxTargetedSearchesPerCandidate = 1;
+  });
+  const weaker = 'https://careers.acme.com/jobs/42';
+  const strongest = 'https://careers.acme.com/jobs/43';
+  const service = new DiscoveryRunsService(
+    repo,
+    searches,
+    () => new Date(now),
+    web(
+      () => [weaker, strongest],
+      (url) =>
+        page(
+          url,
+          url === weaker ? description.replace(' in London', '') : description,
+        ),
+    ),
+  );
+
+  expect((await service.resolve({ id }))[0].canonicalUrl).toBe(strongest);
+});
+
+it('rejects an employer listing for a different role after a verified ATS listing', async () => {
+  const { id, candidate } = run((config) => {
+    config.run.maxTargetedSearchesPerCandidate = 1;
+  });
+  const employerUrl = 'https://careers.acme.com/jobs/42';
+  const service = new DiscoveryRunsService(
+    repo,
+    searches,
+    () => new Date(now),
+    web(
+      () => [canonical, employerUrl],
+      (url) => ({
+        ...page(url),
+        title: url === employerUrl ? 'Accountant - Acme' : page().title,
+      }),
+    ),
+  );
+
+  expect((await service.resolve({ id }))[0].canonicalUrl).toBe(canonical);
+
+  const diagnostics = service.resolutionDiagnostics({
+    id,
+    sourceId: candidate.sourceId,
+  });
+
+  expect(diagnostics.attempts[0].searches[0].results[1]).toMatchObject({
+    url: employerUrl,
+    disposition: 'rejected',
+    reason: 'identity_mismatch',
+  });
 });
 
 it.each(['cancelled', 'deadline_reached'])(

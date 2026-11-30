@@ -17,8 +17,6 @@ import type { DiscoveryRunsRepository } from './runs.repository';
 const MAX_QUERY_LENGTH = 256;
 const MAX_RESULTS_PER_SEARCH = 20;
 const AUTHORITY_RANK_WEIGHT = 0.01;
-const EXCEPTIONAL_IDENTITY_CONFIDENCE = 0.84;
-const EXCEPTIONAL_FIELD_SCORE = 0.95;
 const CHALLENGE_TITLE_PATTERN = /captcha|verify you are human|unusual traffic/i;
 const SOURCE_AUTHORITY_RANK = {
   employer: 3,
@@ -56,8 +54,8 @@ interface ResolutionContext {
   reason: ResolutionReason;
 }
 
-/** `next` moves on, `stop` ends this search, `accepted` ends the candidate. */
-type ResultOutcome = 'next' | 'stop' | 'accepted';
+/** `next` moves on; `stop` ends the current search or candidate loop. */
+type ResultOutcome = 'next' | 'stop';
 
 type PageRead = Awaited<ReturnType<Pick<WebService, 'readPage'>['readPage']>>;
 
@@ -106,14 +104,6 @@ function isChallengePage(page: PageRead): boolean {
     page.status === 403 ||
     page.status === 429 ||
     CHALLENGE_TITLE_PATTERN.test(page.title)
-  );
-}
-
-function isExceptionalMatch(evidence: Verification['evidence']): boolean {
-  return (
-    evidence.identityConfidence >= EXCEPTIONAL_IDENTITY_CONFIDENCE &&
-    evidence.scores.title >= EXCEPTIONAL_FIELD_SCORE &&
-    evidence.scores.company >= EXCEPTIONAL_FIELD_SCORE
   );
 }
 
@@ -250,7 +240,7 @@ export class CanonicalResolver {
       if (!ctx.available()) break;
 
       const outcome = await this.runTargetedSearch(ctx, index, query);
-      if (outcome === 'accepted') return;
+
       if (outcome === 'stop') break;
     }
 
@@ -318,8 +308,7 @@ export class CanonicalResolver {
     const results = await this.searchResults(ctx, searchId, query);
     if (results === 'stop' || results === 'next') return results;
 
-    const outcome = await this.readResults(ctx, searchId, results);
-    if (outcome === 'accepted') return outcome;
+    await this.readResults(ctx, searchId, results);
 
     this.repo.settleResolutionResults(searchId, 'stopped');
 
@@ -461,7 +450,7 @@ export class CanonicalResolver {
       const page = await this.web.readPage(url, { signal: ctx.signal });
       if (!ctx.available()) return this.interruptRead(searchId, resultId);
 
-      return this.evaluatePage(ctx, searchId, resultId, page);
+      return this.evaluatePage(ctx, resultId, page);
     } catch (error) {
       if (!ctx.available()) return this.interruptRead(searchId, resultId);
 
@@ -485,7 +474,6 @@ export class CanonicalResolver {
 
   private evaluatePage(
     ctx: ResolutionContext,
-    searchId: string,
     resultId: string,
     page: PageRead,
   ): ResultOutcome {
@@ -534,13 +522,6 @@ export class CanonicalResolver {
       ...verdict.evidence,
       captureId,
     });
-    // Exact role, employer, location and body evidence suffice for an
-    // exceptional match even when no requisition ID was discovered.
-    if (isExceptionalMatch(verdict.evidence)) {
-      this.recordBest(ctx);
-      this.repo.settleResolutionResults(searchId, 'accepted_earlier');
-      return 'accepted';
-    }
 
     return 'next';
   }
@@ -565,14 +546,23 @@ export class CanonicalResolver {
       evidence.identityConfidence +
       SOURCE_AUTHORITY_RANK[evidence.sourceAuthority] * AUTHORITY_RANK_WEIGHT;
     const best = ctx.best;
+    const isEmployer = evidence.sourceAuthority === 'employer';
+    const bestIsEmployer = best?.evidence.sourceAuthority === 'employer';
 
-    if (best && rank <= best.rank) {
+    // Verified employer listings take priority over copies of the same role.
+    const selected =
+      !best ||
+      (isEmployer && !bestIsEmployer) ||
+      (isEmployer === bestIsEmployer && rank > best.rank);
+
+    if (!selected) {
       this.repo.resolutionResultDecision(resultId, 'rejected');
       return;
     }
 
     // A valid but lower-ranked page has no verification failure reason.
     if (best) this.repo.resolutionResultDecision(best.resultId, 'rejected');
+
     ctx.best = { url, resultId, evidence, rank };
   }
 

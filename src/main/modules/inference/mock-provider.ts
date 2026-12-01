@@ -314,6 +314,9 @@ function jobDescriptionOutput(
     salaryText: field(''),
     benefits: [],
     otherCompensation: [],
+    skills: [
+      { text: 'TypeScript', type: 'requiredSkill', evidence: 'TypeScript' },
+    ],
     inferences: [],
   };
 

@@ -274,7 +274,7 @@ it('acknowledges once and reaches verified JD and an honest unscored match befor
       searchCalls.find((q) => q.includes('Developer Intern'))!,
     ),
   );
-  expect(generate).toHaveBeenCalledTimes(6);
+  expect(generate).toHaveBeenCalledTimes(7);
   later.resolve(result());
   await vi.waitFor(() =>
     expect(service.get({ id: run.id }).status).toBe('completed'),
@@ -859,7 +859,7 @@ it('reuses a verified capture after a cancelled run without repeating resolution
     service.extractions({ id: next.id, sourceId: observed.sourceId })[0]
       .captureId,
   ).toBe(captureId);
-  expect(generate).toHaveBeenCalledTimes(6);
+  expect(generate).toHaveBeenCalledTimes(7);
   expect(targeted).not.toHaveBeenCalled();
   const third = service.start({ savedSearchId: saved.id });
   service.executeWorkflow({ id: third.id });
@@ -867,7 +867,7 @@ it('reuses a verified capture after a cancelled run without repeating resolution
     expect(service.get({ id: third.id }).status).toBe('completed'),
   );
   expect(service.get({ id: third.id }).stats.newCandidates).toBe(0);
-  expect(generate).toHaveBeenCalledTimes(6);
+  expect(generate).toHaveBeenCalledTimes(7);
 });
 
 it('records a new exact alias but never admits it twice in one run', () => {

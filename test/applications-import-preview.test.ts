@@ -113,7 +113,7 @@ it('returns grounded suggestions and an intact, manually confirmable snapshot wi
   ).toBe(false);
   expect(web.readPage).toHaveBeenCalledTimes(1);
   expect(web.search).not.toHaveBeenCalled();
-  expect(inference.generate).toHaveBeenCalledTimes(6);
+  expect(inference.generate).toHaveBeenCalledTimes(7);
 });
 
 it('rejects invalid and private URLs before fetching', async () => {

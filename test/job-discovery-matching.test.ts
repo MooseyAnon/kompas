@@ -162,6 +162,15 @@ it('deduplicates explicit required evidence, aliases and punctuation without spe
         { text: ' python ', evidence: 'Python' },
         { text: 'Scala', evidence: '' },
       ],
+      skills: [
+        { text: 'Scala', type: 'requiredSkill', evidence: 'Scala' },
+        { text: 'Rust', type: 'preferredSkills', evidence: 'Rust' },
+        {
+          text: 'Communication',
+          type: 'inferredSkills',
+          evidence: 'Present findings',
+        },
+      ],
     },
     confirmedSkills: [' PYTHON ', 'Git', 'Rust'],
     profileLocation: 'London',

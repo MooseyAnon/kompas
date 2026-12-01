@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   INFERENCE_LIMITS,
   jsonSchemaObjectSchema,
+  extractedJdSkillSchema,
   type ExtractedJd,
   type GenerationResult,
   type InferenceSettingsGetOutput,
@@ -14,6 +15,7 @@ import {
 import type { GenerationEntry } from '../inference/inference.service';
 import { safeParseJson } from '../inference/json-schema';
 import { JobContentError, selectJobContent } from './job-content';
+import { skillKey } from './skill-matcher';
 
 export interface JdInference {
   getSettingsSnapshot(): Promise<InferenceSettingsGetOutput>;
@@ -56,6 +58,7 @@ const LIST_LIMITS = {
   inferences: 20,
   benefits: 40,
   otherCompensation: 40,
+  skills: 50,
 } as const;
 
 const field = {
@@ -89,8 +92,22 @@ const namedInference = {
   },
 } as const;
 
+const skill = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['text', 'type', 'evidence'],
+  properties: {
+    text: { type: 'string', maxLength: MAX_INFERENCE_VALUE_LENGTH },
+    type: {
+      type: 'string',
+      enum: ['requiredSkill', 'preferredSkills', 'inferredSkills'],
+    },
+    evidence: field.properties.evidence,
+  },
+} as const;
+
 const list = (
-  items: typeof field | typeof inference | typeof namedInference,
+  items: typeof field | typeof inference | typeof namedInference | typeof skill,
   maxItems: number,
 ) => ({
   type: 'array',
@@ -120,6 +137,7 @@ const jdModelProperties = {
   benefits: list(field, LIST_LIMITS.benefits),
   otherCompensation: list(field, LIST_LIMITS.otherCompensation),
   inferences: list(namedInference, LIST_LIMITS.inferences),
+  skills: list(skill, LIST_LIMITS.skills),
 };
 
 export const jdModelSchema = jsonSchemaObjectSchema.parse({
@@ -345,6 +363,56 @@ function namedInferences(ctx: ValidationContext): ExtractedJd['inferences'] {
     });
 }
 
+function requirementFields(jd: ExtractedJd) {
+  return {
+    responsibilities: jd.responsibilities,
+    requiredSkills: jd.requiredSkills,
+    preferredSkills: jd.preferredSkills,
+    educationRequirements: jd.educationRequirements,
+    minimumYearsExperience: jd.minimumYearsExperience,
+  };
+}
+
+function validatedSkills(
+  ctx: ValidationContext,
+  jd: ExtractedJd,
+): NonNullable<ExtractedJd['skills']> {
+  const items = ctx.raw.skills;
+  if (items == null) return [];
+
+  if (!Array.isArray(items)) {
+    ctx.diagnostics.push('skills');
+    return [];
+  }
+
+  const excerpts = Object.values(requirementFields(jd))
+    .flat()
+    .flatMap((item) => (item ? [normalized(item.evidence)] : []));
+  const unique = new Map<string, z.infer<typeof extractedJdSkillSchema>>();
+  // Explicit classifications win; equal-priority duplicates keep the first.
+  const priority = { requiredSkill: 3, preferredSkills: 2, inferredSkills: 1 };
+
+  for (const [index, item] of items.slice(0, LIST_LIMITS.skills).entries()) {
+    const parsed = extractedJdSkillSchema.safeParse(item);
+    const key = parsed.success ? skillKey(parsed.data.text) : '';
+    const evidence = parsed.success ? normalized(parsed.data.evidence) : '';
+    const supported =
+      evidence && excerpts.some((quote) => quote.includes(evidence));
+
+    if (!parsed.success || !key || !supported) {
+      ctx.diagnostics.push(`skills.${index}`);
+      continue;
+    }
+
+    const existing = unique.get(key);
+    if (!existing || priority[parsed.data.type] > priority[existing.type]) {
+      unique.set(key, parsed.data);
+    }
+  }
+
+  return [...unique.values()];
+}
+
 /** Treat every field as untrusted, even when the provider accepted the JSON schema. */
 export function validateJdOutput(
   output: unknown,
@@ -398,6 +466,8 @@ export function validateJdOutput(
     inferences: namedInferences(ctx),
   };
 
+  jd.skills = validatedSkills(ctx, jd);
+
   return { jd, diagnostics: ctx.diagnostics.slice(0, MAX_DIAGNOSTICS) };
 }
 
@@ -407,7 +477,7 @@ const SOURCE_BYTES_PER_TOKEN = 2;
 const MIN_REMAINING_MS = 100;
 const TIMEOUT_MULTIPLIER = 2;
 const MAX_OUTPUT_TOKENS = 4000;
-const PROMPT_VERSION = 'jd-extract-six-pass-v3';
+const PROMPT_VERSION = 'jd-extract-seven-pass-v4';
 const SOURCE_PART_HEADROOM = 100;
 
 interface ExtractionPass {
@@ -415,6 +485,7 @@ interface ExtractionPass {
   instructions: string;
   schema: JsonSchemaObject;
   maxOutputTokens: number;
+  input: 'page' | 'facts' | 'requirements';
 }
 
 type ModelField = keyof typeof jdModelProperties;
@@ -424,6 +495,7 @@ function extractionPass(
   keys: ModelField[],
   instructions: string,
   maxOutputTokens = MAX_OUTPUT_TOKENS,
+  input: ExtractionPass['input'] = 'page',
 ): ExtractionPass {
   const properties = Object.fromEntries(
     keys.map((key) => [key, jdModelProperties[key]]),
@@ -433,6 +505,7 @@ function extractionPass(
     name,
     instructions,
     maxOutputTokens,
+    input,
     schema: jsonSchemaObjectSchema.parse({
       type: 'object',
       additionalProperties: false,
@@ -516,6 +589,26 @@ const PASSES = [
       'Keep other useful derived proposals in inferences; do not duplicate ' +
       'seniority or experience band there. These are proposals, not facts.',
     2000,
+    'facts',
+  ),
+  extractionPass(
+    'skill-inference',
+    ['skills'],
+    'Identify concise, normalised skills and competencies from the supplied ' +
+      'responsibilities and requirements. Use short skill names rather than ' +
+      'sentences or qualification statements. Classify each skill as ' +
+      'requiredSkill when explicitly expected by the requirements, ' +
+      'preferredSkills when explicitly described as preferred, desirable or ' +
+      'advantageous, or inferredSkills when it is a practical competency ' +
+      'supported by the source but not explicitly stated as an entry ' +
+      'requirement. Include technical, analytical, interpersonal and ' +
+      'domain-specific skills where supported. Do not infer specific tools, ' +
+      'technologies or qualifications without supporting information. Do not ' +
+      'treat inferred skills as mandatory entry requirements. For each skill ' +
+      'return {text,type,evidence}, with a supporting source quote. Return ' +
+      'an empty skills list when no skills are supported.',
+    4000,
+    'requirements',
   ),
 ];
 
@@ -719,16 +812,16 @@ interface PassContext {
   deadlineAt: number;
 }
 
-function inferenceSource(raw: Record<string, unknown>, source: string): string {
+function inferenceSource(
+  raw: Record<string, unknown>,
+  source: string,
+  input: ExtractionPass['input'],
+): string {
   const { jd } = validateJdOutput(raw, source);
 
   return JSON.stringify({
-    title: jd.title,
-    responsibilities: jd.responsibilities,
-    requiredSkills: jd.requiredSkills,
-    preferredSkills: jd.preferredSkills,
-    educationRequirements: jd.educationRequirements,
-    minimumYearsExperience: jd.minimumYearsExperience,
+    ...(input === 'facts' ? { title: jd.title } : {}),
+    ...requirementFields(jd),
   });
 }
 
@@ -809,7 +902,7 @@ export async function interpretJd(
 
   // Preflight source-based passes; inference input needs validated results.
   for (const pass of PASSES) {
-    if (pass.name === 'inferences') continue;
+    if (pass.input !== 'page') continue;
 
     contextBudget(
       jobMessages(source, pass),
@@ -821,9 +914,9 @@ export async function interpretJd(
 
   for (const pass of PASSES) {
     const passContext =
-      pass.name === 'inferences'
-        ? { ...context, source: inferenceSource(raw, source) }
-        : context;
+      pass.input === 'page'
+        ? context
+        : { ...context, source: inferenceSource(raw, source, pass.input) };
     lastPass = await runPass(passContext, pass);
     Object.assign(raw, lastPass.data);
 

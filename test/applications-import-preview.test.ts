@@ -128,19 +128,58 @@ it('rejects invalid and private URLs before fetching', async () => {
   expect(web.readPage).not.toHaveBeenCalled();
 });
 
-it('passes only the complete posting to inference when URL import has large page chrome', async () => {
+it('preserves the complete visible text during URL import, including page chrome', async () => {
+  const chrome = 'UNRELATED_CHROME '.repeat(2_000);
   const captured = {
     ...page,
-    html: `<nav>${'UNRELATED_CHROME '.repeat(4_000)}</nav>${page.html}`,
-    text: `${'UNRELATED_CHROME '.repeat(4_000)}\n${page.text}`,
+    html: `<nav>${chrome}</nav>${page.html}`,
+    text: `${chrome}\n${page.text}`,
   };
   const { service, inference } = setup(captured);
   const result = await service.preview({ url });
+
   expect(result.extractionSucceeded).toBe(true);
+  expect(result.snapshot?.descriptionText).toBe(captured.text);
+
   const request = inference.generate.mock.calls[0][0];
-  expect(request.messages[1].content).toContain(page.text);
-  expect(request.messages[1].content).not.toContain('UNRELATED_CHROME');
+  const source = request.messages
+    .slice(1)
+    .map((message) =>
+      message.content
+        .replace(/^<untrusted_job_page>\n/u, '')
+        .replace(/\n<\/untrusted_job_page>$/u, ''),
+    )
+    .join('');
+
+  expect(source).toBe(`${page.title}\n${captured.text}`);
   expect(inference.getModelDetails).toHaveBeenCalledWith('ollama', 'local');
+});
+
+it('retains manual fallback when complete visible text exceeds model context', async () => {
+  const chrome = 'UNRELATED_CHROME '.repeat(2_000);
+  const captured = {
+    ...page,
+    html: `<nav>${chrome}</nav>${page.html}`,
+    text: `${chrome}\n${page.text}`,
+  };
+  const { service, inference } = setup(captured);
+
+  inference.getModelDetails.mockResolvedValueOnce({
+    maxContextTokens: 8_000,
+    configuredContextTokens: null,
+    supportsContextOverride: true,
+  });
+
+  const result = await service.preview({ url });
+
+  expect(result).toMatchObject({
+    readSucceeded: true,
+    extractionSucceeded: false,
+    snapshotAvailable: true,
+    reason: 'extraction_failed',
+  });
+  expect(result.snapshot?.descriptionText).toBe(captured.text);
+  expect(inference.generate).not.toHaveBeenCalled();
 });
 
 it('retains manual fallback on blocked, redirected, truncated, generic or model-failed pages', async () => {

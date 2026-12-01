@@ -25,6 +25,7 @@ const MAX_NODES = 100_000;
 const MAX_DEPTH = 128;
 const MAX_JSON_POSTINGS = 100;
 const MAX_REGIONS = 100;
+const REGION_CONTAINER_TAGS = new Set(['div', 'section', 'article', 'main']);
 const EXCLUDED_TAGS = new Set([
   'script',
   'style',
@@ -64,7 +65,7 @@ const BLOCK_TAGS = new Set([
 const UNRELATED_REGION =
   /(?:related|similar|recommended)[-_\s]*(?:jobs?|roles?|positions?)|cookie|consent|newsletter|job[-_\s]*alerts?|application[-_\s]*form/i;
 const JOB_REGION =
-  /(?:job|posting|vacancy|position)[-_\s]*(?:description|details|content)|(?:description|details)[-_\s]*(?:job|posting)|jobsearch-jobDescriptionText|show-more-less-html__markup/i;
+  /(?:job|posting|vacancy|position)[-_\s]*(?:description|details?|content)|(?:description|details?)[-_\s]*(?:job|posting)|jobsearch-jobDescriptionText|show-more-less-html__markup/i;
 const SECTION_CUES =
   /\b(?:responsibilities|requirements|qualifications|about the role|your role|what you(?:'|’)ll do|what we offer)\b/i;
 const JOB_METADATA =
@@ -157,7 +158,9 @@ function readableText(root: Node): string {
 function isExplicitRegion(node: Element): boolean {
   return (
     /(?:^|\/)JobPosting$/.test(attribute(node, 'itemtype')) ||
-    JOB_REGION.test(regionLabel(node))
+    // Labels on headings and metadata describe fields, not posting bodies.
+    (REGION_CONTAINER_TAGS.has(node.tagName) &&
+      JOB_REGION.test(regionLabel(node)))
   );
 }
 

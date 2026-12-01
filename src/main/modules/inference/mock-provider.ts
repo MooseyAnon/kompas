@@ -290,11 +290,13 @@ function coachingOutput(): JsonValue {
  * Packaged Discovery acceptance: evidence is present in the smoke-only Acme
  * page. The domain still validates every field against that capture.
  */
-function jobDescriptionOutput(): JsonValue {
+function jobDescriptionOutput(
+  schemaProperties: Record<string, unknown>,
+): JsonValue {
   const field = (text: string) => ({ text, evidence: text });
   const absentInference = () => ({ value: '', evidence: '', reason: '' });
 
-  return {
+  const fields = {
     schemaVersion: 1,
     classification: 'job_description',
     title: field('Software Intern'),
@@ -310,8 +312,16 @@ function jobDescriptionOutput(): JsonValue {
     employmentType: field(''),
     workArrangement: field(''),
     salaryText: field(''),
+    benefits: [],
+    otherCompensation: [],
     inferences: [],
   };
+
+  return Object.fromEntries(
+    Object.entries(fields).filter(([key]) =>
+      Object.hasOwn(schemaProperties, key),
+    ),
+  );
 }
 
 /** A CV extraction restricted to the fields the caller's schema declares. */
@@ -694,9 +704,13 @@ export class MockProvider implements WorkerProvider {
     const isJobDescriptionRequest =
       req.modelId === MOCK_MODELS.interview &&
       schemaProps !== null &&
-      'requiredSkills' in schemaProps;
+      req.messages.some(
+        (message) =>
+          typeof message.content === 'string' &&
+          message.content.startsWith('jd-extract'),
+      );
     if (isJobDescriptionRequest) {
-      return completeImmediately(jobDescriptionOutput(), controls);
+      return completeImmediately(jobDescriptionOutput(schemaProps), controls);
     }
 
     if (req.modelId === MOCK_MODELS.cv && schemaProps !== null) {

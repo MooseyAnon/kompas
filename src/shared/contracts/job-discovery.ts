@@ -503,7 +503,9 @@ export const extractedJdSchema = z.strictObject({
   estimatedExperienceBand: inferenceField.nullable(),
   employmentType: groundedField.nullable(),
   workArrangement: groundedField.nullable(),
-  salaryText: groundedField.nullable(),
+  salaryText: groundedField.nullable().optional(),
+  benefits: z.array(groundedField).max(40).optional(),
+  otherCompensation: z.array(groundedField).max(40).optional(),
   inferences: z
     .array(
       z.strictObject({ field: z.string().max(120), ...inferenceField.shape }),
@@ -537,7 +539,11 @@ export const jdExtractionSchema = z.strictObject({
       requestId: z.uuid(),
       thinking: z.literal(false),
       configurationVersion: z.literal(1),
-      promptVersion: z.enum(['jd-extract-v1', 'jd-extract-v2']),
+      promptVersion: z.enum([
+        'jd-extract-v1',
+        'jd-extract-v2',
+        'jd-extract-six-pass-v3',
+      ]),
       timeoutMs: z.number().int().min(100).max(INFERENCE_LIMITS.maxTimeoutMs),
     })
     .nullable(),

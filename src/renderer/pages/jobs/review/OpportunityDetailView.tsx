@@ -88,6 +88,8 @@ function JobDescription({ item }: { item: OpportunityDetail }) {
         ['Required skills', jd.requiredSkills],
         ['Preferred skills', jd.preferredSkills],
         ['Education requirements', jd.educationRequirements],
+        ['Benefits', jd.benefits ?? []],
+        ['Other compensation', jd.otherCompensation ?? []],
       ] as const)
     : [];
   return (

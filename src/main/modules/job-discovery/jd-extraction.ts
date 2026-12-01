@@ -519,15 +519,15 @@ const PASSES = [
   extractionPass(
     'classification',
     ['classification'],
-    'Determine whether the supplied content describes a specific job opening.' +
-      'Classify as job_description if the content identifies a specific role and' +
-      'describes its duties or candidate requirements. Company descriptions,' +
-      'benefits, marketing, equal-opportunity statements, navigation elements,' +
-      'login prompts and application instructions do not invalidate a job' +
-      'description. Classify as not_job_description only when no identifiable' +
-      'job description is present, such as a standalone login wall, company' +
-      'homepage or collection of job summaries without a specific job' +
-      'description. Use unknown only when the available content is insufficient' +
+    'Determine whether the supplied content describes a specific job opening. ' +
+      'Classify as job_description if the content identifies a specific role and ' +
+      'describes its duties or candidate requirements. Company descriptions, ' +
+      'benefits, marketing, equal-opportunity statements, navigation elements, ' +
+      'login prompts and application instructions do not invalidate a job ' +
+      'description. Classify as not_job_description only when no identifiable ' +
+      'job description is present, such as a standalone login wall, company ' +
+      'homepage or collection of job summaries without a specific job ' +
+      'description. Use unknown only when the available content is insufficient ' +
       'to make a determination.',
     256,
   ),
@@ -555,17 +555,14 @@ const PASSES = [
       'educationRequirements',
       'minimumYearsExperience',
     ],
-    'Extract all explicitly stated candidate requirements. Include technical' +
-      'skills, interpersonal skills, personal attributes and educational' +
-      'qualifications. requiredSkills: Skills, abilities and attributes' +
-      'expected of the candidate. preferredSkills: Skills explicitly described' +
-      'as desirable, preferred or advantageous. educationRequirements: Degrees,' +
-      'qualifications, subjects of study and academic requirements. Preserve' +
-      'optional or desirable wording. minimumYearsExperience: Extract only an' +
-      'explicitly stated numeric minimum number of years of professional' +
-      'experience. Evidence must contain the number and year unit. Otherwise' +
-      'omit this field. Do not turn responsibilities into entry requirements.' +
-      'Do not infer unstated requirements. Copy source wording.',
+    'Extract explicitly stated candidate requirements. requiredSkills: Required ' +
+      'technical skills, interpersonal skills, abilities and personal attributes. ' +
+      'preferredSkills: Skills explicitly described as desirable, preferred or ' +
+      'advantageous. educationRequirements: Academic and professional ' +
+      'qualifications, including desirable qualifications. minimumYearsExperience: ' +
+      'Explicitly required minimum years of professional experience. Omit if not ' +
+      'stated. Copy source wording except for numeric values. Do not infer ' +
+      'requirements from responsibilities.',
   ),
   extractionPass(
     'compensation',
@@ -857,8 +854,7 @@ async function runPass(context: PassContext, pass: ExtractionPass) {
       content:
         'The response was not a valid section JSON object. Return ' +
         'the corrected section matching its schema using only the original ' +
-        'source. Missing fields are acceptable; classification must be ' +
-        'job_description, not_job_description or unknown. No commentary.',
+        'source. Missing fields are acceptable. No commentary.',
     });
   }
 

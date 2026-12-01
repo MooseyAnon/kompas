@@ -137,6 +137,39 @@ function JobDescription({ item }: { item: OpportunityDetail }) {
                 ),
             )}
           </div>
+          {jd.skills && jd.skills.length > 0 && (
+            <div className="jobs-review-jd-sections">
+              {(
+                [
+                  ['requiredSkill', 'Required skill names'],
+                  ['preferredSkills', 'Preferred skill names'],
+                  ['inferredSkills', 'Inferred skills'],
+                ] as const
+              ).map(([type, heading]) => {
+                const skills = jd.skills?.filter(
+                  (skill) => skill.type === type,
+                );
+                if (!skills?.length) return null;
+
+                return (
+                  <section key={type}>
+                    <h4>{heading}</h4>
+                    <ul>
+                      {skills.map((skill) => (
+                        <li key={skill.text}>
+                          {skill.text}
+                          <details>
+                            <summary>Supporting evidence</summary>
+                            <p>{skill.evidence}</p>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+          )}
           {jd.minimumYearsExperience && (
             <p>
               Stated minimum experience: {jd.minimumYearsExperience.value} years

@@ -369,6 +369,23 @@ describe('Jobs Review inbox', () => {
             { text: 'Annual bonus', evidence: 'Annual bonus' },
           ],
           inferences: [],
+          skills: [
+            {
+              text: 'TypeScript',
+              type: 'requiredSkill',
+              evidence: 'TypeScript',
+            },
+            {
+              text: 'SQL',
+              type: 'preferredSkills',
+              evidence: 'SQL is desirable',
+            },
+            {
+              text: 'Software development',
+              type: 'inferredSkills',
+              evidence: 'Build reliable services',
+            },
+          ],
         },
         diagnostics: [],
         provenance: null,
@@ -408,6 +425,23 @@ describe('Jobs Review inbox', () => {
     expect(container.textContent).toContain('Private healthcare');
     expect(container.textContent).toContain('Other compensation');
     expect(container.textContent).toContain('Annual bonus');
+    for (const heading of [
+      'Required skill names',
+      'Preferred skill names',
+      'Inferred skills',
+    ]) {
+      expect(container.textContent).toContain(heading);
+    }
+    const skillSections = Array.from(container.querySelectorAll('section'));
+    const inferred = skillSections.find(
+      (section) =>
+        section.querySelector('h4')?.textContent === 'Inferred skills',
+    );
+    expect(inferred?.textContent).toContain('Software development');
+    expect(inferred?.querySelector('details')?.textContent).toContain(
+      'Build reliable services',
+    );
+    expect(inferred?.textContent).not.toContain('TypeScript');
     expect(container.textContent).toContain('Required skills covered: 50%');
     expect(container.textContent).toContain(
       'Confirmed-skill freshness is unknown',

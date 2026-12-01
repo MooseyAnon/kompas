@@ -480,6 +480,13 @@ const inferenceField = z.strictObject({
   reason: z.string().max(700),
 });
 
+/** Normalised skill names need not be literal excerpts; evidence must be. */
+export const extractedJdSkillSchema = z.strictObject({
+  text: z.string().trim().min(1).max(300),
+  type: z.enum(['requiredSkill', 'preferredSkills', 'inferredSkills']),
+  evidence: z.string().trim().min(1).max(1500),
+});
+
 /**
  * Derived, evidence-checked interpretation; never replaces the raw ReadPage.
  */
@@ -506,6 +513,7 @@ export const extractedJdSchema = z.strictObject({
   salaryText: groundedField.nullable().optional(),
   benefits: z.array(groundedField).max(40).optional(),
   otherCompensation: z.array(groundedField).max(40).optional(),
+  skills: z.array(extractedJdSkillSchema).max(50).optional(),
   inferences: z
     .array(
       z.strictObject({ field: z.string().max(120), ...inferenceField.shape }),
@@ -543,6 +551,7 @@ export const jdExtractionSchema = z.strictObject({
         'jd-extract-v1',
         'jd-extract-v2',
         'jd-extract-six-pass-v3',
+        'jd-extract-seven-pass-v4',
       ]),
       timeoutMs: z.number().int().min(100).max(INFERENCE_LIMITS.maxTimeoutMs),
     })

@@ -21,7 +21,9 @@ import {
   type GenerationResult,
   type PageReadResult,
   generationRequestSchema,
+  extractedJdSchema,
 } from '../src/shared/contracts';
+import type { GenerationEntry } from '../src/main/modules/inference/inference.service';
 import { createAppDispatcher } from '../src/main/core/registry';
 
 const url = 'https://acme.example/jobs/intern-123';
@@ -169,13 +171,25 @@ function model(
       warnings: [],
     }),
     generate: vi.fn(
-      async () =>
+      async (request: GenerationEntry) =>
         ({
           requestId: crypto.randomUUID(),
           providerId: 'ollama',
           modelId: 'local',
           status: 'completed',
-          output: reply,
+          output:
+            typeof reply === 'object' && reply !== null
+              ? Object.fromEntries(
+                  Object.entries(reply).filter(
+                    ([key]) =>
+                      request.responseFormat?.type === 'json_schema' &&
+                      Object.hasOwn(
+                        request.responseFormat.schema.properties,
+                        key,
+                      ),
+                  ),
+                )
+              : reply,
           toolCalls: [],
           usage: null,
         }) as GenerationResult,
@@ -276,14 +290,14 @@ it('honours a longer global target without exceeding Discovery’s remaining bud
   const extended = await interpretJd(page, inference, signal, 1_200_000);
   expect(extended.provenance.timeoutMs).toBeLessThanOrEqual(1_200_000);
   expect(extended.provenance.timeoutMs).toBeGreaterThan(1_199_000);
-  expect(inference.generate.mock.calls[0][0].limits.timeoutMs).toBe(
+  expect(inference.generate.mock.calls[5][0].limits.timeoutMs).toBe(
     extended.provenance.timeoutMs,
   );
 
   const bounded = await interpretJd(page, inference, signal, 4_000);
   expect(bounded.provenance.timeoutMs).toBeLessThanOrEqual(4_000);
   expect(bounded.provenance.timeoutMs).toBeGreaterThan(3_000);
-  expect(inference.generate.mock.calls[1][0].limits.timeoutMs).toBe(
+  expect(inference.generate.mock.calls[11][0].limits.timeoutMs).toBe(
     bounded.provenance.timeoutMs,
   );
 });
@@ -304,12 +318,258 @@ it('sanitizes malformed fields, unsupported salary and inferred years without fa
   );
 });
 
+it('runs six focused passes over the same source and retains compensation', async () => {
+  const compensation = ' Benefits: Private healthcare. Annual bonus up to 10%.';
+  const capturedPage = {
+    ...page,
+    text: text + compensation,
+    html: `<main><h1>${page.title}</h1><p>${text}${compensation}</p></main>`,
+  };
+  const inference = model({
+    ...output(),
+    benefits: [field('Private healthcare', 'Private healthcare.')],
+    otherCompensation: [
+      field('Annual bonus up to 10%', 'Annual bonus up to 10%.'),
+    ],
+  });
+  const { service, runId, sourceId } = fixture(inference, true, capturedPage);
+  const [result] = await service.retryExtraction({ id: runId, sourceId });
+
+  expect(inference.generate).toHaveBeenCalledTimes(6);
+  expect(
+    inference.generate.mock.calls.map(
+      ([request]) => request.messages[0].content.split('. ')[0],
+    ),
+  ).toEqual([
+    'jd-extract-six-pass-v3/classification',
+    'jd-extract-six-pass-v3/metadata',
+    'jd-extract-six-pass-v3/responsibilities',
+    'jd-extract-six-pass-v3/requirements',
+    'jd-extract-six-pass-v3/compensation',
+    'jd-extract-six-pass-v3/inferences',
+  ]);
+  for (const [request] of inference.generate.mock.calls) {
+    expect(request.messages[1].content).toContain(text + compensation);
+    expect(request.execution.retry).toEqual({ maxRetries: 0 });
+    expect(request.responseFormat?.type).toBe('json_schema');
+    if (request.responseFormat?.type === 'json_schema') {
+      expect(
+        jsonSchemaObjectSchema.safeParse(request.responseFormat.schema).success,
+      ).toBe(true);
+    }
+  }
+  expect(result.jd?.benefits?.[0].text).toBe('Private healthcare');
+  expect(result.jd?.otherCompensation?.[0].text).toBe('Annual bonus up to 10%');
+  expect(result.provenance?.promptVersion).toBe('jd-extract-six-pass-v3');
+
+  storage.close();
+  storage = openStorage(dir);
+  const reopened = new DiscoveryRunsRepository(storage.db);
+  expect(reopened.extractions(runId, sourceId)?.[0].jd).toEqual(result.jd);
+});
+
+it('stops after an explicit not_job_description classification', async () => {
+  const inference = model({ classification: 'not_job_description' });
+  await expect(
+    interpretJd(page, inference, new AbortController().signal, 60_000),
+  ).rejects.toMatchObject({ code: 'NOT_JOB_DESCRIPTION' });
+  expect(inference.generate).toHaveBeenCalledTimes(1);
+});
+
+it('continues all passes after unknown classification and saves a valid extraction', async () => {
+  const inference = model({ ...output(), classification: 'unknown' });
+  const { service, runId, sourceId } = fixture(inference);
+  const [attempt] = await service.retryExtraction({ id: runId, sourceId });
+
+  expect(attempt.status).toBe('extracted');
+  expect(attempt.errorCode).toBeNull();
+  expect(attempt.jd?.title?.text).toBe('Software Intern');
+  expect(inference.generate).toHaveBeenCalledTimes(6);
+});
+
+it('still blocks malformed later sections after unknown classification', async () => {
+  const inference = model('{invalid');
+  inference.generate.mockResolvedValueOnce({
+    requestId: crypto.randomUUID(),
+    providerId: 'ollama',
+    modelId: 'local',
+    status: 'completed',
+    output: { classification: 'unknown' },
+    toolCalls: [],
+    usage: null,
+  });
+
+  await expect(
+    interpretJd(page, inference, new AbortController().signal, 60_000),
+  ).rejects.toMatchObject({
+    code: 'INVALID_SCHEMA',
+    diagnostics: ['metadata'],
+  });
+  expect(inference.generate).toHaveBeenCalledTimes(3);
+});
+
+it('accepts missing sections and unknown inferences without repairs', async () => {
+  const inference = model({ classification: 'job_description' });
+  const result = await interpretJd(
+    page,
+    inference,
+    new AbortController().signal,
+    60_000,
+  );
+  expect(result.jd).toMatchObject({
+    title: null,
+    salaryText: null,
+    benefits: [],
+    otherCompensation: [],
+    responsibilities: [],
+    seniority: null,
+    estimatedExperienceBand: null,
+  });
+  expect(result.diagnostics).toEqual([]);
+  expect(inference.generate).toHaveBeenCalledTimes(6);
+
+  const unknown = validateJdOutput(
+    {
+      schemaVersion: 1,
+      classification: 'job_description',
+      seniority: { value: 'unknown' },
+      estimatedExperienceBand: { value: 'unknown' },
+    },
+    text,
+  );
+  expect(unknown.diagnostics).toEqual([]);
+});
+
+it('tolerates punctuation changes, short quotes and independent placement inferences', () => {
+  const source =
+    'Student placement — London. Develop reliable software. ' +
+    'Currently pursuing a degree. Private healthcare.';
+  const result = validateJdOutput(
+    {
+      schemaVersion: 1,
+      classification: 'job_description',
+      title: field('Student placement - London', 'Student placement - London'),
+      responsibilities: [
+        field('Develop reliable software', 'slightly wrong quote'),
+      ],
+      seniority: {
+        value: 'internship',
+        evidence: 'Student placement',
+        reason: 'Student role',
+      },
+      estimatedExperienceBand: {
+        value: '0-2',
+        evidence: 'Currently pursuing a degree',
+        reason: 'Student role',
+      },
+      minimumYearsExperience: field('0', 'Student placement'),
+    },
+    source,
+  );
+
+  expect(result.jd.title?.text).toBe('Student placement - London');
+  expect(result.jd.responsibilities).toHaveLength(1);
+  expect(result.jd.seniority?.value).toBe('internship');
+  expect(result.jd.estimatedExperienceBand?.value).toBe('0-2');
+  expect(result.jd.minimumYearsExperience).toBeNull();
+  expect(result.diagnostics).toEqual(['minimumYearsExperience']);
+});
+
+it('reads older saved JD shapes with no compensation fields', () => {
+  const { jd } = validateJdOutput(output(), `${page.title}\n${text}`);
+  const {
+    salaryText: _salary,
+    benefits: _benefits,
+    otherCompensation: _other,
+    ...legacy
+  } = jd;
+  expect(extractedJdSchema.safeParse(legacy).success).toBe(true);
+});
+
+it.each(['malformed', 'provider_rejected'])(
+  'repairs a %s section once and keeps the other passes intact',
+  async (failure) => {
+    const inference = model();
+    inference.generate.mockResolvedValueOnce({
+      requestId: crypto.randomUUID(),
+      providerId: 'ollama',
+      modelId: 'local',
+      status: failure === 'malformed' ? 'completed' : 'failed',
+      output: '{invalid',
+      ...(failure === 'provider_rejected'
+        ? {
+            error: { code: 'INVALID_SCHEMA', message: 'Invalid output' },
+          }
+        : {}),
+      toolCalls: [],
+      usage: null,
+    });
+    const result = await interpretJd(
+      page,
+      inference,
+      new AbortController().signal,
+      60_000,
+    );
+    expect(result.jd.title?.text).toBe('Software Intern');
+    expect(inference.generate).toHaveBeenCalledTimes(7);
+    expect(inference.generate.mock.calls[1][0].messages[2].content).toContain(
+      'corrected section',
+    );
+  },
+);
+
+it('stops between passes when cancelled or the shared deadline expires', async () => {
+  const controller = new AbortController();
+  const inference = model();
+  inference.generate.mockImplementationOnce(async () => {
+    controller.abort();
+    return {
+      requestId: crypto.randomUUID(),
+      providerId: 'ollama',
+      modelId: 'local',
+      status: 'completed',
+      output: { classification: 'job_description' },
+      toolCalls: [],
+      usage: null,
+    };
+  });
+  await expect(
+    interpretJd(page, inference, controller.signal, 60_000),
+  ).rejects.toMatchObject({ code: 'CANCELLED' });
+  expect(inference.generate).toHaveBeenCalledTimes(1);
+
+  const timed = model();
+  const now = Date.now();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+  timed.generate.mockImplementationOnce(async () => {
+    clock.mockReturnValue(now + 60_001);
+    return {
+      requestId: crypto.randomUUID(),
+      providerId: 'ollama',
+      modelId: 'local',
+      status: 'completed',
+      output: { classification: 'job_description' },
+      toolCalls: [],
+      usage: null,
+    };
+  });
+  try {
+    await expect(
+      interpretJd(page, timed, new AbortController().signal, 60_000),
+    ).rejects.toMatchObject({ code: 'DEADLINE_REACHED' });
+    expect(timed.generate).toHaveBeenCalledTimes(1);
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it('retains original capture on invalid JSON and retries from the same capture without fetching', async () => {
   const inference = model('{not JSON');
   const { service, runId, sourceId, captureId, repo } = fixture(inference);
   expect(
     (await service.retryExtraction({ id: runId, sourceId }))[0].errorCode,
   ).toBe('INVALID_SCHEMA');
+  expect(inference.generate).toHaveBeenCalledTimes(2);
   expect(repo.verifiedCapture(runId, sourceId)?.id).toBe(captureId);
   inference.generate.mockImplementation(async () => ({
     requestId: crypto.randomUUID(),
@@ -351,7 +611,7 @@ it('records a model outage as retryable without inventing an extraction', async 
   expect(
     (await service.retryExtraction({ id: runId, sourceId }))[0].status,
   ).toBe('extracted');
-  expect(inference.generate).toHaveBeenCalledTimes(2);
+  expect(inference.generate).toHaveBeenCalledTimes(7);
 });
 
 it('refuses a verified page that cannot fit the model context without shortening the original', async () => {
@@ -423,7 +683,7 @@ it('uses adapter capacity with unknown inventory context and sends a complete lo
   expect(userText).not.toContain('NOISE');
   expect(request.limits.contextTokens).toBeGreaterThan(8_000);
   expect(request.limits.contextTokens).toBeLessThan(32_000);
-  expect(request.limits.maxOutputTokens).toBe(4_000);
+  expect(request.limits.maxOutputTokens).toBe(256);
 });
 
 it('reports unavailable adapter capacity instead of assuming an 8k context', async () => {
@@ -468,7 +728,10 @@ it('rejects unverified and collection/login pages, with no model invocation', as
   ).rejects.toMatchObject({ code: 'CONFLICT' });
   expect(inference.generate).not.toHaveBeenCalled();
   expect(() =>
-    validateJdOutput({ ...output(), classification: 'unknown' }, text),
+    validateJdOutput(
+      { ...output(), classification: 'not_job_description' },
+      text,
+    ),
   ).toThrow('NOT_JOB_DESCRIPTION');
 });
 
@@ -524,7 +787,7 @@ it('validates scoped IPC requests and refuses a login page even if a stored link
 it('enforces one active model call and the frozen deadline', async () => {
   let release!: (value: GenerationResult) => void;
   const inference = model();
-  inference.generate.mockImplementation(
+  inference.generate.mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         release = resolve;

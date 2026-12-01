@@ -362,6 +362,12 @@ describe('Jobs Review inbox', () => {
           employmentType: null,
           workArrangement: null,
           salaryText: null,
+          benefits: [
+            { text: 'Private healthcare', evidence: 'Private healthcare' },
+          ],
+          otherCompensation: [
+            { text: 'Annual bonus', evidence: 'Annual bonus' },
+          ],
           inferences: [],
         },
         diagnostics: [],
@@ -398,6 +404,10 @@ describe('Jobs Review inbox', () => {
         .click(),
     );
     expect(container.textContent).toContain('Build reliable services');
+    expect(container.textContent).toContain('Benefits');
+    expect(container.textContent).toContain('Private healthcare');
+    expect(container.textContent).toContain('Other compensation');
+    expect(container.textContent).toContain('Annual bonus');
     expect(container.textContent).toContain('Required skills covered: 50%');
     expect(container.textContent).toContain(
       'Confirmed-skill freshness is unknown',

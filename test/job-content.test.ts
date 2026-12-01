@@ -49,6 +49,65 @@ it('does not silently truncate long DOM paragraphs when structured blocks are ca
   );
 });
 
+it('selects the complete singular posting container instead of a sidebar heading', () => {
+  const basic = 'Basic Qualifications: analytical skills.';
+  const preferred = 'Preferred Qualifications: Python or SQL.';
+  const html = `<nav>NAVIGATION_CANARY</nav><div id="main-content">
+    <div id="job-detail"><div class="apply-header"><h1>${title}</h1></div>
+      <div id="job-detail-body"><div class="content">
+        <div class="section"><h2>Description</h2><p>${description}</p></div>
+        <div class="section"><p>${basic}</p></div>
+        <div class="section"><p>${preferred}</p></div>
+      </div><div class="sidebar">
+        <h2 class="job-details-title">Job details</h2>
+      </div></div>
+      <div class="related-jobs">OTHER_ROLE_CANARY</div>
+    </div></div><footer>FOOTER_CANARY</footer>`;
+  const selected = selectJobContent(
+    page(
+      html,
+      `${title}\nDescription\n${description}\n${basic}\n${preferred}\nJob details`,
+    ),
+  );
+
+  expect(selected).toContain(description);
+  expect(selected).toContain(basic);
+  expect(selected).toContain(preferred);
+  expect(selected).not.toContain('CANARY');
+});
+
+it('does not let a labelled heading override a generic complete posting', () => {
+  const html = `<main><h1>${title}</h1><p>${description}</p>
+    <h2 class="job-details-title">Job details</h2></main>`;
+
+  expect(
+    selectJobContent(page(html, `${title}\n${description}\nJob details`)),
+  ).toContain(description);
+  expect(() =>
+    selectJobContent(
+      page(
+        `<div><h1>${title}</h1>
+        <h2 class="job-details-title">Job details</h2></div>`,
+        `${title}\nJob details`,
+      ),
+    ),
+  ).toThrow('JOB_CONTENT_UNAVAILABLE');
+});
+
+it('preserves short, prose-only and non-English explicit postings', () => {
+  for (const job of [
+    'Build software.',
+    'You will build software with our team and help customers succeed.',
+    'Vous développerez des logiciels. Maîtrise de TypeScript souhaitée.',
+  ]) {
+    for (const label of ['job-detail', 'job-details', 'job-description']) {
+      const html = `<div class="${label}"><h1>${title}</h1><p>${job}</p></div>`;
+
+      expect(selectJobContent(page(html, `${title}\n${job}`))).toContain(job);
+    }
+  }
+});
+
 it('uses identity-matched JobPosting metadata only when its full description is visible', () => {
   const posting = {
     '@type': 'JobPosting',
@@ -105,9 +164,14 @@ it('preserves scoped job header metadata around a description without including 
 });
 
 it('does not turn text hidden by external CSS into grounded job evidence', () => {
-  const captured = page(`<main><h1>${title}</h1><p>${description}</p>
-    <p class="css-hidden">INVISIBLE_SALARY</p></main>`);
-  expect(() => selectJobContent(captured)).toThrow('JOB_CONTENT_UNAVAILABLE');
+  for (const label of ['', 'job-detail', 'job-details']) {
+    const captured = page(
+      `<main class="${label}"><h1>${title}</h1><p>${description}</p>
+        <p class="css-hidden">INVISIBLE_SALARY</p></main>`,
+    );
+
+    expect(() => selectJobContent(captured)).toThrow('JOB_CONTENT_UNAVAILABLE');
+  }
 });
 
 it('refuses ambiguous sibling postings, duplicate matching metadata and unscoped body text', () => {
@@ -117,6 +181,8 @@ it('refuses ambiguous sibling postings, duplicate matching metadata and unscoped
     description,
   };
   const ambiguousPages = [
+    `<div class="job-detail"><h1>${title}</h1><p>${description}</p></div>
+      <div class="job-detail"><h1>${title}</h1><p>${description}</p></div>`,
     `<main><article class="job-description">${description}</article>
       <article class="job-description">${description}</article></main>`,
     `<script type="application/ld+json">${JSON.stringify([

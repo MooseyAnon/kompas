@@ -275,6 +275,45 @@ it('extracts from complete visible text when a long structured block is capped',
   }
 });
 
+it('sends all posting sections to every page-based pass despite a sidebar heading', async () => {
+  const inference = model();
+  const basic = 'Basic Qualifications: analytical skills.';
+  const preferred = 'Preferred Qualifications: Python or SQL.';
+  const capturedPage = {
+    ...page,
+    html: `<div id="job-detail"><h1>${page.title}</h1>
+      <div id="job-detail-body"><div class="content">
+        <section><h2>Description</h2><p>${text}</p></section>
+        <section><p>${basic}</p></section>
+        <section><p>${preferred}</p></section>
+      </div><div class="sidebar">
+        <h2 class="job-details-title">Job details</h2>
+      </div></div></div>`,
+    text: `${page.title}\nDescription\n${text}\n${basic}\n${preferred}\nJob details`,
+  };
+
+  await interpretJd(
+    capturedPage,
+    inference,
+    new AbortController().signal,
+    60_000,
+  );
+
+  const pagePasses = inference.generate.mock.calls.slice(0, 5);
+  expect(pagePasses).toHaveLength(5);
+  for (const [request] of pagePasses) {
+    const messages: GenerationEntry['messages'] = request.messages;
+    const input = messages
+      .filter((message) => message.role === 'user')
+      .map((message) => message.content)
+      .join('\n');
+
+    expect(input).toContain(text);
+    expect(input).toContain(basic);
+    expect(input).toContain(preferred);
+  }
+});
+
 it('honours a longer global target without exceeding Discovery’s remaining budget', async () => {
   const inference = model();
   const original = inference.getSettingsSnapshot;

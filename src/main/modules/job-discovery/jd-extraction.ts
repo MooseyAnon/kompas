@@ -715,6 +715,19 @@ interface PassContext {
   deadlineAt: number;
 }
 
+function inferenceSource(raw: Record<string, unknown>, source: string): string {
+  const { jd } = validateJdOutput(raw, source);
+
+  return JSON.stringify({
+    title: jd.title,
+    responsibilities: jd.responsibilities,
+    requiredSkills: jd.requiredSkills,
+    preferredSkills: jd.preferredSkills,
+    educationRequirements: jd.educationRequirements,
+    minimumYearsExperience: jd.minimumYearsExperience,
+  });
+}
+
 async function runPass(context: PassContext, pass: ExtractionPass) {
   const messages = jobMessages(context.source, pass);
 
@@ -789,8 +802,10 @@ export async function interpretJd(
   const raw: Record<string, unknown> = { schemaVersion: 1 };
   let lastPass: Awaited<ReturnType<typeof runPass>> | undefined;
 
-  // Preflight every schema before spending any inference time.
+  // Preflight source-based passes; inference input needs validated results.
   for (const pass of PASSES) {
+    if (pass.name === 'inferences') continue;
+
     contextBudget(
       jobMessages(source, pass),
       details,
@@ -800,7 +815,11 @@ export async function interpretJd(
   }
 
   for (const pass of PASSES) {
-    lastPass = await runPass(context, pass);
+    const passContext =
+      pass.name === 'inferences'
+        ? { ...context, source: inferenceSource(raw, source) }
+        : context;
+    lastPass = await runPass(passContext, pass);
     Object.assign(raw, lastPass.data);
 
     if (

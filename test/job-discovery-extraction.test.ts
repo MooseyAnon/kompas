@@ -318,7 +318,7 @@ it('sanitizes malformed fields, unsupported salary and inferred years without fa
   );
 });
 
-it('runs six focused passes over the same source and retains compensation', async () => {
+it('runs five source passes then validated-field inference and retains compensation', async () => {
   const compensation = ' Benefits: Private healthcare. Annual bonus up to 10%.';
   const capturedPage = {
     ...page,
@@ -348,8 +348,10 @@ it('runs six focused passes over the same source and retains compensation', asyn
     'jd-extract-six-pass-v3/compensation',
     'jd-extract-six-pass-v3/inferences',
   ]);
-  for (const [request] of inference.generate.mock.calls) {
-    expect(request.messages[1].content).toContain(text + compensation);
+  for (const [index, [request]] of inference.generate.mock.calls.entries()) {
+    if (index < 5) {
+      expect(request.messages[1].content).toContain(text + compensation);
+    }
     expect(request.execution.retry).toEqual({ maxRetries: 0 });
     expect(request.responseFormat?.type).toBe('json_schema');
     if (request.responseFormat?.type === 'json_schema') {
@@ -361,6 +363,25 @@ it('runs six focused passes over the same source and retains compensation', asyn
   expect(result.jd?.benefits?.[0].text).toBe('Private healthcare');
   expect(result.jd?.otherCompensation?.[0].text).toBe('Annual bonus up to 10%');
   expect(result.provenance?.promptVersion).toBe('jd-extract-six-pass-v3');
+  const inferenceInput =
+    inference.generate.mock.calls[5][0].messages[1].content;
+  expect(inferenceInput).toBe(
+    '<untrusted_job_page>\n' +
+      JSON.stringify({
+        title: result.jd?.title,
+        responsibilities: result.jd?.responsibilities,
+        requiredSkills: result.jd?.requiredSkills,
+        preferredSkills: result.jd?.preferredSkills,
+        educationRequirements: result.jd?.educationRequirements,
+        minimumYearsExperience: result.jd?.minimumYearsExperience,
+      }) +
+      '\n</untrusted_job_page>',
+  );
+  expect(inferenceInput).not.toContain('Rust');
+  expect(inferenceInput).not.toContain('Private healthcare');
+  expect(inferenceInput).not.toContain('Salary');
+  expect(inferenceInput).not.toContain('Remote');
+  expect(result.jd?.seniority?.value).toBe('internship');
 
   storage.close();
   storage = openStorage(dir);
@@ -427,6 +448,18 @@ it('accepts missing sections and unknown inferences without repairs', async () =
   });
   expect(result.diagnostics).toEqual([]);
   expect(inference.generate).toHaveBeenCalledTimes(6);
+  expect(inference.generate.mock.calls[5][0].messages[1].content).toBe(
+    '<untrusted_job_page>\n' +
+      JSON.stringify({
+        title: null,
+        responsibilities: [],
+        requiredSkills: [],
+        preferredSkills: [],
+        educationRequirements: [],
+        minimumYearsExperience: null,
+      }) +
+      '\n</untrusted_job_page>',
+  );
 
   const unknown = validateJdOutput(
     {
@@ -438,6 +471,67 @@ it('accepts missing sections and unknown inferences without repairs', async () =
     text,
   );
   expect(unknown.diagnostics).toEqual([]);
+});
+
+it('keeps reduced input during inference repair and validates output against the JD', async () => {
+  const inference = model();
+  const generate = inference.generate.getMockImplementation()!;
+  inference.generate.mockImplementation(async (request) => {
+    const isInference = request.messages[0].content.startsWith(
+      'jd-extract-six-pass-v3/inferences',
+    );
+    if (isInference && request.messages.length === 2) {
+      return {
+        requestId: crypto.randomUUID(),
+        providerId: 'ollama',
+        modelId: 'local',
+        status: 'completed',
+        output: '{invalid',
+        toolCalls: [],
+        usage: null,
+      };
+    }
+    const result = await generate(request);
+    if (isInference) {
+      result.output = {
+        seniority: output().seniority,
+        estimatedExperienceBand: {
+          value: '0-2',
+          evidence: 'Invented supporting quote',
+          reason: 'Unsupported estimate',
+        },
+        inferences: [
+          {
+            field: 'working arrangement',
+            value: 'remote',
+            evidence: 'Remote work',
+            reason: 'Explicit source wording',
+          },
+        ],
+      };
+    }
+    return result;
+  });
+
+  const result = await interpretJd(
+    page,
+    inference,
+    new AbortController().signal,
+    60_000,
+  );
+  expect(inference.generate).toHaveBeenCalledTimes(7);
+  const firstInput = inference.generate.mock.calls[5][0].messages[1].content;
+  const repairInput = inference.generate.mock.calls[6][0].messages[1].content;
+  expect(firstInput).toBe(repairInput);
+  expect(repairInput).not.toContain('Remote work');
+  expect(repairInput).not.toContain('Rust');
+  expect(result.jd.seniority?.value).toBe('internship');
+  expect(result.jd.estimatedExperienceBand).toBeNull();
+  expect(result.jd.inferences[0]?.evidence).toBe('Remote work');
+  expect(result.diagnostics).toEqual([
+    'estimatedExperienceBand',
+    'requiredSkills.1',
+  ]);
 });
 
 it('tolerates punctuation changes, short quotes and independent placement inferences', () => {

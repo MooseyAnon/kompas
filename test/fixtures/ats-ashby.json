@@ -1,0 +1,85 @@
+{
+  "_provenance": "Reduced supplied historical OpenAI board excerpt, 2026-12-04. Second record is deliberately incomplete, as supplied.",
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "8fb1615c-34bf-47c4-a1d1-b7b2f836bbd3",
+      "title": "Technical Program Manager, Compute Infrastructure",
+      "department": "Technical Program Management",
+      "team": "Technical Program Management",
+      "employmentType": "FullTime",
+      "location": "San Francisco",
+      "shouldDisplayCompensationOnJobPostings": true,
+      "secondaryLocations": [],
+      "publishedAt": "2026-11-05T02:20:02.702+00:00",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Hybrid",
+      "address": {
+        "postalAddress": {
+          "addressRegion": "California",
+          "addressCountry": "United States",
+          "addressLocality": "San Francisco"
+        }
+      },
+      "jobUrl": "https://jobs.ashbyhq.com/openai/8fb1615c-34bf-47c4-a1d1-b7b2f836bbd3",
+      "applyUrl": "https://jobs.ashbyhq.com/openai/8fb1615c-34bf-47c4-a1d1-b7b2f836bbd3/application",
+      "descriptionHtml": "<h3>About the Team</h3><p>The Compute Infrastructure team runs the GPU fleet and large-scale compute clusters that serve the models backing ChatGPT and the API, while also supporting training workloads for our next generation of models. We provide a unified platform for OpenAI teams to run production Applied AI and Research training workloads.</p><h3>About the Role</h3><p>As a Technical Program Manager for Compute Infrastructure, you will own the supply signal for all GPUs entering our fleet: a reliable view of what capacity is arriving, where and when it will arrive, and when it is expected to become usable.</p>",
+      "descriptionPlain": "ABOUT THE TEAM\n\nThe Compute Infrastructure team runs the GPU fleet and large-scale compute clusters that serve the models backing ChatGPT and the API, while also supporting training workloads for our next generation of models. We provide a unified platform for OpenAI teams to run production Applied AI and Research training workloads.\n\nABOUT THE ROLE\n\nAs a Technical Program Manager for Compute Infrastructure, you will own the supply signal for all GPUs entering our fleet: a reliable view of what capacity is arriving, where and when it will arrive, and when it is expected to become usable.",
+      "compensation": {
+        "compensationTierSummary": "$207K – $285K • Offers Equity",
+        "scrapeableCompensationSalarySummary": "$207K - $285K",
+        "compensationTiers": [
+          {
+            "tierSummary": "$207K – $285K • Offers Equity",
+            "title": null,
+            "additionalInformation": null,
+            "components": [
+              {
+                "summary": "$207K – $285K",
+                "compensationType": "Salary",
+                "interval": "1 YEAR",
+                "currencyCode": "USD",
+                "minValue": 207000,
+                "maxValue": 285000
+              },
+              {
+                "summary": "Offers Equity",
+                "compensationType": "EquityCashValue",
+                "interval": "1 YEAR",
+                "currencyCode": "USD",
+                "minValue": null,
+                "maxValue": null
+              }
+            ]
+          }
+        ],
+        "summaryComponents": [
+          {
+            "compensationType": "Salary",
+            "interval": "1 YEAR",
+            "currencyCode": "USD",
+            "minValue": 207000,
+            "maxValue": 285000
+          },
+          {
+            "compensationType": "EquityCashValue",
+            "interval": "1 YEAR",
+            "currencyCode": "USD",
+            "minValue": null,
+            "maxValue": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "240d459b-696d-43eb-8497-fab3e56ecd9b",
+      "title": "Research Engineer",
+      "department": "Research",
+      "location": "San Francisco",
+      "isListed": true,
+      "isRemote": null,
+      "workplaceType": null
+    }
+  ]
+}

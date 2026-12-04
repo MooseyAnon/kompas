@@ -1,0 +1,35 @@
+{
+  "_provenance": "Reduced supplied historical Palantir example, 2026-12-04; description, list and additional excerpts retain original order.",
+  "categories": {
+    "commitment": "Full-time",
+    "location": "Singapore, Singapore",
+    "team": "Administrative",
+    "allLocations": ["Singapore, Singapore"]
+  },
+  "createdAt": 1786469891368,
+  "description": "<div><strong>A World-Changing Company</strong></div><div>Palantir builds the world’s leading software for data-driven decisions and operations.</div><div><strong>The Role</strong></div><div>Our team of Administrative Business Partners does more than just support our leaders: we're the backbone of the busiest people at Palantir. We build positive relationships with the people we support and anticipate their needs without being asked.</div>",
+  "descriptionPlain": "A World-Changing Company. Palantir builds the world’s leading software for data-driven decisions and operations.",
+  "opening": "<div><strong>A World-Changing Company</strong></div><div>Palantir builds the world’s leading software for data-driven decisions and operations.</div>",
+  "descriptionBody": "<div><strong>The Role</strong></div><div>Our team of Administrative Business Partners does more than just support our leaders: we're the backbone of the busiest people at Palantir. We build positive relationships with the people we support and anticipate their needs without being asked.</div>",
+  "id": "6ed76ce8-4156-4b60-b120-403538bd66cd",
+  "lists": [
+    {
+      "text": "Administrative Business Partner (Foundry)",
+      "content": "<li>Provide administrative support to a portfolio of individuals/teams across the business.</li><li>Book travel arrangements (domestic and international).</li>"
+    },
+    {
+      "text": "What We Value",
+      "content": "<li>Ability to adjust quickly, anticipate needs, and implement autonomously, with strong attention to detail.</li>"
+    },
+    {
+      "text": "What We Require",
+      "content": "<li>At least three years of previous administrative or personal support experience, preferably in a fast-paced environment.</li>"
+    }
+  ],
+  "additional": "<div>Palantir is particularly interested in applicants who have a current right to work in Singapore, and we encourage Singapore citizens to apply.</div>",
+  "text": "Administrative Business Partner",
+  "country": "SG",
+  "workplaceType": "hybrid",
+  "hostedUrl": "https://jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd",
+  "applyUrl": "https://jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd/apply"
+}

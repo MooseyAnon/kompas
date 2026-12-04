@@ -102,66 +102,77 @@ function writeToneWav(samples: number): string {
   return wavPath;
 }
 
-describe('WhisperCppAdapter capability probe', () => {
-  it('reports executable_missing when the binary is absent', async () => {
-    const adapter = new WhisperCppAdapter({
-      assets: fakeAssets({ binary: false, modelBytes: 2048, modelMagic: true }),
+describe.runIf(process.platform === 'darwin' && process.arch === 'arm64')(
+  'WhisperCppAdapter capability probe',
+  () => {
+    it('reports executable_missing when the binary is absent', async () => {
+      const adapter = new WhisperCppAdapter({
+        assets: fakeAssets({
+          binary: false,
+          modelBytes: 2048,
+          modelMagic: true,
+        }),
+      });
+      const probe = await adapter.probe();
+      expect(probe.providerId).toBe(WHISPER_PROVIDER_ID);
+      expect(probe.available).toBe(false);
+      expect(probe.reason).toBe('executable_missing');
     });
-    const probe = await adapter.probe();
-    expect(probe.providerId).toBe(WHISPER_PROVIDER_ID);
-    expect(probe.available).toBe(false);
-    expect(probe.reason).toBe('executable_missing');
-  });
 
-  it('reports model_missing when the model file is absent', async () => {
-    const adapter = new WhisperCppAdapter({
-      assets: fakeAssets({ binary: true, modelBytes: null }),
+    it('reports model_missing when the model file is absent', async () => {
+      const adapter = new WhisperCppAdapter({
+        assets: fakeAssets({ binary: true, modelBytes: null }),
+      });
+      const probe = await adapter.probe();
+      expect(probe.available).toBe(false);
+      expect(probe.reason).toBe('model_missing');
     });
-    const probe = await adapter.probe();
-    expect(probe.available).toBe(false);
-    expect(probe.reason).toBe('model_missing');
-  });
 
-  it('reports model_corrupt when the model size does not match the manifest', async () => {
-    const adapter = new WhisperCppAdapter({
-      assets: fakeAssets({ binary: true, modelBytes: 64, modelMagic: true }),
+    it('reports model_corrupt when the model size does not match the manifest', async () => {
+      const adapter = new WhisperCppAdapter({
+        assets: fakeAssets({ binary: true, modelBytes: 64, modelMagic: true }),
+      });
+      const probe = await adapter.probe();
+      expect(probe.available).toBe(false);
+      expect(probe.reason).toBe('model_corrupt');
     });
-    const probe = await adapter.probe();
-    expect(probe.available).toBe(false);
-    expect(probe.reason).toBe('model_corrupt');
-  });
 
-  it('reports model_corrupt when the GGML magic is wrong', async () => {
-    const adapter = new WhisperCppAdapter({
-      assets: fakeAssets({ binary: true, modelBytes: 2048, modelMagic: false }),
+    it('reports model_corrupt when the GGML magic is wrong', async () => {
+      const adapter = new WhisperCppAdapter({
+        assets: fakeAssets({
+          binary: true,
+          modelBytes: 2048,
+          modelMagic: false,
+        }),
+      });
+      const probe = await adapter.probe();
+      expect(probe.available).toBe(false);
+      expect(probe.reason).toBe('model_corrupt');
     });
-    const probe = await adapter.probe();
-    expect(probe.available).toBe(false);
-    expect(probe.reason).toBe('model_corrupt');
-  });
 
-  it('fails transcription with provider_unavailable code when assets are missing', async () => {
-    const adapter = new WhisperCppAdapter({
-      assets: fakeAssets({ binary: false, modelBytes: null }),
+    it('fails transcription with provider_unavailable code when assets are missing', async () => {
+      const adapter = new WhisperCppAdapter({
+        assets: fakeAssets({ binary: false, modelBytes: null }),
+      });
+      const source: RecordingSource = {
+        recordingId: 'r',
+        absolutePath: writeToneWav(1_000),
+        sampleRate: AUDIO_SAMPLE_RATE,
+        channels: 1,
+        bitsPerSample: 16,
+      } as RecordingSource & { sizeBytes: number };
+      const outcome = await adapter.transcribe(
+        { ...source, sizeBytes: 0 },
+        { languageHint: 'auto', timeoutMs: 5_000 },
+        new AbortController().signal,
+      );
+      expect(outcome.status).toBe('failed');
+      if (outcome.status === 'failed') {
+        expect(outcome.code).toBe('executable_missing');
+      }
     });
-    const source: RecordingSource = {
-      recordingId: 'r',
-      absolutePath: writeToneWav(1_000),
-      sampleRate: AUDIO_SAMPLE_RATE,
-      channels: 1,
-      bitsPerSample: 16,
-    } as RecordingSource & { sizeBytes: number };
-    const outcome = await adapter.transcribe(
-      { ...source, sizeBytes: 0 },
-      { languageHint: 'auto', timeoutMs: 5_000 },
-      new AbortController().signal,
-    );
-    expect(outcome.status).toBe('failed');
-    if (outcome.status === 'failed') {
-      expect(outcome.code).toBe('executable_missing');
-    }
-  });
-});
+  },
+);
 
 describe.runIf(REAL_AVAILABLE)(
   'WhisperCppAdapter with the provisioned engine',

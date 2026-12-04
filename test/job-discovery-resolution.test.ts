@@ -20,6 +20,23 @@ import {
   type PageReadResult,
 } from '../src/shared/contracts';
 
+// Existing browser regression cases exercise the ATS-miss fallback offline.
+vi.mock(
+  '../src/main/modules/job-discovery/ats-transport',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../src/main/modules/job-discovery/ats-transport')
+      >();
+    return {
+      ...actual,
+      createAtsTransport: () => async () => {
+        throw new actual.AtsRetrievalError('ATS_OFFLINE_FIXTURE_MISS');
+      },
+    };
+  },
+);
+
 let dir: string;
 let storage: Storage;
 let repo: DiscoveryRunsRepository;

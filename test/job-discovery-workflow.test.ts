@@ -19,6 +19,23 @@ import {
   type WebSearchOutput,
 } from '../src/shared/contracts';
 
+// These browser-path regressions never contact public ATS endpoints.
+vi.mock(
+  '../src/main/modules/job-discovery/ats-transport',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('../src/main/modules/job-discovery/ats-transport')
+      >();
+    return {
+      ...actual,
+      createAtsTransport: () => async () => {
+        throw new actual.AtsRetrievalError('ATS_OFFLINE_FIXTURE_MISS');
+      },
+    };
+  },
+);
+
 const listing = 'https://uk.linkedin.com/jobs/view/software-intern-1234567';
 const collection = 'https://uk.linkedin.com/jobs/search/';
 const canonical = 'https://boards.greenhouse.io/acme/jobs/3456789';

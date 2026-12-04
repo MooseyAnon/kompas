@@ -106,6 +106,21 @@ function readableText(root: Node): string {
   return parts.join('').split('\n').map(normalize).filter(Boolean).join('\n');
 }
 
+/** Bounded passive HTML extraction, retaining paragraph and list boundaries. */
+export function readableJobHtml(html: string): string {
+  return readableText(parseFragment(html));
+}
+
+/** Decode one outer entity layer without interpreting its decoded markup. */
+export function decodeHtmlEntities(encoded: string): string {
+  const fragment = parseFragment(encoded.replace(/</g, '&lt;'));
+  return fragment.childNodes
+    .map((node) =>
+      node.nodeName === '#text' ? (node as Tree.TextNode).value : '',
+    )
+    .join('');
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }

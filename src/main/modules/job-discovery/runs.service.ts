@@ -32,6 +32,8 @@ import { DiscoveryRunsRepository } from './runs.repository';
 import type { SavedSearchesService } from './saved-searches.service';
 import { DiscoveryIdentityService } from './identity.service';
 import { CanonicalResolver } from './canonical-resolver';
+import { AtsLookup } from './ats-lookup';
+import { createAtsTransport, type AtsTransport } from './ats-transport';
 import { JdExtractionService } from './jd-extraction.service';
 import type { JdInference } from './jd-extraction';
 import type { JdExtraction } from '../../../shared/contracts';
@@ -111,6 +113,7 @@ interface WorkflowContext {
   deadline: number;
   controller: AbortController;
   resolver: CanonicalResolver;
+  ats: AtsLookup;
   progress: WorkflowProgress;
   candidateFailures: number;
 }
@@ -453,6 +456,7 @@ export class DiscoveryRunsService {
     inference?: JdInference,
     private readonly profile?: ConfirmedSkillReader,
     private readonly applications?: TrackingApplications,
+    private readonly atsTransport?: AtsTransport,
   ) {
     this.extraction = new JdExtractionService(
       repo,
@@ -958,6 +962,7 @@ export class DiscoveryRunsService {
       this.repo,
       this.web,
       this.clock,
+      this.atsTransport,
     ));
   }
 
@@ -1090,7 +1095,8 @@ export class DiscoveryRunsService {
       run,
       deadline,
       controller,
-      resolver: new CanonicalResolver(this.repo, web, this.clock),
+      resolver: new CanonicalResolver(this.repo, web, this.clock, web.ats),
+      ats: new AtsLookup(web.ats, () => this.clock().getTime()),
       progress: this.workflowProgress.get(run.id)!,
       candidateFailures: 0,
     };
@@ -1116,6 +1122,7 @@ export class DiscoveryRunsService {
       this.finishWorkflowRun(context, collected);
     } finally {
       clearTimeout(timer);
+      context.ats.clear();
     }
   }
 
@@ -1149,6 +1156,7 @@ export class DiscoveryRunsService {
             sourceId,
             deadline,
             controller.signal,
+            context.ats,
           ),
       );
       if (!verified) return;
@@ -1234,9 +1242,10 @@ export class DiscoveryRunsService {
     this.repo.finish(id, status, this.clock().toISOString());
   }
 
-  /** One Web search lane (Web owns its FIFO) and one read lane for a two-operation run. */
-  private scopedWeb(run: DiscoveryRun): DiscoveryWeb {
+  /** Web owns its search FIFO; page reads and ATS requests share one read lane. */
+  private scopedWeb(run: DiscoveryRun): DiscoveryWeb & { ats: AtsTransport } {
     const web = this.web!;
+    const ats = this.atsTransport ?? createAtsTransport();
     let held = false;
     const waiters: Array<() => void> = [];
 
@@ -1260,6 +1269,11 @@ export class DiscoveryRunsService {
           ? withPermit(() => web.search(query, options))
           : web.search(query, options),
       readPage: (url, options) => withPermit(() => web.readPage(url, options)),
+      ats: (endpoint, options) =>
+        withPermit(() => {
+          options.signal.throwIfAborted();
+          return ats(endpoint, options);
+        }),
     };
   }
 

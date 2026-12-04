@@ -472,13 +472,36 @@ export function verifyJobDescription(
   candidate: Pick<DiscoveryCandidate, 'title' | 'company' | 'location'>,
   requisitionId?: string,
 ): Verification {
+  return verifyDocument(page, candidate, requisitionId, false);
+}
+
+/** ATS retrieval has no browser status; identity scoring remains identical. */
+export function verifyAtsJobDescription(
+  page: PageReadResult,
+  candidate: Candidate,
+  requisitionId?: string,
+): Verification {
+  return verifyDocument(page, candidate, requisitionId, true);
+}
+
+function verifyDocument(
+  page: PageReadResult,
+  candidate: Candidate,
+  requisitionId: string | undefined,
+  ats: boolean,
+): Verification {
   const evidence = initialEvidence();
   const outcome = (
     kind: Verification['kind'],
     reason: Verification['reason'],
   ): Verification => ({ kind, reason, evidence });
 
-  if (isPageUnavailable(page)) return outcome('unknown', 'page_unavailable');
+  const unavailable = ats
+    ? !classifyExternalUrl(page.url).ok ||
+      page.truncated.html ||
+      page.truncated.text
+    : isPageUnavailable(page);
+  if (unavailable) return outcome('unknown', 'page_unavailable');
 
   const text = page.text.trim();
   if (isBlockedOrClosed(page, text))
@@ -496,6 +519,9 @@ export function verifyJobDescription(
 
   const role = candidateRoleTitle(candidate.title, company, candidate.location);
   scoreIdentity(evidence, page, candidate, requisitionId, role);
+
+  if (ats && evidence.sourceAuthority !== 'employer')
+    evidence.sourceAuthority = 'ats';
 
   const titleScoreValue = evidence.scores.title;
   if (

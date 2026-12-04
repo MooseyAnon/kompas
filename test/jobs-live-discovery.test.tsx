@@ -293,6 +293,96 @@ afterEach(async () => {
 });
 
 describe('Jobs live discovery', () => {
+  it('recomputes matches explicitly, prevents duplicate requests and reloads scores and freshness', async () => {
+    run.status = 'completed';
+    state.status = 'completed';
+    state.workActive = false;
+    rows[0].canonicalUrl = 'https://employer.example/jobs/analyst';
+    state.candidates[0].resolution.status = 'succeeded';
+    state.candidates[0].extraction.status = 'succeeded';
+    state.candidates[0].match.status = 'succeeded';
+    state.candidates[0].match.freshness = 'stale_skills';
+    matches = [
+      {
+        schemaVersion: 1,
+        opportunityId: OPPORTUNITY,
+        extractionId: ATTEMPT,
+        status: 'scored',
+        reason: 'COVERAGE',
+        coverage: 0,
+        matched: [],
+        unmatched: ['SQL'],
+        requiredCount: 1,
+        scorerVersion: 'required-skills-v2',
+        profileSkillFingerprint: 'a'.repeat(64),
+        explicitMinimumYears: null,
+        alignment: {
+          location: 'unknown',
+          years: 'unknown',
+          seniority: 'unknown',
+        },
+        computedAt: NOW,
+      },
+    ];
+    const dispatch = backend.getMockImplementation()!;
+    let finish!: (value: unknown) => void;
+    const recomputation = new Promise((resolve) => {
+      finish = resolve;
+    });
+
+    backend.mockImplementation((input) =>
+      input.action === 'runs.refreshMatches' ? recomputation : dispatch(input),
+    );
+
+    await openRun();
+    expect(container.textContent).toContain('Confirmed skills have changed.');
+    await click('Refresh results');
+    expect(actions('runs.refreshMatches')).toHaveLength(0);
+
+    await click('Refresh matches');
+    expect(button('Refreshing matches…').disabled).toBe(true);
+    await click('Refreshing matches…');
+    expect(actions('runs.refreshMatches')).toHaveLength(1);
+    expect(actions('runs.refreshMatches')[0][0].payload).toEqual({ id: RUN });
+
+    matches[0] = {
+      ...matches[0],
+      coverage: 1,
+      matched: ['SQL'],
+      unmatched: [],
+    };
+    state.candidates[0].match.freshness = 'current';
+
+    await act(async () => finish({ ok: true, data: { items: matches } }));
+
+    expect(container.textContent).toContain('Matched · 100%');
+    expect(container.textContent).toContain(
+      'Assessment uses your current confirmed skills and scorer.',
+    );
+    expect(container.textContent).not.toContain(
+      'Confirmed skills have changed.',
+    );
+    expect(container.textContent).toContain(
+      'Matches refreshed using your confirmed skills.',
+    );
+    expect(button('Refresh matches').disabled).toBe(false);
+  });
+
+  it('keeps saved results and allows another attempt when match refresh fails', async () => {
+    await openRun();
+    await click('Refresh matches');
+
+    expect(container.textContent).toContain(
+      'Matches could not be refreshed: Not found',
+    );
+    expect(container.textContent).toContain('Try Refresh matches again.');
+    expect(container.textContent).toContain('Analyst');
+    expect(button('Refresh matches').disabled).toBe(false);
+
+    await click('Refresh matches');
+    expect(actions('runs.refreshMatches')).toHaveLength(2);
+  });
+
   it('shows admissions while a later search waits; independently updates verification, JD and unscored match', async () => {
     await openRun();
     expect(container.textContent).toContain('Analyst');
@@ -348,7 +438,9 @@ describe('Jobs live discovery', () => {
     expect(step('jd')).toBe('Job descriptionReady');
     expect(step('skills')).toContain('Unscored');
     expect(step('skills')).toContain('No user-confirmed skills');
-    expect(container.textContent).toContain('Skill freshness: unknown');
+    expect(container.textContent).toContain(
+      'Confirmed-skill freshness could not be checked.',
+    );
     expect(container.textContent).not.toContain('0% required-skill coverage');
     expect(actions('runs.workflow.execute')).toHaveLength(0);
     expect(actions('runs.resolve')).toHaveLength(0);

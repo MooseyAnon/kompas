@@ -171,6 +171,13 @@ function model() {
           location: null,
           responsibilities: [],
           requiredSkills: [{ text: 'TypeScript', evidence: 'TypeScript' }],
+          skills: [
+            {
+              text: 'TypeScript',
+              type: 'requiredSkill',
+              evidence: 'TypeScript',
+            },
+          ],
           preferredSkills: [],
           educationRequirements: [],
           minimumYearsExperience: null,
@@ -211,6 +218,69 @@ function model() {
   };
   return { inference, generate };
 }
+
+it.each(['resolution', 'extraction'] as const)(
+  'continues a successful %s retry through a saved match on a finished run',
+  async (failedStep) => {
+    let resolutionAvailable = failedStep !== 'resolution';
+    const { inference, generate } = model();
+
+    if (failedStep === 'extraction')
+      generate.mockRejectedValueOnce(new Error('Local model unavailable'));
+
+    const web = {
+      search: vi.fn(async (query: string) =>
+        query.includes('Acme')
+          ? result(resolutionAvailable ? canonical : undefined)
+          : result(collection),
+      ),
+      readPage: vi.fn(async (url: string) =>
+        url === collection ? collectionPage : jobPage,
+      ),
+    };
+    const { service, run } = setup(web, inference, (config) => {
+      config.intent.targetRoles = ['Software Intern'];
+      config.query.maxQueries = 1;
+    });
+
+    service.executeWorkflow({ id: run.id });
+    await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+    expect(service.get({ id: run.id }).status).not.toBe('running');
+    expect(service.matches({ id: run.id })).toEqual([]);
+
+    const candidate = service.candidates({ id: run.id })[0];
+    const input = { id: run.id, sourceId: candidate.sourceId };
+    const searchesBeforeRetry = web.search.mock.calls.length;
+    const readsBeforeRetry = web.readPage.mock.calls.length;
+    resolutionAvailable = true;
+
+    if (failedStep === 'resolution') await service.retryResolution(input);
+    else await service.retryExtraction(input);
+
+    const extraction = service.extractions(input)[0];
+    expect(extraction.status).toBe('extracted');
+    expect(service.matches({ id: run.id })).toMatchObject([
+      {
+        extractionId: extraction.id,
+        scorerVersion: 'required-skills-v2',
+        reason: 'NO_CONFIRMED_SKILLS',
+        requiredCount: 1,
+      },
+    ]);
+    expect(
+      service.workflowState({ id: run.id }).candidates[0].match,
+    ).toMatchObject({
+      status: 'succeeded',
+      freshness: 'current',
+    });
+
+    if (failedStep === 'extraction') {
+      expect(web.search).toHaveBeenCalledTimes(searchesBeforeRetry);
+      expect(web.readPage).toHaveBeenCalledTimes(readsBeforeRetry);
+    }
+  },
+);
 
 it('acknowledges once and reaches verified JD and an honest unscored match before later broad search settles', async () => {
   const later = deferred<WebSearchOutput>();
@@ -505,7 +575,7 @@ it('polls validated state without starting any work and distinguishes queued sea
     candidates: [
       {
         extraction: { status: 'succeeded' },
-        match: { reason: 'NO_CONFIRMED_SKILLS', freshness: 'unknown_skills' },
+        match: { reason: 'NO_CONFIRMED_SKILLS', freshness: 'current' },
       },
     ],
   });

@@ -31,6 +31,7 @@ import { Button } from '../../../presentation/components/Button';
 import { Card } from '../../../presentation/components/Card';
 import { MeadowCardCorner } from '../../../presentation/meadow/decorations/MeadowCardCorner';
 import { ApplyOpportunity } from './ApplyOpportunity';
+import { matchFreshnessText } from '../discoveryCopy';
 
 function message(error: unknown): string {
   if (error instanceof ApiError && error.code === 'NOT_FOUND')
@@ -285,8 +286,8 @@ function Assessment({ item }: { item: OpportunityDetail }) {
             )}
           </div>
           <p className="jobs-review-footnote">
-            Confirmed-skill freshness is unknown; this saved assessment was
-            computed {new Date(match.computedAt).toLocaleDateString()}.
+            {item.skillFreshness && matchFreshnessText[item.skillFreshness]}{' '}
+            Computed {new Date(match.computedAt).toLocaleDateString()}.
           </p>
         </>
       )}

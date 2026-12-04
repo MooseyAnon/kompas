@@ -734,6 +734,12 @@ export class DiscoveryRunsService {
 
     await this.requireResolver().resolve(run, sourceId);
 
+    if (this.repo.verifiedCapture(id, sourceId)) {
+      if (!this.repo.currentExtraction(id, sourceId))
+        await this.retryExtraction({ id, sourceId });
+      else this.refreshCandidateMatch(id, sourceId);
+    }
+
     return this.repo.admitted(id, sourceId)!;
   }
 
@@ -797,7 +803,12 @@ export class DiscoveryRunsService {
     const { id } = parse(discoveryRunIdInput, raw);
     this.assertNoWorkflow();
 
-    return this.extraction.extract(this.get({ id }));
+    const extractions = await this.extraction.extract(this.get({ id }));
+
+    for (const candidate of this.repo.candidates(id))
+      this.refreshCandidateMatch(id, candidate.sourceId);
+
+    return extractions;
   }
 
   async retryExtraction(
@@ -806,7 +817,14 @@ export class DiscoveryRunsService {
     const { id, sourceId } = parse(discoverySourceInput, raw);
     this.assertNoWorkflow();
 
-    return this.extraction.extract(this.get({ id }), sourceId);
+    const extractions = await this.extraction.extract(
+      this.get({ id }),
+      sourceId,
+    );
+
+    this.refreshCandidateMatch(id, sourceId);
+
+    return extractions;
   }
 
   /** Accept one main-owned execution; the IPC reply does not wait for network/model work. */
@@ -1055,8 +1073,7 @@ export class DiscoveryRunsService {
   private refreshCandidateMatch(id: string, sourceId: string): void {
     const candidate = this.repo.admitted(id, sourceId);
     const extraction = this.repo.currentExtraction(id, sourceId);
-    if (!candidate || !extraction || this.get({ id }).status !== 'running')
-      return;
+    if (!candidate || !extraction) return;
 
     this.repo.saveMatch(
       id,

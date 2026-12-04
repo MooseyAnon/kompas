@@ -348,7 +348,9 @@ describe('Jobs live discovery', () => {
     expect(step('jd')).toBe('Job descriptionReady');
     expect(step('skills')).toContain('Unscored');
     expect(step('skills')).toContain('No user-confirmed skills');
-    expect(container.textContent).toContain('Skill freshness: unknown');
+    expect(container.textContent).toContain(
+      'Confirmed-skill freshness could not be checked.',
+    );
     expect(container.textContent).not.toContain('0% required-skill coverage');
     expect(actions('runs.workflow.execute')).toHaveLength(0);
     expect(actions('runs.resolve')).toHaveLength(0);

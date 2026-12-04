@@ -26,7 +26,11 @@ import {
   retryCandidateExtraction,
   retryCandidateResolution,
 } from '../../api';
-import { reasonText, resolutionCopy } from './discoveryCopy';
+import {
+  matchFreshnessText,
+  reasonText,
+  resolutionCopy,
+} from './discoveryCopy';
 
 type Progress = DiscoveryWorkflowState['candidates'][number];
 const message = (error: unknown) =>
@@ -375,10 +379,7 @@ export function CandidateCard({
                 )}
                 {progress?.match.freshness && (
                   <p className="jobs-detail-note">
-                    Skill freshness:{' '}
-                    {progress.match.freshness === 'unknown_skills'
-                      ? 'unknown until refreshed'
-                      : 'match refers to an older extraction'}
+                    {matchFreshnessText[progress.match.freshness]}
                   </p>
                 )}
               </section>
@@ -577,6 +578,12 @@ export function CandidateCard({
           </Disclosure>
         </div>
       </div>
+      {(progress?.match.freshness === 'stale_skills' ||
+        progress?.match.freshness === 'stale_scorer') && (
+        <p className="jobs-meta jobs-candidate-note">
+          {matchFreshnessText[progress.match.freshness]}
+        </p>
+      )}
       {(pending ||
         (!runActive &&
           progress?.resolution.status === 'failed' &&

@@ -1,4 +1,17 @@
-import type { ResolutionDiagnostics } from '../../../shared/contracts/job-discovery';
+import type {
+  MatchFreshness,
+  ResolutionDiagnostics,
+} from '../../../shared/contracts/job-discovery';
+
+export const matchFreshnessText: Record<MatchFreshness | 'unknown', string> = {
+  current: 'Assessment uses your current confirmed skills and scorer.',
+  stale_skills:
+    'Confirmed skills have changed. Refresh matches to update scores.',
+  stale_scorer: 'The scorer has changed. Refresh matches to update scores.',
+  stale_extraction: 'Assessment refers to an older job description.',
+  unknown_skills: 'Confirmed-skill freshness could not be checked.',
+  unknown: 'Confirmed-skill freshness could not be checked.',
+};
 
 /** The export contains only fields from the candidate-scoped diagnostic read. */
 export function resolutionCopy(history: ResolutionDiagnostics): string {

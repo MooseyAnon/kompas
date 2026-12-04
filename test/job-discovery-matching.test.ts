@@ -11,6 +11,8 @@ import { DiscoveryRunsRepository } from '../src/main/modules/job-discovery/runs.
 import { DiscoveryRunsService } from '../src/main/modules/job-discovery/runs.service';
 import { SavedSearchesRepository } from '../src/main/modules/job-discovery/saved-searches.repository';
 import { SavedSearchesService } from '../src/main/modules/job-discovery/saved-searches.service';
+import { OpportunitiesRepository } from '../src/main/modules/job-discovery/opportunities.repository';
+import { OpportunitiesService } from '../src/main/modules/job-discovery/opportunities.service';
 import {
   matchRequiredSkills,
   skillKey,
@@ -162,15 +164,6 @@ it('deduplicates explicit required evidence, aliases and punctuation without spe
         { text: ' python ', evidence: 'Python' },
         { text: 'Scala', evidence: '' },
       ],
-      skills: [
-        { text: 'Scala', type: 'requiredSkill', evidence: 'Scala' },
-        { text: 'Rust', type: 'preferredSkills', evidence: 'Rust' },
-        {
-          text: 'Communication',
-          type: 'inferredSkills',
-          evidence: 'Present findings',
-        },
-      ],
     },
     confirmedSkills: [' PYTHON ', 'Git', 'Rust'],
     profileLocation: 'London',
@@ -208,6 +201,44 @@ it('deduplicates explicit required evidence, aliases and punctuation without spe
       { ...result, opportunityId: crypto.randomUUID(), coverage: null },
     ])[0],
   ).toBe(result);
+});
+
+it('scores normalized required skills instead of sentences, excluding preferred and inferred skills', () => {
+  const result = matchRequiredSkills({
+    ...resultToInput(),
+    jd: {
+      ...jd,
+      requiredSkills: [
+        {
+          text: 'Strong experience with Python and SQL',
+          evidence: 'Python and SQL',
+        },
+      ],
+      skills: [
+        { text: 'Python', type: 'requiredSkill', evidence: 'Python' },
+        { text: ' python ', type: 'requiredSkill', evidence: 'Python' },
+        { text: 'SQL', type: 'requiredSkill', evidence: 'SQL' },
+        { text: 'Rust', type: 'preferredSkills', evidence: 'Rust' },
+        {
+          text: 'Communication',
+          type: 'inferredSkills',
+          evidence: 'Present findings',
+        },
+      ],
+    },
+  });
+
+  expect(result).toMatchObject({
+    scorerVersion: 'required-skills-v2',
+    coverage: 0.5,
+    requiredCount: 2,
+    matched: ['Python'],
+    unmatched: ['SQL'],
+  });
+
+  expect(
+    matchRequiredSkills({ ...resultToInput(), jd: { ...jd, skills: [] } }),
+  ).toMatchObject({ reason: 'NO_REQUIRED_SKILLS', coverage: null });
 });
 
 function resultToInput() {
@@ -267,6 +298,62 @@ it('refreshes persisted scores from user-confirmed Identity skills without Web o
   );
   expect(storage.db.pragma('foreign_key_check')).toEqual([]);
   expect(storage.db.pragma('integrity_check', { simple: true })).toBe('ok');
+});
+
+it('reports the same freshness in Discovery and Review without recomputing on reads', () => {
+  const { identity, repo, runs, runId, admit, extract, web, model } = fixture();
+  const candidate = admit('555');
+  repo.finish(runId, 'completed', new Date().toISOString());
+  extract(candidate.sourceId, jd);
+  identity.replaceConfirmedSkills({ names: ['Python'] });
+  runs.refreshMatches({ id: runId });
+
+  const review = new OpportunitiesService(
+    new OpportunitiesRepository(storage.db),
+    undefined,
+    identity,
+  );
+  const discoveryFreshness = () =>
+    runs.workflowState({ id: runId }).candidates[0].match.freshness;
+  const reviewFreshness = () =>
+    review.get({ opportunityId: candidate.id }).skillFreshness;
+
+  expect(discoveryFreshness()).toBe('current');
+  expect(reviewFreshness()).toBe('current');
+
+  identity.replaceConfirmedSkills({ names: ['SQL'] });
+
+  expect(discoveryFreshness()).toBe('stale_skills');
+  expect(reviewFreshness()).toBe('stale_skills');
+  expect(runs.matches({ id: runId })[0].matched).toEqual(['Python']);
+
+  const [refreshed] = runs.refreshMatches({ id: runId });
+  expect(refreshed.matched).toEqual(['SQL']);
+  expect(discoveryFreshness()).toBe('current');
+  expect(reviewFreshness()).toBe('current');
+
+  repo.saveMatch(runId, candidate.sourceId, {
+    ...refreshed,
+    scorerVersion: 'required-skills-v1',
+  });
+
+  expect(discoveryFreshness()).toBe('stale_scorer');
+  expect(reviewFreshness()).toBe('stale_scorer');
+
+  // A new verified capture invalidates the assessment regardless of skills.
+  const captureId = repo.capture(candidate, page, new Date().toISOString())!;
+  storage.db
+    .prepare(
+      'UPDATE job_opportunities SET resolution_evidence_json=' +
+        "json_set(resolution_evidence_json, '$.captureId', ?) WHERE id=?",
+    )
+    .run(captureId, candidate.id);
+
+  expect(discoveryFreshness()).toBe('stale_extraction');
+  expect(reviewFreshness()).toBe('stale_extraction');
+  expect(web.search).not.toHaveBeenCalled();
+  expect(web.readPage).not.toHaveBeenCalled();
+  expect(model.generate).not.toHaveBeenCalled();
 });
 
 it('reports a missing profile as unscored and cannot read another profile’s run', () => {

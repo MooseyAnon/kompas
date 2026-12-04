@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { createHash } from 'node:crypto';
 import {
   discoveryRunIdInput,
   discoveryRunListInput,
@@ -37,7 +36,12 @@ import { createAtsTransport, type AtsTransport } from './ats-transport';
 import { JdExtractionService } from './jd-extraction.service';
 import type { JdInference } from './jd-extraction';
 import type { JdExtraction } from '../../../shared/contracts';
-import { matchRequiredSkills, skillKey, sortMatches } from './skill-matcher';
+import {
+  matchRequiredSkills,
+  matchFreshness,
+  skillsFingerprint,
+  sortMatches,
+} from './skill-matcher';
 import { assessSnapshot } from './handoff-snapshot';
 import type { ApplicationsService } from '../applications/applications.service';
 
@@ -127,6 +131,7 @@ interface CandidateFacts {
   verified: boolean;
   ready: boolean;
   currentMatch: boolean;
+  fingerprint: string | null;
   retryAllowed: boolean;
 }
 
@@ -214,14 +219,6 @@ function isBlockedPage(page: PageReadResult, provider: string): boolean {
     page.truncated.html ||
     !!lacksContent
   );
-}
-
-function skillsFingerprint(skills: string[] | null): string | null {
-  if (skills === null) return null;
-
-  const keys = [...new Set(skills.map(skillKey).filter(Boolean))].sort();
-
-  return createHash('sha256').update(JSON.stringify(keys)).digest('hex');
 }
 
 /** Attempts allowed per step: the initial attempt plus the transient retry budget. */
@@ -328,8 +325,11 @@ function matchStep(facts: CandidateFacts) {
   if (current) reason = current.reason;
   else reason = facts.ready ? 'MATCH_NOT_CURRENT' : 'NO_EXTRACTION';
 
-  let freshness = null;
-  if (match) freshness = current ? 'unknown_skills' : 'stale_extraction';
+  const freshness = matchFreshness(
+    match,
+    facts.ready ? facts.fact.extractionId : null,
+    facts.fingerprint,
+  );
 
   return {
     status: matchStatus(facts),
@@ -655,10 +655,13 @@ export class DiscoveryRunsService {
     const live = this.workflowProgress.get(id);
     const search = this.searchProgress({ id });
     const evidence = this.repo.workflowEvidence(id);
+    const fingerprint = this.matchContext().fingerprint;
     const candidates = this.repo
       .candidates(id)
       .map((candidate) =>
-        candidateWorkflow(this.candidateFacts(run, candidate, evidence, live)),
+        candidateWorkflow(
+          this.candidateFacts(run, candidate, evidence, live, fingerprint),
+        ),
       );
 
     return {
@@ -993,6 +996,7 @@ export class DiscoveryRunsService {
     candidate: DiscoveryCandidate,
     evidence: WorkflowEvidence[],
     live: WorkflowProgress | undefined,
+    fingerprint: string | null,
   ): CandidateFacts {
     const fact = evidence.find((item) => item.sourceId === candidate.sourceId)!;
     const verified = !!candidate.canonicalUrl && !!fact.verifiedAt;
@@ -1010,6 +1014,7 @@ export class DiscoveryRunsService {
       verified,
       ready,
       currentMatch,
+      fingerprint,
       retryAllowed,
     };
   }

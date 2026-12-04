@@ -6,7 +6,8 @@ import {
   JdExtractionError,
   type JdInference,
 } from './jd-extraction';
-import { verifyJobDescription } from './jd-verifier';
+import { verifyAtsJobDescription, verifyJobDescription } from './jd-verifier';
+import { isAtsCapture } from './ats-lookup';
 
 type ExtractionErrorCode = JdExtractionError['code'] | 'MODEL_FAILED';
 
@@ -161,7 +162,10 @@ export class JdExtractionService {
     }
 
     try {
-      const verification = verifyJobDescription(
+      const verify = isAtsCapture(capture.rawReadPage)
+        ? verifyAtsJobDescription
+        : verifyJobDescription;
+      const verification = verify(
         capture.rawReadPage,
         this.repo.admitted(run.id, sourceId)!,
       );

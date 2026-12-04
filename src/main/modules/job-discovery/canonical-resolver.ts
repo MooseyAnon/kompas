@@ -8,8 +8,12 @@ import { isWebError } from '../web/web.error';
 import type { WebService } from '../web/web.service';
 import { classifyExternalUrl } from '../web/url-safety';
 import { providerOf } from './collectors/shared';
+import { identityKey } from './collectors/ats-shared';
+import { AtsLookup, atsCapture, atsTarget, type AtsTarget } from './ats-lookup';
+import { AtsRetrievalError, type AtsTransport } from './ats-transport';
 import {
   candidateRoleTitle,
+  verifyAtsJobDescription,
   verifyJobDescription,
   type Verification,
 } from './jd-verifier';
@@ -50,6 +54,13 @@ interface ResolutionContext {
     resultId?: string,
   ) => void;
   seen: Set<string>;
+  ats: AtsLookup;
+  atsSeen: Set<string>;
+  atsDiagnostics: Array<{
+    resultId: string;
+    provider: string;
+    outcome: string;
+  }>;
   // Only the current winner is retained; raw pages already live in captures.
   best: BestMatch | undefined;
   reason: ResolutionReason;
@@ -116,6 +127,7 @@ export class CanonicalResolver {
     private readonly repo: DiscoveryRunsRepository,
     private readonly web: Pick<WebService, 'search' | 'readPage'>,
     private readonly clock: () => Date,
+    private readonly atsTransport?: AtsTransport,
   ) {}
 
   cancel(id: string): void {
@@ -164,6 +176,7 @@ export class CanonicalResolver {
         'Run deadline reached. Resolve a candidate explicitly.',
       );
     const controller = new AbortController();
+    const ats = new AtsLookup(this.atsTransport, () => this.clock().getTime());
     this.active.set(run.id, controller);
     const timer = setTimeout(
       () => controller.abort(),
@@ -176,10 +189,17 @@ export class CanonicalResolver {
         if (!candidate) continue;
         const claimed = this.repo.claimResolution(run.id, candidate.sourceId);
         if (!claimed) continue;
-        await this.resolveCandidate(run, claimed, deadline, controller.signal);
+        await this.resolveCandidate(
+          run,
+          claimed,
+          deadline,
+          controller.signal,
+          ats,
+        );
       }
     } finally {
       clearTimeout(timer);
+      ats.clear();
       this.active.delete(run.id);
     }
   }
@@ -193,6 +213,7 @@ export class CanonicalResolver {
     sourceId: string,
     deadline: number,
     signal: AbortSignal,
+    ats = new AtsLookup(this.atsTransport, () => this.clock().getTime()),
   ): Promise<void> {
     if (
       signal.aborted ||
@@ -202,7 +223,7 @@ export class CanonicalResolver {
       return;
     const claimed = this.repo.claimResolution(run.id, sourceId);
     if (claimed)
-      await this.resolveCandidate(run, claimed, deadline, signal, true);
+      await this.resolveCandidate(run, claimed, deadline, signal, ats, true);
   }
 
   private async resolveCandidate(
@@ -210,6 +231,7 @@ export class CanonicalResolver {
     candidate: DiscoveryCandidate,
     deadline: number,
     signal: AbortSignal,
+    ats: AtsLookup,
     requireRunning = false,
   ): Promise<void> {
     const ctx = this.createContext(
@@ -217,6 +239,7 @@ export class CanonicalResolver {
       candidate,
       deadline,
       signal,
+      ats,
       requireRunning,
     );
 
@@ -253,6 +276,7 @@ export class CanonicalResolver {
     candidate: DiscoveryCandidate,
     deadline: number,
     signal: AbortSignal,
+    ats: AtsLookup,
     requireRunning: boolean,
   ): ResolutionContext {
     const available = () =>
@@ -260,6 +284,7 @@ export class CanonicalResolver {
       this.clock().getTime() < deadline &&
       (!requireRunning || this.repo.get(run.id)?.status === 'running');
 
+    const atsDiagnostics: ResolutionContext['atsDiagnostics'] = [];
     const record = (
       reason: ResolutionReason,
       evidence: object | null = null,
@@ -270,7 +295,9 @@ export class CanonicalResolver {
         run.id,
         candidate.sourceId,
         reason,
-        evidence,
+        atsDiagnostics.length
+          ? { ...evidence, atsLookups: atsDiagnostics }
+          : evidence,
         url,
         this.clock().toISOString(),
         requireRunning,
@@ -286,6 +313,9 @@ export class CanonicalResolver {
       available,
       record,
       seen: new Set<string>(),
+      ats,
+      atsSeen: new Set<string>(),
+      atsDiagnostics,
       best: undefined,
       reason: 'no_match',
     };
@@ -309,7 +339,21 @@ export class CanonicalResolver {
     const results = await this.searchResults(ctx, searchId, query);
     if (results === 'stop' || results === 'next') return results;
 
-    await this.readResults(ctx, searchId, results);
+    const topResults = results.slice(0, MAX_RESULTS_PER_SEARCH);
+    const resultIds = this.repo.addResolutionResults(
+      searchId,
+      topResults.map((result) => result.url),
+    );
+    const atsOutcome = await this.tryAtsResults(ctx, topResults, resultIds);
+    if (atsOutcome === 'stop') {
+      this.repo.settleResolutionResults(
+        searchId,
+        ctx.available() ? 'accepted_earlier' : 'stopped',
+      );
+      return 'stop';
+    }
+
+    await this.readResults(ctx, searchId, topResults, resultIds);
 
     this.repo.settleResolutionResults(searchId, 'stopped');
 
@@ -386,17 +430,13 @@ export class CanonicalResolver {
     ctx: ResolutionContext,
     searchId: string,
     results: SearchResult[],
+    resultIds: string[],
   ): Promise<ResultOutcome> {
-    const topResults = results.slice(0, MAX_RESULTS_PER_SEARCH);
-    const resultIds = this.repo.addResolutionResults(
-      searchId,
-      topResults.map((result) => result.url),
-    );
     const maxReads = ctx.run.configSnapshot.run.maxPagesPerTargetedSearch;
     const unique = new Set(ctx.seen);
     let reads = 0;
 
-    for (const [position, { url }] of topResults.entries()) {
+    for (const [position, { url }] of results.entries()) {
       const resultId = resultIds[position];
       if (!ctx.available()) {
         this.repo.settleResolutionResults(searchId, 'stopped');
@@ -414,6 +454,113 @@ export class CanonicalResolver {
     }
 
     return 'next';
+  }
+
+  /** ATS attempts are independent of the original browser budget and seen set. */
+  private async tryAtsResults(
+    ctx: ResolutionContext,
+    results: SearchResult[],
+    resultIds: string[],
+  ): Promise<ResultOutcome> {
+    const cap = ctx.run.configSnapshot.run.maxPagesPerTargetedSearch;
+    let attempts = 0;
+
+    for (const [position, result] of results.entries()) {
+      if (!ctx.available()) return 'stop';
+      if (attempts >= cap) break;
+
+      const target = atsTarget(result.url);
+      if (!target) continue;
+
+      const key = identityKey(target.identity);
+      if (ctx.atsSeen.has(key)) continue;
+
+      ctx.atsSeen.add(key);
+      attempts++;
+
+      if (await this.tryAtsResult(ctx, resultIds[position], result.url, target))
+        return 'stop';
+    }
+
+    return ctx.available() ? 'next' : 'stop';
+  }
+
+  /** Recoverable retrieval/capture errors belong at this orchestration boundary. */
+  private async tryAtsResult(
+    ctx: ResolutionContext,
+    resultId: string,
+    requestedUrl: string,
+    target: AtsTarget,
+  ): Promise<boolean> {
+    const diagnostic = {
+      resultId,
+      provider: target.identity.provider,
+      outcome: 'miss',
+    };
+    ctx.atsDiagnostics.push(diagnostic);
+
+    try {
+      const posting = await ctx.ats.lookup(target, {
+        signal: ctx.signal,
+        deadline: ctx.deadline,
+      });
+      if (!ctx.available()) {
+        diagnostic.outcome = 'ATS_STOPPED';
+        return false;
+      }
+      if (!posting) return false;
+
+      const page = atsCapture(
+        posting,
+        requestedUrl,
+        target.provider.endpoint(target.identity),
+      );
+      if (!page) {
+        diagnostic.outcome = 'capture_too_large';
+        return false;
+      }
+
+      const verdict = verifyAtsJobDescription(
+        page,
+        ctx.candidate,
+        requisitionId(ctx.candidate),
+      );
+      diagnostic.outcome = verdict.reason;
+      if (verdict.kind !== 'job_description') return false;
+      if (!ctx.available()) return false;
+
+      const captureId = this.repo.capture(
+        ctx.candidate,
+        page,
+        this.clock().toISOString(),
+      );
+      if (!captureId) {
+        diagnostic.outcome = 'capture_too_large';
+        return false;
+      }
+      if (!ctx.available()) return false;
+
+      if (ctx.best)
+        this.repo.resolutionResultDecision(ctx.best.resultId, 'rejected');
+
+      this.repo.resolutionResultDecision(resultId, 'reading');
+      ctx.best = {
+        url: page.url,
+        resultId,
+        rank: verdict.evidence.identityConfidence,
+        evidence: { ...verdict.evidence, captureId },
+      };
+
+      return true;
+    } catch (error) {
+      diagnostic.outcome =
+        error instanceof AtsRetrievalError
+          ? error.code
+          : error instanceof SyntaxError
+            ? 'ATS_INVALID_JSON'
+            : 'ATS_FAILED';
+      return false;
+    }
   }
 
   /** Records why a result is not opened; returns true when it may be read. */

@@ -1,0 +1,36 @@
+{
+  "_provenance": "Reduced supplied historical Hugging Face board excerpt, 2026-12-04; no live verification.",
+  "name": "Hugging Face",
+  "description": "Here at Hugging Face, we're on a journey to advance and democratize machine learning for everyone.",
+  "jobs": [
+    {
+      "title": "Open-Source Machine Learning Engineer - EMEA Remote",
+      "shortcode": "81B46579FE",
+      "code": "",
+      "employment_type": "Full-time",
+      "telecommuting": true,
+      "department": "Open Source",
+      "url": "https://apply.workable.com/j/81B46579FE",
+      "shortlink": "https://apply.workable.com/j/81B46579FE",
+      "application_url": "https://apply.workable.com/j/81B46579FE/apply",
+      "published_on": "2026-05-29",
+      "created_at": "2026-05-29",
+      "country": "France",
+      "city": "Paris",
+      "state": "Île-de-France",
+      "education": "",
+      "experience": "",
+      "function": "Engineering",
+      "locations": [
+        {
+          "country": "France",
+          "countryCode": "FR",
+          "city": "Paris",
+          "region": "Île-de-France"
+        }
+      ],
+      "hidden": false,
+      "description": "<p>At Hugging Face, we're on a journey to democratize good AI. We are building the fastest growing platform for AI builders with over 11 million users who collectively shared over 4 million models, 1 million datasets &amp; 1.5 million Gradio apps.</p><h3>About the Role</h3><p>As an Open-Source Machine Learning Engineer, you'll work to improve the open-source machine learning ecosystem. You'll mainly work on existing open-source libraries such as Transformers, Datasets, Pytorch and vLLM, and you'll interact with users and contributors across the broad open-source ML ecosystem.</p><h3>What you'll need</h3><ul><li>Strong Python skills, with experience writing clean, well-tested, maintainable library code</li><li>Deep hands-on experience with a modern deep-learning framework, especially PyTorch (JAX or TensorFlow a plus)</li></ul>"
+    }
+  ]
+}

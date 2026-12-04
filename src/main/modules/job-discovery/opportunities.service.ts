@@ -6,6 +6,8 @@ import {
 } from '../../../shared/contracts';
 import { AppError } from '../../ipc/errors';
 import { OpportunitiesRepository } from './opportunities.repository';
+import { matchFreshness, skillsFingerprint } from './skill-matcher';
+import type { ConfirmedSkillReader } from './runs.service';
 
 const cursorSchema = z.strictObject({
   decision: opportunityListInput.shape.decision,
@@ -17,6 +19,10 @@ export class OpportunitiesService {
   constructor(
     private readonly repo: OpportunitiesRepository,
     private readonly clock: () => Date = () => new Date(),
+    private readonly profile?: Pick<
+      ConfirmedSkillReader,
+      'listConfirmedSkills'
+    >,
   ) {}
 
   list(raw: z.input<typeof opportunityListInput>) {
@@ -52,7 +58,19 @@ export class OpportunitiesService {
   }
 
   get(raw: z.input<typeof opportunityIdInput>) {
-    return this.repo.get(opportunityIdInput.parse(raw).opportunityId);
+    const item = this.repo.get(opportunityIdInput.parse(raw).opportunityId);
+    const fingerprint = skillsFingerprint(
+      this.profile?.listConfirmedSkills() ?? null,
+    );
+    const extractionId =
+      item.matchStatus === 'stale_extraction'
+        ? null
+        : (item.extraction?.id ?? null);
+
+    return {
+      ...item,
+      skillFreshness: matchFreshness(item.match, extractionId, fingerprint),
+    };
   }
 
   decide(raw: z.input<typeof opportunityDecideInput>) {

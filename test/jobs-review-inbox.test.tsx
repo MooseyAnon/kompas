@@ -331,6 +331,7 @@ describe('Jobs Review inbox', () => {
       canonicalUrl: 'https://employer.example/role',
       extractionStatus: 'ready',
       matchStatus: 'scored',
+      skillFreshness: 'stale_scorer',
       coverage: 0.5,
       postingText: 'Original verified posting text',
       extraction: {
@@ -444,7 +445,7 @@ describe('Jobs Review inbox', () => {
     expect(inferred?.textContent).not.toContain('TypeScript');
     expect(container.textContent).toContain('Required skills covered: 50%');
     expect(container.textContent).toContain(
-      'Confirmed-skill freshness is unknown',
+      'The scorer has changed. Refresh matches to update scores.',
     );
     expect(container.querySelectorAll('a')).toHaveLength(2);
     expect(container.textContent).toContain('Original listing');

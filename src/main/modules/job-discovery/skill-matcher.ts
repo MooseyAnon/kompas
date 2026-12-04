@@ -1,9 +1,14 @@
-import type { DiscoveryMatch, ExtractedJd } from '../../../shared/contracts';
+import { createHash } from 'node:crypto';
+import type {
+  DiscoveryMatch,
+  ExtractedJd,
+  MatchFreshness,
+} from '../../../shared/contracts';
 
 /** Only ordinary punctuation/case/spacing and these literal spelling variants.
  * No synonyms, inferred technologies, substring matches or skill hierarchy. */
 const MATCH_SCHEMA_VERSION = 1;
-const SCORER_VERSION = 'required-skills-v1';
+const SCORER_VERSION = 'required-skills-v2';
 
 const ALIASES: Record<string, string> = {
   nodejs: 'nodejs',
@@ -36,7 +41,13 @@ export function matchRequiredSkills(input: {
   computedAt: string;
 }): DiscoveryMatch {
   const required = new Map<string, string>();
-  for (const skill of input.jd?.requiredSkills ?? []) {
+  // An empty normalized list is authoritative. Only older extractions that
+  // lack the field fall back to literal requirement wording.
+  const requiredSkills = input.jd?.skills
+    ? input.jd.skills.filter((skill) => skill.type === 'requiredSkill')
+    : (input.jd?.requiredSkills ?? []);
+
+  for (const skill of requiredSkills) {
     // Interpretations from 013.6 must carry a real evidence quote. Never count
     // inferred, preferred, or unsupported skills in the positive denominator.
     const key = skillKey(skill.text);
@@ -80,6 +91,35 @@ export function matchRequiredSkills(input: {
     alignment: { location, years: 'unknown', seniority: 'unknown' },
     computedAt: input.computedAt,
   };
+}
+
+export function skillsFingerprint(skills: string[] | null): string | null {
+  if (skills === null) return null;
+
+  const keys = [...new Set(skills.map(skillKey).filter(Boolean))].sort();
+
+  return createHash('sha256').update(JSON.stringify(keys)).digest('hex');
+}
+
+/** Read-only freshness check shared by Discovery and Review. */
+export function matchFreshness(
+  match: DiscoveryMatch | null,
+  extractionId: string | null,
+  fingerprint: string | null,
+): MatchFreshness | null {
+  if (!match) return null;
+
+  if (!extractionId || match.extractionId !== extractionId)
+    return 'stale_extraction';
+
+  if (match.scorerVersion !== SCORER_VERSION) return 'stale_scorer';
+
+  if (fingerprint === null || match.profileSkillFingerprint === null)
+    return 'unknown_skills';
+
+  return match.profileSkillFingerprint === fingerprint
+    ? 'current'
+    : 'stale_skills';
 }
 
 function matchReason(

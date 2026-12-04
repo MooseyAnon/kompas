@@ -129,6 +129,59 @@ export async function discoverySmoke(harness) {
       assert.equal(durable.discovery.submitted, null);
     },
   );
+
+  await harness.step(
+    'extraction retry matches automatically and explicit refresh uses changed skills',
+    () => retryExtractionAndRefreshMatches(session.page, id),
+  );
+}
+
+async function retryExtractionAndRefreshMatches(page, id) {
+  await selectModel(page);
+  await call(page, 'identity', 'skills.replace', { names: ['TypeScript'] });
+  await openRun(page);
+  await page
+    .getByRole('button', { name: 'Retry extraction', exact: true })
+    .click();
+
+  const recovered = await waitForRun(
+    page,
+    id,
+    (state) => state.counts.matched === 1,
+    'successful extraction retry saves a match',
+  );
+  assert.equal(recovered.candidates[0].match.freshness, 'current');
+
+  const candidate = page.getByTestId(
+    `jobs-candidate-${recovered.candidates[0].sourceId}`,
+  );
+  const { items: matches } = await call(page, 'jobDiscovery', 'runs.matches', {
+    id,
+  });
+  assert.equal(matches[0].coverage, 1);
+  assert.equal(matches[0].scorerVersion, 'required-skills-v2');
+
+  await call(page, 'identity', 'skills.replace', { names: ['SQL'] });
+  await page
+    .getByRole('button', { name: 'Refresh results', exact: true })
+    .click();
+  await contains(candidate, 'Confirmed skills have changed.');
+  await page
+    .getByRole('button', { name: 'Refresh matches', exact: true })
+    .click();
+
+  await waitForRun(
+    page,
+    id,
+    (state) => state.candidates[0]?.match.freshness === 'current',
+    'explicit refresh updates the saved skill fingerprint',
+  );
+  const { item } = await call(page, 'jobDiscovery', 'opportunities.get', {
+    opportunityId: recovered.candidates[0].opportunityId,
+  });
+  assert.equal(item.match.coverage, 0);
+  assert.equal(item.skillFreshness, 'current');
+  await contains(candidate, 'Matched · 0%');
 }
 
 async function saveSearch(page) {

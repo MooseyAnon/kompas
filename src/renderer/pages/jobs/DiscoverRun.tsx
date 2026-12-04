@@ -18,6 +18,7 @@ import {
   getDiscoveryWorkflowState,
   listDiscoveryCandidates,
   listDiscoveryMatches,
+  refreshDiscoveryMatches,
 } from '../../api';
 import { CandidateCard } from './CandidateCard';
 import { reasonText } from './discoveryCopy';
@@ -78,10 +79,14 @@ export function DiscoverRun({
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshingMatches, setRefreshingMatches] = useState(false);
+  const [matchError, setMatchError] = useState<string | null>(null);
+  const [matchNotice, setMatchNotice] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const generation = useRef(0);
   const mounted = useRef(true);
   const cancelPending = useRef(false);
+  const matchPending = useRef(false);
   const statusRef = useRef<string | undefined>(undefined);
   const terminalReported = useRef(false);
   const changed = useRef(onRunChanged);
@@ -175,6 +180,30 @@ export function DiscoverRun({
     }
   }
 
+  async function refreshMatches() {
+    if (matchPending.current) return;
+
+    matchPending.current = true;
+    setRefreshingMatches(true);
+    setMatchError(null);
+    setMatchNotice(null);
+
+    await refreshDiscoveryMatches(id).then(
+      async () => {
+        if (!mounted.current) return;
+
+        await refresh();
+        setMatchNotice('Matches refreshed using your confirmed skills.');
+      },
+      (failure: unknown) => {
+        if (mounted.current) setMatchError(errorText(failure));
+      },
+    );
+
+    matchPending.current = false;
+    if (mounted.current) setRefreshingMatches(false);
+  }
+
   const bySource = new Map(
     state?.candidates.map((item) => [item.sourceId, item]) ?? [],
   );
@@ -227,6 +256,13 @@ export function DiscoverRun({
             Cancellation not confirmed: {cancelError}
           </p>
         )}
+        {matchError && (
+          <p role="alert" className="jobs-error">
+            Matches could not be refreshed: {matchError} Try Refresh matches
+            again.
+          </p>
+        )}
+        {matchNotice && <p role="status">{matchNotice}</p>}
         {status === 'interrupted' && (
           <p>
             This run was interrupted and cannot resume. Start a new run from
@@ -280,6 +316,15 @@ export function DiscoverRun({
                 <Button variant="secondary" onClick={() => void refresh()}>
                   Refresh results
                 </Button>
+                <Button
+                  variant="secondary"
+                  disabled={refreshingMatches || !candidates.length}
+                  onClick={() => void refreshMatches()}
+                >
+                  {refreshingMatches
+                    ? 'Refreshing matches…'
+                    : 'Refresh matches'}
+                </Button>
                 {status === 'running' &&
                   !cancelling &&
                   (cancelConfirm ? (
@@ -306,6 +351,10 @@ export function DiscoverRun({
                     </Button>
                   ))}
               </div>
+              <p className="jobs-meta">
+                Refresh results reloads saved data. Refresh matches recomputes
+                scores locally from saved job descriptions and confirmed skills.
+              </p>
             </div>
           </div>
           <Disclosure label="Run details" className="jobs-run-more">

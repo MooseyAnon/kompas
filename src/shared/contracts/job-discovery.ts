@@ -280,6 +280,16 @@ const workflowMilestonesSchema = z.strictObject({
   firstMatchedAt: z.iso.datetime().nullable(),
 });
 
+export const matchFreshnessSchema = z.enum([
+  'current',
+  'stale_skills',
+  'stale_scorer',
+  'stale_extraction',
+  'unknown_skills',
+]);
+
+export type MatchFreshness = z.infer<typeof matchFreshnessSchema>;
+
 /** Per-candidate progress through resolution, extraction and matching. */
 const workflowCandidateSchema = z.strictObject({
   opportunityId: z.uuid(),
@@ -293,7 +303,7 @@ const workflowCandidateSchema = z.strictObject({
     omittedFields: z.array(z.string().max(100)).max(50),
   }),
   match: workflowStepSchema.extend({
-    freshness: z.enum(['stale_extraction', 'unknown_skills']).nullable(),
+    freshness: matchFreshnessSchema.nullable(),
     computedAt: z.iso.datetime().nullable(),
   }),
 });
@@ -584,7 +594,7 @@ export const discoveryMatchSchema = z.strictObject({
   matched: z.array(z.string().max(1500)).max(50),
   unmatched: z.array(z.string().max(1500)).max(50),
   requiredCount: z.number().int().min(0).max(50),
-  scorerVersion: z.literal('required-skills-v1'),
+  scorerVersion: z.enum(['required-skills-v1', 'required-skills-v2']),
   profileSkillFingerprint: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -717,7 +727,9 @@ export const opportunityDetailSchema = opportunitySummarySchema.extend({
   postingTextTruncated: z.boolean(),
   extraction: jdExtractionSchema.nullable(),
   match: discoveryMatchSchema.nullable(),
-  skillFreshness: z.enum(['unknown', 'stale_extraction']).nullable(),
+  skillFreshness: z
+    .union([matchFreshnessSchema, z.literal('unknown')])
+    .nullable(),
 });
 export type OpportunityDetail = z.infer<typeof opportunityDetailSchema>;
 

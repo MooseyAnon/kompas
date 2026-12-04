@@ -171,6 +171,13 @@ function model() {
           location: null,
           responsibilities: [],
           requiredSkills: [{ text: 'TypeScript', evidence: 'TypeScript' }],
+          skills: [
+            {
+              text: 'TypeScript',
+              type: 'requiredSkill',
+              evidence: 'TypeScript',
+            },
+          ],
           preferredSkills: [],
           educationRequirements: [],
           minimumYearsExperience: null,
@@ -505,7 +512,7 @@ it('polls validated state without starting any work and distinguishes queued sea
     candidates: [
       {
         extraction: { status: 'succeeded' },
-        match: { reason: 'NO_CONFIRMED_SKILLS', freshness: 'unknown_skills' },
+        match: { reason: 'NO_CONFIRMED_SKILLS', freshness: 'current' },
       },
     ],
   });

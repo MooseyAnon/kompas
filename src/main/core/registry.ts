@@ -333,7 +333,11 @@ function registerDiscoveryModule(
     createJobDiscoveryModule(
       searches,
       discoveryRuns,
-      new OpportunitiesService(new OpportunitiesRepository(storage.db)),
+      new OpportunitiesService(
+        new OpportunitiesRepository(storage.db),
+        undefined,
+        identity,
+      ),
     ),
   );
 }

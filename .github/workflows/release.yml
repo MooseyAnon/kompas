@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   validate:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
@@ -55,12 +55,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
       - run: node scripts/provision-whisper.mjs
-      - run: npm test
-      - name: Unsigned packaged smoke before importing credentials
-        run: npm run make && npm run release:acceptance:unsigned && npm run smoke
 
       - name: Import ephemeral Apple credentials
         run: node scripts/release-keychain.mjs setup

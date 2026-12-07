@@ -43,6 +43,11 @@ export const workable: AtsProvider = {
 
   validateBoard: (value) => Array.isArray(record(value).jobs),
 
+  boardSource: ({ board }) => ({
+    url: `https://apply.workable.com/${board}`,
+    identifier: board,
+  }),
+
   parse(value, identity) {
     const job = exactJob(value, 'shortcode', identity.jobId);
     if (!job || job.hidden === true) return null;

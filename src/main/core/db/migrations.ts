@@ -22,6 +22,7 @@ import resolutionDiagnosticsSql from '../../../../migrations/019_resolution_diag
 import onboardingSql from '../../../../migrations/020_onboarding.sql?raw';
 import experienceDatePrecisionSql from '../../../../migrations/021_experience_date_precision.sql?raw';
 import targetedPageLimitSql from '../../../../migrations/022_targeted_page_limit.sql?raw';
+import companyJobSourcesSql from '../../../../migrations/023_company_job_sources.sql?raw';
 
 /** A single forward-only schema migration. */
 export interface Migration {
@@ -86,6 +87,7 @@ const refinementMigrations: Migration[] = [
     sql: experienceDatePrecisionSql,
   },
   { version: 24, name: '022_targeted_page_limit', sql: targetedPageLimitSql },
+  { version: 25, name: '023_company_job_sources', sql: companyJobSourcesSql },
 ];
 
 /**

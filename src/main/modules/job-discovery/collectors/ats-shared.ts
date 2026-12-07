@@ -24,6 +24,11 @@ export interface AtsPosting extends AtsIdentity {
 export interface AtsProvider {
   recognize(url: URL): AtsIdentity | null;
   endpoint(identity: AtsIdentity): string;
+  /** Navigable board identity, independent of a posting or retrieval cache. */
+  boardSource(identity: AtsIdentity): {
+    url: string;
+    identifier: string;
+  } | null;
   validateBoard?: (value: unknown) => boolean;
   parse(value: unknown, identity: AtsIdentity): AtsPosting | null;
 }

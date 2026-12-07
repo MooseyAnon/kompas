@@ -22,6 +22,7 @@ import {
 } from '../../../shared/contracts';
 import type { CandidateObservation } from './collection';
 import { jobReference } from '../web/job-reference';
+import { Companies } from './companies';
 
 type ApplicationMatch = { id: string; applied: boolean } | null;
 
@@ -260,7 +261,11 @@ function workflowEvidenceFromRow(
 }
 
 export class DiscoveryRunsRepository {
-  constructor(private readonly db: SqliteDatabase) {}
+  readonly companies: Companies;
+
+  constructor(private readonly db: SqliteDatabase) {
+    this.companies = new Companies(db);
+  }
 
   transaction<T>(work: () => T): T {
     return this.db.transaction(work)();
@@ -950,11 +955,11 @@ export class DiscoveryRunsRepository {
     at: string,
     requireRunning = false,
     acceptedResultId?: string,
-  ): void {
-    this.transaction(() => {
+  ): boolean {
+    return this.transaction(() => {
       const candidate = this.admitted(runId, sourceId);
-      if (!candidate || candidate.canonicalUrl) return;
-      if (requireRunning && this.get(runId)?.status !== 'running') return;
+      if (!candidate || candidate.canonicalUrl) return false;
+      if (requireRunning && this.get(runId)?.status !== 'running') return false;
 
       const attempt = this.activeResolution(runId, sourceId);
       if (canonicalUrl && acceptedResultId && attempt) {
@@ -971,6 +976,8 @@ export class DiscoveryRunsRepository {
       );
       this.recordRunItemResolution(runId, sourceId, reason, canonicalUrl, at);
       if (attempt) this.finishAttempt(runId, attempt.id, reason, at);
+
+      return true;
     });
   }
 

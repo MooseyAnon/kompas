@@ -44,6 +44,11 @@ export const greenhouse: AtsProvider = {
   endpoint: ({ board, jobId }) =>
     `https://boards-api.greenhouse.io/v1/boards/${board}/jobs/${jobId}`,
 
+  boardSource: ({ board }) => ({
+    url: `https://boards.greenhouse.io/${board}`,
+    identifier: board,
+  }),
+
   parse(value, identity) {
     const job = record(value);
     if (publicId(job.id) !== identity.jobId) return null;

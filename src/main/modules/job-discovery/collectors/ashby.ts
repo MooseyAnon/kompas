@@ -81,6 +81,11 @@ export const ashby: AtsProvider = {
 
   validateBoard: (value) => Array.isArray(record(value).jobs),
 
+  boardSource: ({ board }) => ({
+    url: `https://jobs.ashbyhq.com/${board}`,
+    identifier: board,
+  }),
+
   parse(value, identity) {
     const job = exactJob(value, 'id', identity.jobId);
     if (!job || job.isListed === false) return null;

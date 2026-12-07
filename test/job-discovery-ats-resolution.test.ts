@@ -18,6 +18,9 @@ import {
   type AtsTransport,
 } from '../src/main/modules/job-discovery/ats-transport';
 import { AtsLookup } from '../src/main/modules/job-discovery/ats-lookup';
+import { greenhouse } from '../src/main/modules/job-discovery/collectors/greenhouse';
+import { TelemetryService } from '../src/main/modules/telemetry/telemetry.service';
+import { TelemetryRepository } from '../src/main/modules/telemetry/telemetry.repository';
 import {
   newJobDiscoveryConfiguration,
   type GenerationResult,
@@ -127,6 +130,7 @@ function setup(
     undefined,
     undefined,
     transport,
+    new TelemetryService({ repository: new TelemetryRepository(storage.db) }),
   );
   const run = service.start({ savedSearchId: saved.id });
   return { service, run, search, readPage };
@@ -272,6 +276,19 @@ it('persists one ATS winner with original result provenance and feeds the unchan
     captureId: capture.id,
     atsLookups: [{ provider: 'greenhouse', outcome: 'verified' }],
   });
+  expect(
+    storage.db.prepare('SELECT name, website_url FROM companies').all(),
+  ).toEqual([{ name: 'Acme', website_url: null }]);
+  expect(
+    storage.db.prepare('SELECT * FROM company_job_sources').all(),
+  ).toMatchObject([
+    {
+      type: 'ats_board',
+      url: 'https://boards.greenhouse.io/acme',
+      provider: 'greenhouse',
+      board_identifier: 'acme',
+    },
+  ]);
 
   storage.close();
   storage = openStorage(dir);
@@ -341,7 +358,7 @@ it.each([
   ],
 ])(
   'verifies and persists a supplied %s posting through the real capture repository',
-  async (_, url, data, title, company) => {
+  async (provider, url, data, title, company) => {
     const { service, run, readPage } = setup([url], async () => response(data));
     const candidate = admit(run.id, '12345678', title, company, null);
     complete(run.id);
@@ -350,6 +367,14 @@ it.each([
     expect(capture).not.toBeNull();
     expect(jdSource(capture.rawReadPage)).toContain(title);
     expect(readPage).not.toHaveBeenCalled();
+    expect(storage.db.prepare('SELECT name FROM companies').all()).toEqual([
+      { name: company },
+    ]);
+    expect(
+      storage.db
+        .prepare('SELECT type, provider FROM company_job_sources')
+        .all(),
+    ).toEqual([{ type: 'ats_board', provider }]);
   },
 );
 
@@ -410,6 +435,9 @@ it('a later ATS hit overrides an earlier browser employer winner and ends furthe
   }).attempts[0].searches;
   expect(searchesMade[0].results[0].disposition).toBe('rejected');
   expect(searchesMade[1].results[0].disposition).toBe('accepted');
+  expect(
+    storage.db.prepare('SELECT type FROM company_job_sources').all(),
+  ).toEqual([{ type: 'ats_board' }]);
 });
 
 it('retains contradictory employer evidence even when the role title matches', async () => {
@@ -562,6 +590,10 @@ it.each(['cancel', 'deadline', 'persisted-status'])(
     expect(repo.candidates(run.id)[0].canonicalUrl).toBeNull();
     expect(repo.captures(run.id, candidate.sourceId)).toEqual([]);
     expect(readPage).not.toHaveBeenCalled();
+    expect(storage.db.prepare('SELECT * FROM companies').all()).toEqual([]);
+    expect(
+      storage.db.prepare('SELECT * FROM company_job_sources').all(),
+    ).toEqual([]);
     const detail = service.resolutionDiagnostics({
       id: run.id,
       sourceId: candidate.sourceId,
@@ -639,6 +671,7 @@ it('owns full-board reuse at the coordinator lifecycle and releases it on comple
     collectionPage(['Software Intern', 'Developer Intern']),
   );
   const clear = vi.spyOn(AtsLookup.prototype, 'clear');
+  const observeCompany = vi.spyOn(repo.companies, 'observe');
   service.executeWorkflow({ id: run.id });
   await vi.waitFor(() => expect(service.isActive()).toBe(false));
   expect(service.get({ id: run.id }).status).toBe('completed');
@@ -651,6 +684,13 @@ it('owns full-board reuse at the coordinator lifecycle and releases it on comple
   }
   expect(transport).toHaveBeenCalledTimes(1);
   expect(clear).toHaveBeenCalledTimes(1);
+  expect(observeCompany).toHaveBeenCalledTimes(2);
+  expect(storage.db.prepare('SELECT name FROM companies').all()).toEqual([
+    { name: 'Acme' },
+  ]);
+  expect(
+    storage.db.prepare('SELECT url FROM company_job_sources').all(),
+  ).toEqual([{ url: 'https://apply.workable.com/acme' }]);
   expect(readPage.mock.calls.map(([url]) => url)).toEqual([
     'https://linkedin.com/jobs/search/',
   ]);
@@ -842,3 +882,213 @@ it('honors a zero ATS/page budget even when the first result is supported', asyn
   expect(readPage).not.toHaveBeenCalled();
   expect(repo.candidates(run.id)[0].canonicalUrl).toBeNull();
 });
+
+it('registers employer origins only after committing the individual canonical listing', async () => {
+  const transport = vi.fn<AtsTransport>();
+  const { service, run, search, readPage } = setup([browserUrl], transport);
+  admit(run.id);
+  complete(run.id);
+  const observe = vi.spyOn(repo.companies, 'observe');
+
+  await service.resolve({ id: run.id });
+
+  expect(repo.candidates(run.id)[0]).toMatchObject({
+    canonicalUrl: browserUrl,
+    resolutionReason: 'verified',
+    resolutionAttempts: 1,
+  });
+  expect(observe).toHaveBeenCalledTimes(1);
+  expect(search).toHaveBeenCalledTimes(2);
+  expect(readPage).toHaveBeenCalledTimes(1);
+  expect(transport).not.toHaveBeenCalled();
+  expect(
+    storage.db.prepare('SELECT name, website_url FROM companies').all(),
+  ).toEqual([{ name: 'Acme', website_url: null }]);
+  const [source] = storage.db
+    .prepare('SELECT * FROM company_job_sources')
+    .all();
+  expect(source).toMatchObject({
+    type: 'careers_site',
+    url: 'https://careers.acme.com',
+    provider: null,
+    board_identifier: null,
+  });
+
+  now += 1000;
+  const other = setup([browserUrl + '/another-listing'], transport);
+  admit(other.run.id, '87654321');
+  complete(other.run.id);
+  await other.service.resolve({ id: other.run.id });
+
+  expect(storage.db.prepare('SELECT * FROM company_job_sources').all()).toEqual(
+    [{ ...(source as object), last_verified_at: new Date(now).toISOString() }],
+  );
+  expect(repo.candidates(other.run.id)[0].canonicalUrl).toBe(
+    browserUrl + '/another-listing',
+  );
+});
+
+it.each(['persistence', 'extraction'])(
+  'isolates registry %s failure after the original candidate has succeeded',
+  async (failure) => {
+    const transport = vi.fn<AtsTransport>(async () => response(job));
+    const { service, run, search, readPage } = setup([jobUrl], transport);
+    admit(run.id);
+    complete(run.id);
+
+    const recordResult = repo.resolutionResult.bind(repo);
+    let committedCandidates: ReturnType<typeof repo.candidates> = [];
+    vi.spyOn(repo, 'resolutionResult').mockImplementation((...args) => {
+      const recorded = recordResult(...args);
+      committedCandidates = repo.candidates(run.id);
+
+      return recorded;
+    });
+
+    if (failure === 'persistence') {
+      storage.db.exec(`
+        CREATE TRIGGER fail_registry_source
+        BEFORE INSERT ON company_job_sources
+        BEGIN SELECT RAISE(ABORT, 'synthetic storage failure'); END;
+      `);
+    } else {
+      vi.spyOn(greenhouse, 'boardSource').mockImplementation(() => {
+        throw new Error('synthetic metadata failure');
+      });
+    }
+
+    const returnedCandidates = await service.resolve({ id: run.id });
+
+    expect(returnedCandidates).toEqual(committedCandidates);
+    expect(repo.candidates(run.id)[0]).toMatchObject({
+      canonicalUrl: jobUrl,
+      resolutionReason: 'verified',
+      resolutionAttempts: 1,
+    });
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(readPage).not.toHaveBeenCalled();
+    expect(storage.db.prepare('SELECT * FROM companies').all()).toEqual([]);
+    expect(
+      storage.db.prepare('SELECT * FROM company_job_sources').all(),
+    ).toEqual([]);
+    expect(
+      storage.db
+        .prepare(
+          `SELECT module_id, operation, outcome, error_code FROM operation_runs`,
+        )
+        .all(),
+    ).toEqual([
+      {
+        module_id: 'job-discovery',
+        operation: 'company-registry.observe',
+        outcome: 'failure',
+        error_code: 'COMPANY_REGISTRY_FAILED',
+      },
+    ]);
+    const candidate = repo.candidates(run.id)[0];
+    const diagnostics = service.resolutionDiagnostics({
+      id: run.id,
+      sourceId: candidate.sourceId,
+    });
+    expect(diagnostics.attempts[0].searches[0].results[0].disposition).toBe(
+      'accepted',
+    );
+  },
+);
+
+it('keeps canonical output, attempts and statistics unchanged by a registry failure', async () => {
+  const resolve = async (fail: boolean) => {
+    const { service, run } = setup([jobUrl]);
+    admit(run.id, fail ? '87654321' : '12345678');
+    complete(run.id);
+    if (fail) {
+      vi.spyOn(repo.companies, 'observe').mockImplementationOnce(() => {
+        throw new Error('synthetic failure');
+      });
+    }
+    await service.resolve({ id: run.id });
+    const candidate = repo.candidates(run.id)[0];
+    return {
+      canonicalUrl: candidate.canonicalUrl,
+      resolutionReason: candidate.resolutionReason,
+      resolutionAttempts: candidate.resolutionAttempts,
+      stats: service.get({ id: run.id }).stats,
+    };
+  };
+
+  expect(await resolve(true)).toEqual(await resolve(false));
+});
+
+it.each([
+  'brand-only',
+  'unverified-name',
+  'unknown-third-party',
+  'unsupported-ats',
+  'incomplete-ats',
+])(
+  'skips a %s observation while retaining accepted candidate behavior',
+  async (kind) => {
+    const sourceUrls: Record<string, string> = {
+      'unknown-third-party': 'https://unknown-ats.example/jobs/42',
+      'unsupported-ats': 'https://acme.myworkdayjobs.com/jobs/42',
+      'incomplete-ats': jobUrl,
+    };
+    const url = sourceUrls[kind] ?? browserUrl;
+    const { service, run, readPage } = setup([url]);
+    admit(
+      run.id,
+      '12345678',
+      'Software Intern',
+      kind === 'brand-only' ? 'Acme LLC' : 'Acme',
+    );
+    complete(run.id);
+    if (kind === 'unverified-name') {
+      readPage.mockImplementation(async (url) => ({
+        ...browserPage(url),
+        text: text.replace('Acme is hiring', 'We are hiring'),
+      }));
+    }
+    if (kind === 'incomplete-ats') {
+      vi.spyOn(greenhouse, 'boardSource').mockReturnValue(null);
+    }
+
+    await service.resolve({ id: run.id });
+
+    expect(repo.candidates(run.id)[0]).toMatchObject({
+      canonicalUrl: url,
+      resolutionReason: 'verified',
+      resolutionAttempts: 1,
+    });
+    expect(storage.db.prepare('SELECT * FROM companies').all()).toEqual([]);
+    expect(
+      storage.db.prepare('SELECT * FROM company_job_sources').all(),
+    ).toEqual([]);
+  },
+);
+
+it.each(['rejected', 'invalid-url', 'failed'])(
+  'creates no observations for a %s resolution',
+  async (kind) => {
+    const url =
+      kind === 'invalid-url' ? 'ftp://careers.acme.com/job' : browserUrl;
+    const { service, run, search, readPage } = setup([url]);
+    admit(run.id);
+    complete(run.id);
+    readPage.mockImplementation(async (url) => ({
+      ...browserPage(url),
+      text: 'Browse jobs.',
+    }));
+
+    if (kind === 'failed')
+      search.mockRejectedValue(new Error('synthetic web failure'));
+
+    await service.resolve({ id: run.id });
+
+    expect(repo.candidates(run.id)[0].canonicalUrl).toBeNull();
+    expect(storage.db.prepare('SELECT * FROM companies').all()).toEqual([]);
+    expect(
+      storage.db.prepare('SELECT * FROM company_job_sources').all(),
+    ).toEqual([]);
+  },
+);

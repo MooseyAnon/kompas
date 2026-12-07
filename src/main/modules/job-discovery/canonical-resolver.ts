@@ -18,6 +18,8 @@ import {
   type Verification,
 } from './jd-verifier';
 import type { DiscoveryRunsRepository } from './runs.repository';
+import { companyObservation } from './companies';
+import type { TelemetryService } from '../telemetry/telemetry.service';
 
 const MAX_QUERY_LENGTH = 256;
 const MAX_RESULTS_PER_SEARCH = 20;
@@ -34,6 +36,8 @@ type ResolutionReason = DiscoveryCandidate['resolutionReason'];
 
 interface BestMatch {
   url: string;
+  page: PageRead;
+  ats?: AtsTarget;
   resultId: string;
   evidence: Verification['evidence'] & { captureId: string };
   rank: number;
@@ -52,7 +56,7 @@ interface ResolutionContext {
     evidence?: object | null,
     url?: string | null,
     resultId?: string,
-  ) => void;
+  ) => boolean;
   seen: Set<string>;
   ats: AtsLookup;
   atsSeen: Set<string>;
@@ -61,7 +65,7 @@ interface ResolutionContext {
     provider: string;
     outcome: string;
   }>;
-  // Only the current winner is retained; raw pages already live in captures.
+  // Only the current winner is retained, until candidate resolution finishes.
   best: BestMatch | undefined;
   reason: ResolutionReason;
 }
@@ -128,6 +132,7 @@ export class CanonicalResolver {
     private readonly web: Pick<WebService, 'search' | 'readPage'>,
     private readonly clock: () => Date,
     private readonly atsTransport?: AtsTransport,
+    private readonly telemetry?: Pick<TelemetryService, 'record'>,
   ) {}
 
   cancel(id: string): void {
@@ -546,6 +551,8 @@ export class CanonicalResolver {
       this.repo.resolutionResultDecision(resultId, 'reading');
       ctx.best = {
         url: page.url,
+        page,
+        ats: target,
         resultId,
         rank: verdict.evidence.identityConfidence,
         evidence: { ...verdict.evidence, captureId },
@@ -679,7 +686,7 @@ export class CanonicalResolver {
       return 'next';
     }
 
-    this.considerMatch(ctx, resultId, page.url, {
+    this.considerMatch(ctx, resultId, page, {
       ...verdict.evidence,
       captureId,
     });
@@ -700,7 +707,7 @@ export class CanonicalResolver {
   private considerMatch(
     ctx: ResolutionContext,
     resultId: string,
-    url: string,
+    page: PageRead,
     evidence: BestMatch['evidence'],
   ): void {
     const rank =
@@ -724,12 +731,45 @@ export class CanonicalResolver {
     // A valid but lower-ranked page has no verification failure reason.
     if (best) this.repo.resolutionResultDecision(best.resultId, 'rejected');
 
-    ctx.best = { url, resultId, evidence, rank };
+    ctx.best = { url: page.url, page, resultId, evidence, rank };
   }
 
   private recordBest(ctx: ResolutionContext): void {
     const best = ctx.best;
-    if (best) ctx.record('verified', best.evidence, best.url, best.resultId);
+    if (!best) return;
+
+    const recorded = ctx.record(
+      'verified',
+      best.evidence,
+      best.url,
+      best.resultId,
+    );
+    if (!recorded) return;
+
+    // Registry work happens only after candidate success has committed. Keep
+    // extraction and its atomic write inside this single best-effort boundary.
+    const at = this.clock().toISOString();
+
+    try {
+      const observation = companyObservation({
+        page: best.page,
+        company: ctx.candidate.company,
+        evidence: best.evidence,
+        ats: best.ats,
+      });
+
+      if (observation) this.repo.companies.observe(observation, at);
+    } catch {
+      this.telemetry?.record({
+        moduleId: 'job-discovery',
+        operation: 'company-registry.observe',
+        outcome: 'failure',
+        errorCode: 'COMPANY_REGISTRY_FAILED',
+        correlationId: ctx.run.id,
+        startedAt: at,
+        finishedAt: at,
+      });
+    }
   }
 
   private finishCandidate(ctx: ResolutionContext): void {

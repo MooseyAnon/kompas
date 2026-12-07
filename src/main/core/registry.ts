@@ -327,6 +327,8 @@ function registerDiscoveryModule(
     services.inference?.service,
     identity,
     applications,
+    undefined,
+    services.telemetry,
   );
   services.maintenance?.registerBusy(() => discoveryRuns.isActive());
   modules.push(

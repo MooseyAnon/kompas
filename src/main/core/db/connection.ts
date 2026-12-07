@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import type { Database as BetterSqliteDatabase } from 'better-sqlite3';
+import { normalizedName } from './normalized-name';
 
 /** The concrete SQLite connection type used across the storage layer. */
 export type SqliteDatabase = BetterSqliteDatabase;
@@ -23,6 +24,10 @@ export function openConnection(
   options: ConnectionOptions = {},
 ): SqliteDatabase {
   const db = new Database(filename);
+  db.function('normalized_name', { deterministic: true }, (value) =>
+    typeof value === 'string' ? normalizedName(value) : null,
+  );
+
   db.pragma(
     `busy_timeout = ${options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS}`,
   );

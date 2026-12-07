@@ -10,6 +10,7 @@ import {
   validateResetTargets,
 } from '../src/main/core/storage-maintenance';
 import { createAppDispatcher } from '../src/main/core/registry';
+import { Companies } from '../src/main/modules/job-discovery/companies';
 
 const roots: string[] = [];
 function fixture() {
@@ -93,6 +94,24 @@ describe('application-owned storage maintenance', () => {
   it('recovers an interrupted reset on next launch, removing only owned data and recreating the current schema', () => {
     const { data, external } = fixture();
     const storage = openStorage(data);
+    new Companies(storage.db).observe(
+      {
+        name: 'Synthetic Employer',
+        verifiedWebsiteUrl: null,
+        source: {
+          type: 'careers_site',
+          url: 'https://careers.example.com',
+          provider: null,
+          boardIdentifier: null,
+        },
+      },
+      '2026-12-04T10:00:00.000Z',
+    );
+    expect(
+      storageUsage(data).categories.find(
+        ({ category }) => category === 'database',
+      )?.bytes,
+    ).toBeGreaterThan(0);
     storage.db
       .prepare("UPDATE profiles SET display_name = 'Before' WHERE id = 'local'")
       .run();
@@ -119,6 +138,10 @@ describe('application-owned storage maintenance', () => {
     expect(
       fresh.db.prepare('SELECT count(*) AS count FROM settings').get(),
     ).toEqual({ count: 0 });
+    expect(fresh.db.prepare('SELECT * FROM companies').all()).toEqual([]);
+    expect(fresh.db.prepare('SELECT * FROM company_job_sources').all()).toEqual(
+      [],
+    );
     expect(fresh.db.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(
       fs.existsSync(path.join(data, 'documents', 'originals', 'copy')),

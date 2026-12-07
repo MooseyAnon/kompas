@@ -32,6 +32,7 @@ import { DiscoveryRunsRepository } from './runs.repository';
 import type { SavedSearchesService } from './saved-searches.service';
 import { DiscoveryIdentityService } from './identity.service';
 import { CanonicalResolver } from './canonical-resolver';
+import type { TelemetryService } from '../telemetry/telemetry.service';
 import { AtsLookup } from './ats-lookup';
 import { createAtsTransport, type AtsTransport } from './ats-transport';
 import { JdExtractionService } from './jd-extraction.service';
@@ -457,6 +458,7 @@ export class DiscoveryRunsService {
     private readonly profile?: ConfirmedSkillReader,
     private readonly applications?: TrackingApplications,
     private readonly atsTransport?: AtsTransport,
+    private readonly telemetry?: Pick<TelemetryService, 'record'>,
   ) {
     this.extraction = new JdExtractionService(
       repo,
@@ -963,6 +965,7 @@ export class DiscoveryRunsService {
       this.web,
       this.clock,
       this.atsTransport,
+      this.telemetry,
     ));
   }
 
@@ -1095,7 +1098,13 @@ export class DiscoveryRunsService {
       run,
       deadline,
       controller,
-      resolver: new CanonicalResolver(this.repo, web, this.clock, web.ats),
+      resolver: new CanonicalResolver(
+        this.repo,
+        web,
+        this.clock,
+        web.ats,
+        this.telemetry,
+      ),
       ats: new AtsLookup(web.ats, () => this.clock().getTime()),
       progress: this.workflowProgress.get(run.id)!,
       candidateFailures: 0,

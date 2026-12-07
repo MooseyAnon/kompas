@@ -65,6 +65,11 @@ export const lever: AtsProvider = {
     `https://api.${region === 'eu' ? 'eu.' : ''}lever.co` +
     `/v0/postings/${board}/${jobId}`,
 
+  boardSource: ({ region, board }) => ({
+    url: `https://jobs.${region === 'eu' ? 'eu.' : ''}lever.co/${board}`,
+    identifier: `${region}:${board}`,
+  }),
+
   parse(value, identity) {
     const job = record(value);
     if (job.id !== identity.jobId) return null;

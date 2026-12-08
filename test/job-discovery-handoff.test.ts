@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -55,7 +56,8 @@ function setup() {
   );
   const run = runs.start({ savedSearchId: saved.id });
   const admit = (n: number) => {
-    repo.observe(
+    observeAndAdmit(
+      repo,
       run.id,
       {
         provider: 'linkedin',
@@ -171,7 +173,8 @@ function setup() {
 it('keeps ten admissions, review decisions, matching and trusted handoff durable through restart', async () => {
   const { repo, runs, apps, identity, runId, admit, verify } = setup();
   const candidates = Array.from({ length: 10 }, (_, i) => admit(i + 1));
-  repo.observe(
+  observeAndAdmit(
+    repo,
     runId,
     {
       provider: 'linkedin',
@@ -747,9 +750,10 @@ it('records rediscovery after admission fills without altering JDs or decisions'
   const originals = [extracted, saved, dismissed];
   const before = originals.map((candidate) => opportunities.get(candidate.id));
   const next = runs.start({ savedSearchId: repo.get(runId)!.savedSearchId! });
-  const observedAt = '2026-12-09T00:00:00.000Z';
+  const observedAt = new Date(Date.parse(next.startedAt) + 1).toISOString();
   const observe = (key: string) =>
-    repo.observe(
+    observeAndAdmit(
+      repo,
       next.id,
       {
         provider: 'linkedin',

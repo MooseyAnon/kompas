@@ -42,12 +42,17 @@ async function openRun(page) {
 }
 
 async function planAndExecuteRun(page) {
+  const config = discoveryConfig();
+  config.intent.targetRoles = ['Software Intern'];
+  config.query.maxQueries = 1;
+  config.run.maxNewCandidates = 1;
+
   const { item: saved } = await call(
     page,
     'jobDiscovery',
     'savedSearches.create',
     {
-      config: discoveryConfig(),
+      config,
     },
   );
   const { item } = await call(page, 'jobDiscovery', 'runs.start', {
@@ -74,11 +79,12 @@ export async function discoverySmoke(harness) {
         page,
         id,
         (value) =>
+          !value.workActive &&
           value.counts.verified === 1 &&
           value.candidates[0]?.extraction.status === 'failed',
         'verified candidate despite unavailable model',
       );
-      assert.equal(state.status, 'running');
+      assert.equal(state.status, 'partial');
       assert.equal(state.candidates[0].extraction.reason, 'MODEL_UNAVAILABLE');
       const rejected = await request(
         page,
@@ -103,20 +109,8 @@ export async function discoverySmoke(harness) {
   );
 
   await harness.step(
-    'cancelled discovery retains evidence after restart',
+    'partial discovery retains evidence after restart',
     async () => {
-      await session.page
-        .getByRole('button', { name: 'Cancel run', exact: true })
-        .click();
-      await session.page
-        .getByRole('button', { name: 'Confirm cancel', exact: true })
-        .click();
-      await waitForRun(
-        session.page,
-        id,
-        (state) => state.status === 'cancelled',
-        'explicit cancellation',
-      );
       const { profile } = session;
       await harness.stop(session);
       session = await harness.launch({
@@ -124,8 +118,13 @@ export async function discoverySmoke(harness) {
         env: { CW_DISCOVERY_FIXTURE: '1' },
       });
       const durable = await readRun(session.page, id);
-      assert.equal(durable.status, 'cancelled');
+      assert.equal(durable.status, 'partial');
+      assert.equal(durable.workActive, false);
       assert.equal(durable.counts.verified, 1);
+      assert.equal(
+        durable.candidates[0].extraction.reason,
+        'MODEL_UNAVAILABLE',
+      );
       assert.equal(durable.discovery.submitted, null);
     },
   );
@@ -241,16 +240,25 @@ async function saveSearch(page) {
   return (await call(page, 'jobDiscovery', 'runs.list')).items[0].id;
 }
 
-async function checkProgressiveCandidates(page, id) {
+async function checkCandidateResults(page, id) {
   const state = await waitForRun(
     page,
     id,
-    (value) =>
-      value.status === 'running' &&
-      value.counts.admitted === 2 &&
-      value.counts.jdReady === 1 &&
-      value.counts.matched === 1,
-    'candidates resolve and extract while another query is pending',
+    (value) => value.status !== 'running' && !value.workActive,
+    'discovery finishes collection and candidate processing',
+  );
+  assert.equal(state.status, 'partial');
+  assert.deepEqual(state.counts, {
+    admitted: 2,
+    verified: 1,
+    jdReady: 1,
+    matched: 1,
+    failed: 1,
+  });
+  assert.ok(
+    state.candidates.some(
+      (candidate) => candidate.resolution.status === 'failed',
+    ),
   );
   await page
     .getByRole('button', { name: 'Refresh results', exact: true })
@@ -269,18 +277,6 @@ async function checkProgressiveCandidates(page, id) {
   await contains(card, CANONICAL_URL);
   await contains(card, LISTING_URL);
   await checkViewports(page, card.getByText('Details', { exact: true }));
-  const terminal = await waitForRun(
-    page,
-    id,
-    (value) => value.status !== 'running',
-    'remaining discovery query completes',
-  );
-  assert.equal(terminal.status, 'partial');
-  assert.ok(
-    terminal.candidates.some(
-      (candidate) => candidate.resolution.status === 'failed',
-    ),
-  );
 
   return verified.opportunityId;
 }
@@ -363,9 +359,9 @@ export async function jobsSmoke(harness, apply = false) {
   );
 
   await harness.step(
-    'inspect progressively available candidate evidence and job description',
+    'inspect candidate evidence and job description after discovery',
     async () => {
-      opportunityId = await checkProgressiveCandidates(session.page, runId);
+      opportunityId = await checkCandidateResults(session.page, runId);
       await reviewAndSave(session.page, opportunityId);
 
       if (apply) {

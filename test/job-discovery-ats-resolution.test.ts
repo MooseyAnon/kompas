@@ -378,6 +378,50 @@ it.each([
   },
 );
 
+it('resolves a Workable shortcode repeated across locations without browser fallback', async () => {
+  const url = 'https://apply.workable.com/starling-bank/j/71AEFBB712';
+  const title = 'Software Engineer II - Java - Engine by Starling';
+  // Reduced synthetic JD with the observed board's two-location record shape.
+  const description =
+    '<p>Engine by Starling is hiring a Software Engineer II - Java. ' +
+    'Responsibilities include developing reliable banking software and ' +
+    'working with the engineering team. Requirements include Java, ' +
+    'software development experience and clear communication.</p>';
+  const board = {
+    name: 'Starling Bank',
+    jobs: ['London', 'Manchester'].map((city) => ({
+      shortcode: '71AEFBB712',
+      title,
+      url: 'https://apply.workable.com/j/71AEFBB712',
+      description,
+      city,
+      state: 'England',
+      country: 'United Kingdom',
+      locations: [{ city, region: 'England', country: 'United Kingdom' }],
+    })),
+  };
+  const { service, run, readPage } = setup([url], async () => response(board));
+  const candidate = admit(run.id, '12345678', title, 'Starling Bank');
+
+  complete(run.id);
+  await service.resolve({ id: run.id });
+
+  const capture = repo.verifiedCapture(run.id, candidate.sourceId);
+
+  expect(capture).not.toBeNull();
+  expect(capture?.rawReadPage.providerId).toBe('ats-workable');
+  expect(capture?.rawReadPage.text).toContain(
+    'London, England, United Kingdom',
+  );
+  expect(capture?.rawReadPage.text).toContain(
+    'Manchester, England, United Kingdom',
+  );
+  expect(evidence(candidate.id).atsLookups).toEqual([
+    expect.objectContaining({ provider: 'workable', outcome: 'verified' }),
+  ]);
+  expect(readPage).not.toHaveBeenCalled();
+});
+
 it('tries ATS results in original order, continues after error/identity miss and stops at the first verified hit', async () => {
   const urls = [
     browserUrl,

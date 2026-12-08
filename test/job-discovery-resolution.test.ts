@@ -754,6 +754,35 @@ it('matches a compound candidate label and a variant role heading without exact 
   ).toMatchObject({ reason: 'identity_mismatch', evidence: { title: false } });
 });
 
+it.each(['wrong first', 'correct first'])(
+  'prefers compatible geo for identical employer roles: %s',
+  async (order) => {
+    const { id } = run(() => {}, { location: 'London, UK' });
+    const correct = 'https://careers.acme.com/jobs/london';
+    const wrong = 'https://careers.acme.com/jobs/manchester';
+    const urls = order === 'wrong first' ? [wrong, correct] : [correct, wrong];
+    const service = new DiscoveryRunsService(
+      repo,
+      searches,
+      () => new Date(now),
+      web(
+        () => urls,
+        (url) =>
+          page(
+            url,
+            `${description}\nLocation: ` +
+              (url === correct ? 'London, United Kingdom' : 'Manchester, UK'),
+          ),
+      ),
+    );
+
+    expect((await service.resolve({ id }))[0]).toMatchObject({
+      canonicalUrl: correct,
+      resolutionReason: 'verified',
+    });
+  },
+);
+
 it.each([
   ['Data Analyst', 'Data Analysts'],
   ['Merchandiser', 'Merchandising'],
@@ -828,8 +857,8 @@ it.each([
       .get(candidate.id) as { resolution_evidence_json: string };
     expect(JSON.parse(evidence.resolution_evidence_json)).toMatchObject({
       identityConfidence: 0.7,
-      location: false,
-      verifierVersion: 4,
+      location: null,
+      verifierVersion: 5,
     });
   },
 );
@@ -1322,7 +1351,7 @@ it('resolves exact employer/ATS content and preserves immutable raw evidence and
     .get(candidate.id) as { resolution_evidence_json: string };
   expect(JSON.parse(recorded.resolution_evidence_json)).toMatchObject({
     captureId: capture.id,
-    verifierVersion: 4,
+    verifierVersion: 5,
     company: true,
     title: true,
   });

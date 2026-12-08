@@ -102,6 +102,7 @@ function deferred<T>() {
 let storage: Storage;
 let dir: string;
 afterEach(() => {
+  vi.useRealTimers();
   storage?.close();
   if (dir) fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -282,6 +283,274 @@ it.each(['resolution', 'extraction'] as const)(
     }
   },
 );
+
+/** Two independently verifiable candidates, in collection/admission order. */
+function candidatePipeline(
+  inference: JdInference,
+  configure: (
+    config: ReturnType<typeof newJobDiscoveryConfiguration>,
+  ) => void = () => {},
+) {
+  const siblingCanonical = 'https://boards.greenhouse.io/beta/jobs/4567890';
+  const page = structuredClone(collectionPage);
+  const block = page.structured!.content.blocks[0];
+  if (block.type !== 'list') throw new Error('bad fixture');
+
+  block.items.push({
+    text: 'Software Intern Beta London 1 day ago',
+    links: [
+      {
+        text: 'Software Intern',
+        href: 'https://uk.linkedin.com/jobs/view/software-intern-2345678',
+      },
+      { text: 'Beta', href: 'https://www.linkedin.com/company/beta' },
+    ],
+  });
+
+  const siblingPage: PageReadResult = {
+    ...jobPage,
+    requestedUrl: siblingCanonical,
+    url: siblingCanonical,
+    title: jobPage.title.replaceAll('Acme', 'Beta'),
+    html: jobPage.html.replaceAll('Acme', 'Beta'),
+    text: jobPage.text.replaceAll('Acme', 'Beta'),
+  };
+  const search = vi.fn(async (query: string) => {
+    if (query.includes('Acme')) return result(canonical);
+    if (query.includes('Beta')) return result(siblingCanonical);
+
+    return result(collection);
+  });
+  const readPage = vi.fn(async (url: string) => {
+    if (url === collection) return page;
+
+    return url === siblingCanonical ? siblingPage : jobPage;
+  });
+  const fixture = setup({ search, readPage }, inference, (config) => {
+    config.query.maxQueries = 1;
+    config.run.maxNewCandidates = 2;
+    configure(config);
+  });
+
+  return { ...fixture, search, readPage, siblingCanonical, siblingPage };
+}
+
+function pipelineCandidates(service: DiscoveryRunsService, runId: string) {
+  const candidates = service.candidates({ id: runId });
+
+  return {
+    first: candidates.find((candidate) => candidate.company === 'Acme')!,
+    second: candidates.find((candidate) => candidate.company === 'Beta')!,
+  };
+}
+
+it('overlaps serial resolution with ordered extraction and matches only persisted extractions', async () => {
+  const firstExtraction = deferred<void>();
+  const secondExtraction = deferred<void>();
+  const siblingRead = deferred<void>();
+  const { inference, generate } = model();
+  const generatePass = generate.getMockImplementation()!;
+  generate.mockImplementation(async () => {
+    if (generate.mock.calls.length === 1) await firstExtraction.promise;
+    if (generate.mock.calls.length === 8) await secondExtraction.promise;
+
+    return generatePass();
+  });
+  const { service, repo, run, readPage, siblingCanonical, siblingPage } =
+    candidatePipeline(inference, (config) => {
+      config.run.maxConcurrentWebOperations = 1;
+    });
+  const read = readPage.getMockImplementation()!;
+  readPage.mockImplementation(async (url) => {
+    if (url !== siblingCanonical) return read(url);
+
+    await siblingRead.promise;
+    return siblingPage;
+  });
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() => {
+    expect(generate).toHaveBeenCalledOnce();
+    expect(readPage).toHaveBeenCalledWith(siblingCanonical, expect.anything());
+  });
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.workflowState({ id: run.id }).activeSteps).toEqual(
+    expect.arrayContaining([
+      { sourceId: first.sourceId, step: 'extraction' },
+      { sourceId: second.sourceId, step: 'resolution' },
+    ]),
+  );
+  expect(repo.currentExtraction(run.id, first.sourceId)).toBeNull();
+  expect(service.matches({ id: run.id })).toEqual([]);
+
+  siblingRead.resolve();
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ sourceId: first.sourceId, step: 'extraction' }],
+    }),
+  );
+  expect(
+    service.extractions({ id: run.id, sourceId: second.sourceId }),
+  ).toEqual([]);
+  expect(generate).toHaveBeenCalledOnce();
+  expect(service.get({ id: run.id }).status).toBe('running');
+
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(8));
+
+  const firstResult = repo.currentExtraction(run.id, first.sourceId)!;
+  expect(firstResult.status).toBe('extracted');
+  expect(service.matches({ id: run.id })).toMatchObject([
+    { opportunityId: first.id, extractionId: firstResult.id },
+  ]);
+  expect(repo.currentExtraction(run.id, second.sourceId)).toBeNull();
+  expect(service.workflowState({ id: run.id })).toMatchObject({
+    status: 'running',
+    workActive: true,
+    counts: { verified: 2, jdReady: 1, matched: 1 },
+    activeSteps: [{ sourceId: second.sourceId, step: 'extraction' }],
+  });
+
+  secondExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'completed',
+    stats: { newCandidates: 2, extractions: 2 },
+  });
+  expect(generate).toHaveBeenCalledTimes(14);
+  expect(service.matches({ id: run.id })).toHaveLength(2);
+
+  for (const match of service.matches({ id: run.id })) {
+    const candidate = service
+      .candidates({ id: run.id })
+      .find((item) => item.id === match.opportunityId)!;
+
+    expect(match.extractionId).toBe(
+      repo.currentExtraction(run.id, candidate.sourceId)!.id,
+    );
+  }
+});
+
+it('continues queued extraction after a failed sibling without matching the failure', async () => {
+  const firstExtraction = deferred<void>();
+  const { inference, generate } = model();
+  generate.mockImplementationOnce(async () => {
+    await firstExtraction.promise;
+    throw new Error('Fixture model outage');
+  });
+  const { service, run } = candidatePipeline(inference);
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ step: 'extraction' }],
+    }),
+  );
+  expect(generate).toHaveBeenCalledOnce();
+
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'partial',
+    stats: { newCandidates: 2, extractions: 2 },
+  });
+  expect(
+    service.extractions({ id: run.id, sourceId: first.sourceId }),
+  ).toMatchObject([{ status: 'failed', errorCode: 'MODEL_FAILED' }]);
+  expect(service.matches({ id: run.id })).toMatchObject([
+    { opportunityId: second.id },
+  ]);
+  expect(generate).toHaveBeenCalledTimes(8);
+});
+
+it('cancels active extraction and skips queued extraction without spending its attempt', async () => {
+  const firstExtraction = deferred<void>();
+  const { inference, generate } = model();
+  const generatePass = generate.getMockImplementation()!;
+  generate.mockImplementationOnce(async () => {
+    await firstExtraction.promise;
+    return generatePass();
+  });
+  const { service, run } = candidatePipeline(inference);
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ step: 'extraction' }],
+    }),
+  );
+  expect(generate).toHaveBeenCalledOnce();
+
+  service.cancel({ id: run.id });
+  expect(service.isActive()).toBe(true);
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'cancelled',
+    stats: { extractions: 0, remainingEligibleBacklog: 2 },
+  });
+  expect(
+    service.extractions({ id: run.id, sourceId: first.sourceId }),
+  ).toMatchObject([{ status: 'failed', errorCode: 'CANCELLED' }]);
+  expect(
+    service.extractions({ id: run.id, sourceId: second.sourceId }),
+  ).toEqual([]);
+  expect(service.workflowState({ id: run.id }).counts.verified).toBe(2);
+  expect(service.matches({ id: run.id })).toEqual([]);
+  expect(generate).toHaveBeenCalledOnce();
+});
+
+it('keeps the original deadline while draining extraction and skips expired queued work', async () => {
+  vi.useFakeTimers();
+
+  const firstExtraction = deferred<void>();
+  const { inference, generate } = model();
+  const generatePass = generate.getMockImplementation()!;
+  generate.mockImplementationOnce(async () => {
+    await firstExtraction.promise;
+    return generatePass();
+  });
+  const { service, run } = candidatePipeline(inference);
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ step: 'extraction' }],
+    }),
+  );
+  expect(generate).toHaveBeenCalledOnce();
+
+  await vi.advanceTimersByTimeAsync(run.configSnapshot.run.deadlineMs);
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'partial',
+    stats: { extractions: 1, remainingEligibleBacklog: 2 },
+    diagnostics: expect.arrayContaining([
+      { code: 'DEADLINE_REACHED', at: expect.any(String) },
+    ]),
+  });
+  expect(
+    service.extractions({ id: run.id, sourceId: first.sourceId }),
+  ).toMatchObject([{ status: 'failed', errorCode: 'CANCELLED' }]);
+  expect(
+    service.extractions({ id: run.id, sourceId: second.sourceId }),
+  ).toEqual([]);
+  expect(service.matches({ id: run.id })).toEqual([]);
+  expect(generate).toHaveBeenCalledOnce();
+});
 
 it('acknowledges once, completes collection, then verifies, extracts and matches backlog', async () => {
   const later = deferred<WebSearchOutput>();

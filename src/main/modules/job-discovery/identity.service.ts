@@ -1,6 +1,8 @@
 import type { CandidateObservation } from './collection';
-import type { DiscoveryRunsRepository } from './runs.repository';
-import type { DiscoveryCandidate } from '../../../shared/contracts';
+import type {
+  DiscoveryRunsRepository,
+  ObservedIdentity,
+} from './runs.repository';
 import { jobReference } from '../web/job-reference';
 
 /**
@@ -20,7 +22,7 @@ export class DiscoveryIdentityService {
     runId: string,
     observation: CandidateObservation,
     at: string,
-  ): DiscoveryCandidate | null {
+  ): ObservedIdentity | null {
     const reference = jobReference(observation.discoveredUrl);
     if (!reference) return null;
 

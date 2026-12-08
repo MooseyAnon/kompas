@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -90,7 +91,8 @@ function run(
   const saved = searches.create({ config });
   const service = new DiscoveryRunsService(repo, searches, () => new Date(now));
   const started = service.start({ savedSearchId: saved.id });
-  repo.observe(
+  observeAndAdmit(
+    repo,
     started.id,
     {
       provider: 'linkedin',
@@ -1693,7 +1695,8 @@ it('preserves a populated v20 claimed attempt without inventing query or URL his
   const oldRun = new DiscoveryRunsService(oldRepo, oldSearches).start({
     savedSearchId: saved.id,
   });
-  const item = oldRepo.observe(
+  const item = observeAndAdmit(
+    oldRepo,
     oldRun.id,
     {
       provider: 'linkedin',

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit, observeIdentityAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -61,7 +62,7 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-it('re-admits unfinished tracker identities across runs without creating new opportunities', async () => {
+it('re-admits unfinished stored identities without rediscovery or new opportunities', async () => {
   const search = saved();
   const web = {
     search: async () => ({
@@ -93,8 +94,10 @@ it('re-admits unfinished tracker identities across runs without creating new opp
   searches = new SavedSearchesService(new SavedSearchesRepository(storage.db));
   const second = await run();
   expect(second.done.stats).toMatchObject({
-    inspectedCandidates: 20,
+    inspectedCandidates: 0,
     newCandidates: 10,
+    broadCollectionExecuted: false,
+    admittedFromPreviousBacklog: 10,
   });
   expect(second.items.map((item) => item.sourceKey).sort()).toEqual(
     Array.from({ length: 10 }, (_, i) => String(1000000 + i)),
@@ -104,7 +107,7 @@ it('re-admits unfinished tracker identities across runs without creating new opp
   );
   const third = await run();
   expect(third.done.stats).toMatchObject({
-    inspectedCandidates: 20,
+    inspectedCandidates: 0,
     newCandidates: 10,
   });
   expect(third.items.map((item) => item.id).sort()).toEqual(
@@ -144,7 +147,7 @@ it('skips exhausted resolution and explicit review exclusions on a fresh run', (
   const search = saved();
   const first = service.start({ savedSearchId: search.id });
   for (let n = 0; n < 4; n++)
-    repo.observe(first.id, candidate(n), new Date().toISOString());
+    observeAndAdmit(repo, first.id, candidate(n), new Date().toISOString());
   const original = service.candidates({ id: first.id });
   storage.db
     .prepare(`UPDATE job_opportunities SET resolution_attempts=2 WHERE id=?`)
@@ -160,7 +163,12 @@ it('skips exhausted resolution and explicit review exclusions on a fresh run', (
   repo.finish(first.id, 'partial', new Date().toISOString());
   const next = service.start({ savedSearchId: search.id });
   for (let n = 0; n < 4; n++)
-    repo.observe(next.id, candidate(n, 'new'), new Date().toISOString());
+    observeAndAdmit(
+      repo,
+      next.id,
+      candidate(n, 'new'),
+      new Date().toISOString(),
+    );
   expect(service.get({ id: next.id }).stats).toMatchObject({
     inspectedCandidates: 4,
     newCandidates: 1,
@@ -184,7 +192,8 @@ it('upgrades a populated v19 source and preserves its identity, decision and att
   const saved = oldSearches.create({ config });
   const oldService = new DiscoveryRunsService(oldRepo, oldSearches);
   const old = oldService.start({ savedSearchId: saved.id });
-  const original = oldRepo.observe(
+  const original = observeAndAdmit(
+    oldRepo,
     old.id,
     candidate(0),
     new Date().toISOString(),
@@ -206,7 +215,8 @@ it('upgrades a populated v19 source and preserves its identity, decision and att
       new SavedSearchesService(new SavedSearchesRepository(upgraded)),
     );
     const next = nextService.start({ savedSearchId: saved.id });
-    const recovered = nextRepo.observe(
+    const recovered = observeAndAdmit(
+      nextRepo,
       next.id,
       candidate(0, 'later'),
       new Date().toISOString(),
@@ -230,7 +240,13 @@ it('preserves a decided source and treats cross-site similarity as possible, nev
   const search = saved();
   const first = service.start({ savedSearchId: search.id });
   const original = candidate(0, 'first');
-  identity.observe(first.id, original, new Date().toISOString());
+  observeIdentityAndAdmit(
+    repo,
+    identity,
+    first.id,
+    original,
+    new Date().toISOString(),
+  );
   const source = service.candidates({ id: first.id })[0];
   storage.db
     .prepare(
@@ -239,8 +255,16 @@ it('preserves a decided source and treats cross-site similarity as possible, nev
     .run(source.id);
   service.cancel({ id: first.id });
   const next = service.start({ savedSearchId: search.id });
-  identity.observe(next.id, candidate(0, 'second'), new Date().toISOString());
-  identity.observe(
+  observeIdentityAndAdmit(
+    repo,
+    identity,
+    next.id,
+    candidate(0, 'second'),
+    new Date().toISOString(),
+  );
+  observeIdentityAndAdmit(
+    repo,
+    identity,
     next.id,
     {
       ...original,
@@ -252,7 +276,9 @@ it('preserves a decided source and treats cross-site similarity as possible, nev
     },
     new Date().toISOString(),
   );
-  identity.observe(
+  observeIdentityAndAdmit(
+    repo,
+    identity,
     next.id,
     {
       ...original,
@@ -308,7 +334,13 @@ it('consults Applications for archived and applied exact references; enforces sn
   const search = saved(1);
   const run = service.start({ savedSearchId: search.id });
   const identity = new DiscoveryIdentityService(repo, applications);
-  identity.observe(run.id, candidate(0, 'changed'), new Date().toISOString());
+  observeIdentityAndAdmit(
+    repo,
+    identity,
+    run.id,
+    candidate(0, 'changed'),
+    new Date().toISOString(),
+  );
   expect(service.get({ id: run.id }).stats).toMatchObject({
     inspectedCandidates: 1,
     newCandidates: 0,
@@ -322,7 +354,13 @@ it('consults Applications for archived and applied exact references; enforces sn
     application_id: app.application.id,
     review_decision: 'applied',
   });
-  identity.observe(run.id, candidate(1), new Date().toISOString());
+  observeIdentityAndAdmit(
+    repo,
+    identity,
+    run.id,
+    candidate(1),
+    new Date().toISOString(),
+  );
   expect(service.get({ id: run.id }).stats.newCandidates).toBe(1);
   expect(() =>
     storage.db
@@ -339,7 +377,13 @@ it('keeps URL aliases and verified canonical links separate from new admissions 
   const first = service.start({ savedSearchId: search.id });
   const identity = new DiscoveryIdentityService(repo);
   const origin = candidate(0);
-  identity.observe(first.id, origin, new Date().toISOString());
+  observeIdentityAndAdmit(
+    repo,
+    identity,
+    first.id,
+    origin,
+    new Date().toISOString(),
+  );
   const opportunityId = service.candidates({ id: first.id })[0].id;
   const canonical = 'https://boards.greenhouse.io/aecom/jobs/1234567';
   storage.db
@@ -374,8 +418,10 @@ it('keeps URL aliases and verified canonical links separate from new admissions 
     discoveredUrl: `${canonical}?utm_source=search`,
   };
   expect(jobReference(ats.discoveredUrl)).toBe(jobReference(canonical));
-  identity.observe(second.id, ats, now);
-  identity.observe(
+  observeIdentityAndAdmit(repo, identity, second.id, ats, now);
+  observeIdentityAndAdmit(
+    repo,
+    identity,
     second.id,
     {
       ...ats,
@@ -384,7 +430,9 @@ it('keeps URL aliases and verified canonical links separate from new admissions 
     },
     now,
   );
-  identity.observe(
+  observeIdentityAndAdmit(
+    repo,
+    identity,
     second.id,
     {
       ...origin,

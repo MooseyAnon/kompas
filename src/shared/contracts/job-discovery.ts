@@ -167,6 +167,13 @@ export const discoveryRunStatsSchema = z.strictObject({
   targetedPagesRead: z.number().int().nonnegative(),
   extractions: z.number().int().nonnegative(),
   transientRetries: z.number().int().nonnegative(),
+  eligibleBacklogAtStart: z.number().int().nonnegative().default(0),
+  // Distinct opportunities observed in broad collection, including rediscovery.
+  collectedCandidates: z.number().int().nonnegative().default(0),
+  admittedFromPreviousBacklog: z.number().int().nonnegative().default(0),
+  admittedFromNewBacklog: z.number().int().nonnegative().default(0),
+  broadCollectionExecuted: z.boolean().default(false),
+  remainingEligibleBacklog: z.number().int().nonnegative().default(0),
 });
 export type DiscoveryRunStats = z.infer<typeof discoveryRunStatsSchema>;
 

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -88,7 +89,8 @@ function fixture() {
   );
   const run = runs.start({ savedSearchId: saved.id });
   const admit = (key: string) => {
-    repo.observe(
+    observeAndAdmit(
+      repo,
       run.id,
       {
         provider: 'linkedin',

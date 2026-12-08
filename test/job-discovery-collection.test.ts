@@ -630,7 +630,7 @@ describe('one bounded discovery execution', () => {
     expect(repo.handoffSource(deferred[0].id)).toBeNull();
   });
 
-  it('continues later queries after admission fills without consuming old backlog', async () => {
+  it('finishes all collection queries and consumes sufficient backlog on the next run', async () => {
     const search = saved(1);
     const queries: string[] = [];
     const web = fakeWeb(
@@ -662,9 +662,14 @@ describe('one bounded discovery execution', () => {
       ),
     );
     const next = empty.start({ savedSearchId: search.id });
-    expect((await empty.execute({ id: next.id })).stats.newCandidates).toBe(0);
-    expect(empty.candidates({ id: next.id })).toEqual([]);
-    expect(observations(search.id)).toHaveLength(4);
+    expect((await empty.execute({ id: next.id })).stats).toMatchObject({
+      newCandidates: 1,
+      inspectedCandidates: 0,
+      broadCollectionExecuted: false,
+      admittedFromPreviousBacklog: 1,
+    });
+    expect(empty.candidates({ id: next.id })).toHaveLength(1);
+    expect(observations(search.id)).toHaveLength(5);
   });
 
   it('keeps persisted-only candidates on cancellation and fences late results', async () => {
@@ -695,7 +700,7 @@ describe('one bounded discovery execution', () => {
 
     const persisted = observations(search.id);
     expect(persisted).toHaveLength(20);
-    expect(persisted.filter((item) => item.admitted === 0)).toHaveLength(19);
+    expect(persisted.filter((item) => item.admitted === 0)).toHaveLength(20);
     runs.cancel({ id: run.id });
     release();
 
@@ -717,6 +722,8 @@ describe('one bounded discovery execution', () => {
     ])) {
       repo.observe(run.id, candidate, at);
     }
+
+    repo.admit(run.id, repo.eligibleBacklog(run)[0].sourceId, at);
 
     const persisted = observations(search.id);
     expect(persisted).toHaveLength(30);
@@ -855,7 +862,7 @@ describe('one bounded discovery execution', () => {
     expect((await work).status).toBe('cancelled');
     expect(next.candidates({ id: pending.id })).toEqual([]);
   });
-  it('preserves the first candidate on cancellation and never starts another web operation', async () => {
+  it('preserves the first observation on cancellation and never starts another web operation', async () => {
     let release!: () => void;
     const hold = new Promise<void>((resolve) => {
       release = resolve;
@@ -883,10 +890,12 @@ describe('one bounded discovery execution', () => {
     runs.cancel({ id: run.id });
     release();
     expect((await work).stats).toMatchObject({
-      newCandidates: 1,
+      newCandidates: 0,
       inspectedCandidates: 1,
+      remainingEligibleBacklog: 1,
     });
-    expect(runs.candidates({ id: run.id })).toHaveLength(1);
+    expect(runs.candidates({ id: run.id })).toHaveLength(0);
+    expect(observations(search.id)).toHaveLength(1);
     expect(calls).toBe(2);
   });
   it('honours a stricter frozen deadline even when a web fake resolves after it', async () => {

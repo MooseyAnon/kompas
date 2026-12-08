@@ -90,7 +90,7 @@ interface CollectionContext {
   controller: AbortController;
   web: DiscoveryWeb;
   deadline: number;
-  onAdmitted?: (candidate: DiscoveryCandidate) => void;
+  onAdmitted?: (candidate: DiscoveryCandidate) => Promise<void>;
   diagnostics: DiagnosticCode[];
   successes: number;
   searchCalls: number;
@@ -99,7 +99,7 @@ interface CollectionContext {
 type CollectionOptions = {
   controller: AbortController;
   web: DiscoveryWeb;
-  onAdmitted: (candidate: DiscoveryCandidate) => void;
+  onAdmitted: (candidate: DiscoveryCandidate) => Promise<void>;
 };
 
 type CollectionOutcome = {
@@ -175,6 +175,12 @@ function emptyRunStats(queriesPlanned: number): DiscoveryRun['stats'] {
     targetedPagesRead: 0,
     extractions: 0,
     transientRetries: 0,
+    eligibleBacklogAtStart: 0,
+    collectedCandidates: 0,
+    admittedFromPreviousBacklog: 0,
+    admittedFromNewBacklog: 0,
+    broadCollectionExecuted: false,
+    remainingEligibleBacklog: 0,
   };
 }
 
@@ -623,7 +629,11 @@ export class DiscoveryRunsService {
         this.clock().toISOString(),
       );
 
-      return this.get({ id });
+      const run = this.get({ id });
+      run.stats.eligibleBacklogAtStart = this.repo.eligibleBacklog(run).length;
+      this.repo.updateProgress(id, run.stats);
+
+      return run;
     });
   }
 
@@ -1107,24 +1117,16 @@ export class DiscoveryRunsService {
       candidateFailures: 0,
     };
 
-    // Candidates are processed strictly one at a time, in admission order.
-    let pending = Promise.resolve();
-
     try {
       const collected = await this.collect(
         { id: run.id },
         {
           controller,
           web,
-          onAdmitted: (candidate) => {
-            pending = pending.then(() =>
-              this.advanceCandidate(context, candidate.sourceId),
-            );
-          },
+          onAdmitted: (candidate) =>
+            this.advanceCandidate(context, candidate.sourceId),
         },
       );
-      await pending;
-
       this.finishWorkflowRun(context, collected);
     } finally {
       clearTimeout(timer);
@@ -1286,7 +1288,9 @@ export class DiscoveryRunsService {
   // ---- Collection ----
 
   /**
-   * Runs the query plan, persists observations and admits within budget.
+   * Collects only when the search-scoped backlog is insufficient, then admits
+   * exclusively from persistence. Processing is sequential and starts after
+   * collection, without extending the original run deadline.
    * With `options` it is a background workflow step (caller owns controller,
    * timer and run completion); without, it is a standalone one-shot execution
    * that finishes the run itself.
@@ -1326,7 +1330,16 @@ export class DiscoveryRunsService {
     };
 
     try {
-      await this.collectQueries(context, !!options);
+      const backlog = this.repo.eligibleBacklog(run);
+      const stats = this.get({ id }).stats;
+      stats.broadCollectionExecuted =
+        backlog.length < context.budget.maxNewCandidates &&
+        this.isCollecting(context);
+      this.repo.updateProgress(id, stats);
+
+      if (stats.broadCollectionExecuted) await this.collectQueries(context);
+
+      await this.admitBacklog(context);
     } catch {
       this.diagnose(context, 'EXECUTION_FAILED');
     } finally {
@@ -1344,10 +1357,27 @@ export class DiscoveryRunsService {
     };
   }
 
-  private async collectQueries(
-    context: CollectionContext,
-    yieldBetweenQueries: boolean,
-  ): Promise<void> {
+  private async admitBacklog(context: CollectionContext): Promise<void> {
+    const { id } = context.run;
+    const backlog = this.repo.eligibleBacklog(this.get({ id }));
+
+    for (const source of backlog) {
+      if (!this.isCollecting(context)) break;
+      if (
+        this.get({ id }).stats.newCandidates >= context.budget.maxNewCandidates
+      )
+        break;
+
+      const candidate = this.repo.admit(
+        id,
+        source.sourceId,
+        this.clock().toISOString(),
+      );
+      if (candidate) await context.onAdmitted?.(candidate);
+    }
+  }
+
+  private async collectQueries(context: CollectionContext): Promise<void> {
     const { run, budget } = context;
     const { maxQueries } = run.configSnapshot.query;
 
@@ -1379,9 +1409,6 @@ export class DiscoveryRunsService {
         const pending = this.collectHit(context, hit, stats);
         if (pending !== 'next' && (await pending) === 'stop') break;
       }
-
-      // Give the first candidate a FIFO turn before submitting the next broad search.
-      if (yieldBetweenQueries) await Promise.resolve();
     }
   }
 
@@ -1460,12 +1487,11 @@ export class DiscoveryRunsService {
     context: CollectionContext,
     candidate: CandidateObservation,
   ): void {
-    const admitted = this.identity.observe(
+    this.identity.observe(
       context.run.id,
       candidate,
       this.clock().toISOString(),
     );
-    if (admitted) context.onAdmitted?.(admitted);
   }
 
   private searchWithRetry(context: CollectionContext, query: string) {

@@ -180,8 +180,17 @@ export class OpportunitiesRepository {
   constructor(private readonly db: SqliteDatabase) {}
 
   list(decision: string, limit: number, before?: { at: string; id: string }) {
+    // Collection-only backlog is not a review result. Keep previously admitted,
+    // processed or explicitly reviewed opportunities visible across runs.
     const rows = this.db
       .prepare(`${projection(false)} WHERE o.profile_id='local'
+      AND (o.resolution_status<>'discovered' OR o.review_decision<>'new'
+        OR o.application_id IS NOT NULL OR EXISTS (
+          SELECT 1 FROM job_opportunity_sources admitted_source
+          JOIN job_discovery_run_items admitted_item
+            ON admitted_item.source_id=admitted_source.id
+          WHERE admitted_source.opportunity_id=o.id AND admitted_item.admitted=1
+        ))
       AND (?='all' OR (o.review_decision=? AND o.application_id IS NULL))
       AND (? IS NULL OR o.created_at < ? OR (o.created_at=? AND o.id < ?))
       ORDER BY o.created_at DESC,o.id DESC LIMIT ?`)

@@ -109,7 +109,7 @@ export class JdExtractionService {
   }
 
   /**
-   * Coordinator-owned path; a serial candidate worker enforces the single
+   * Coordinator-owned path; a serial extraction worker enforces the single
    * extraction cap.
    */
   async extractWithinRun(

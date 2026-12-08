@@ -84,7 +84,7 @@ it('re-admits unfinished tracker identities across runs without creating new opp
   };
   const first = await run();
   expect(first.done.stats).toMatchObject({
-    inspectedCandidates: 10,
+    inspectedCandidates: 20,
     newCandidates: 10,
   });
   storage.close();
@@ -93,7 +93,7 @@ it('re-admits unfinished tracker identities across runs without creating new opp
   searches = new SavedSearchesService(new SavedSearchesRepository(storage.db));
   const second = await run();
   expect(second.done.stats).toMatchObject({
-    inspectedCandidates: 10,
+    inspectedCandidates: 20,
     newCandidates: 10,
   });
   expect(second.items.map((item) => item.sourceKey).sort()).toEqual(
@@ -104,7 +104,7 @@ it('re-admits unfinished tracker identities across runs without creating new opp
   );
   const third = await run();
   expect(third.done.stats).toMatchObject({
-    inspectedCandidates: 10,
+    inspectedCandidates: 20,
     newCandidates: 10,
   });
   expect(third.items.map((item) => item.id).sort()).toEqual(

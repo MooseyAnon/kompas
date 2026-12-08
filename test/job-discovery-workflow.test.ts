@@ -373,6 +373,69 @@ it('acknowledges once and reaches verified JD and an honest unscored match befor
   });
 });
 
+it('processes only admitted candidates while retaining the rest of a collection', async () => {
+  const many = structuredClone(collectionPage);
+  many.structured!.content.blocks = [
+    {
+      type: 'list',
+      ordered: false,
+      items: Array.from({ length: 30 }, (_, index) => ({
+        text: 'Software Intern Acme London 1 day ago',
+        links: [
+          {
+            text: 'Software Intern',
+            href: `https://uk.linkedin.com/jobs/view/${1234567 + index}`,
+          },
+          { text: 'Acme', href: 'https://www.linkedin.com/company/acme' },
+        ],
+      })),
+    },
+  ];
+  const { inference, generate } = model();
+  const { service, run } = setup(
+    {
+      search: async (query) =>
+        result(query.includes('Acme') ? canonical : collection),
+      readPage: async (url) => (url === collection ? many : jobPage),
+    },
+    inference,
+    (config) => {
+      config.query.maxQueries = 1;
+      config.run.maxNewCandidates = 1;
+    },
+  );
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.get({ id: run.id }).status).toBe('completed'),
+  );
+
+  expect(service.get({ id: run.id }).stats).toMatchObject({
+    inspectedCandidates: 30,
+    newCandidates: 1,
+    targetedPagesRead: 1,
+    extractions: 1,
+  });
+  expect(generate).toHaveBeenCalledTimes(7);
+  expect(service.candidates({ id: run.id })).toHaveLength(1);
+  expect(service.matches({ id: run.id })).toMatchObject([
+    { status: 'unscored' },
+  ]);
+  expect(service.workflowState({ id: run.id }).candidates).toHaveLength(1);
+  expect(
+    storage.db
+      .prepare(`SELECT o.id FROM job_opportunities o
+    JOIN job_opportunity_sources s ON s.opportunity_id=o.id
+    JOIN job_discovery_run_items i ON i.source_id=s.id
+    WHERE i.run_id=? AND i.admitted=0 AND i.outcome='skipped'
+      AND o.resolution_status='discovered' AND o.resolution_attempts=0`)
+      .all(run.id),
+  ).toHaveLength(29);
+  expect(
+    storage.db.prepare('SELECT id FROM job_jd_extractions').all(),
+  ).toHaveLength(1);
+});
+
 it('finishes with a deadline failure when a late search cannot supply evidence', async () => {
   let time = Date.now();
   const { service, run } = setup(

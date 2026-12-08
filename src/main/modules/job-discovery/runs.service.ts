@@ -191,14 +191,11 @@ function jobReferenceUrl(
   return verified ? candidate.canonicalUrl! : candidate.discoveredUrl;
 }
 
-function candidateBudgetReached(
+function inspectionBudgetReached(
   stats: DiscoveryRun['stats'],
   budget: RunBudget,
 ): boolean {
-  return (
-    stats.newCandidates >= budget.maxNewCandidates ||
-    stats.inspectedCandidates >= budget.maxInspectedCandidates
-  );
+  return stats.inspectedCandidates >= budget.maxInspectedCandidates;
 }
 
 function isChallengePage(page: PageReadResult): boolean {
@@ -1311,9 +1308,10 @@ export class DiscoveryRunsService {
   // ---- Collection ----
 
   /**
-   * Runs the query plan and admits candidates. With `options` it is a step of a
-   * background workflow (caller owns controller, timer and run completion);
-   * without, it is a standalone one-shot execution that finishes the run itself.
+   * Runs the query plan, persists observations and admits within budget.
+   * With `options` it is a background workflow step (caller owns controller,
+   * timer and run completion); without, it is a standalone one-shot execution
+   * that finishes the run itself.
    */
   private async collect(
     raw: z.input<typeof discoveryRunIdInput>,
@@ -1379,7 +1377,8 @@ export class DiscoveryRunsService {
     for (const query of run.queryPlan.slice(0, maxQueries)) {
       if (!this.isCollecting(context)) break;
       if (context.searchCalls >= maxQueries) break;
-      if (candidateBudgetReached(this.get({ id: run.id }).stats, budget)) break;
+      if (inspectionBudgetReached(this.get({ id: run.id }).stats, budget))
+        break;
 
       let results;
       try {
@@ -1396,7 +1395,7 @@ export class DiscoveryRunsService {
         if (!this.isCollecting(context)) break;
 
         const stats = this.get({ id: run.id }).stats;
-        if (candidateBudgetReached(stats, budget)) break;
+        if (inspectionBudgetReached(stats, budget)) break;
 
         // Only collection pages are awaited, so listing hits add no extra ticks.
         const pending = this.collectHit(context, hit, stats);
@@ -1408,7 +1407,7 @@ export class DiscoveryRunsService {
     }
   }
 
-  /** Admits a direct listing hit, or reads a collection hit; 'stop' ends the hit loop. */
+  /** Observes a direct listing, or reads a collection; 'stop' ends the hit loop. */
   private collectHit(
     context: CollectionContext,
     hit: SearchHit,
@@ -1417,7 +1416,7 @@ export class DiscoveryRunsService {
     const kind = classifyHit(hit);
     if (kind === 'individual_listing') {
       const candidate = directCandidate(hit);
-      if (candidate) this.admit(context, candidate);
+      if (candidate) this.observe(context, candidate);
       return 'next';
     }
 
@@ -1429,7 +1428,7 @@ export class DiscoveryRunsService {
     return this.collectFromPage(context, hit.url);
   }
 
-  /** Reads one job-collection page and admits its listings; 'stop' ends the hit loop. */
+  /** Reads and observes one collection's listings; 'stop' ends the hit loop. */
   private async collectFromPage(
     context: CollectionContext,
     url: string,
@@ -1453,7 +1452,7 @@ export class DiscoveryRunsService {
       }
 
       context.successes++;
-      this.admitCollection(
+      this.observeCollection(
         context,
         extractCollection(page, collectionProviders),
       );
@@ -1465,7 +1464,7 @@ export class DiscoveryRunsService {
     return 'next';
   }
 
-  private admitCollection(
+  private observeCollection(
     context: CollectionContext,
     candidates: CandidateObservation[],
   ): void {
@@ -1473,13 +1472,13 @@ export class DiscoveryRunsService {
       if (!this.isCollecting(context)) break;
 
       const stats = this.get({ id: context.run.id }).stats;
-      if (candidateBudgetReached(stats, context.budget)) break;
+      if (inspectionBudgetReached(stats, context.budget)) break;
 
-      this.admit(context, candidate);
+      this.observe(context, candidate);
     }
   }
 
-  private admit(
+  private observe(
     context: CollectionContext,
     candidate: CandidateObservation,
   ): void {

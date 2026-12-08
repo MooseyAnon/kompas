@@ -137,15 +137,6 @@ function maxAttempts(run: DiscoveryRun): number {
   return 1 + run.configSnapshot.run.maxTransientRetries;
 }
 
-function budgetExhausted(run: DiscoveryRun): boolean {
-  const { stats } = run;
-  const limits = run.configSnapshot.run;
-  return (
-    stats.inspectedCandidates >= limits.maxInspectedCandidates ||
-    stats.newCandidates >= limits.maxNewCandidates
-  );
-}
-
 function initialReviewDecision(application: ApplicationMatch): string {
   if (!application) return 'new';
   return application.applied ? 'applied' : 'saved';
@@ -351,8 +342,9 @@ export class DiscoveryRunsRepository {
   }
 
   /**
-   * Atomic progress + identity observation; repeat observations still consume
-   * inspection budget.
+   * Persist each observation within the inspection budget, independently of
+   * admission. Repeat observations still consume inspection budget. Only an
+   * admitted candidate is returned for resolution/extraction scheduling.
    */
   observe(
     runId: string,
@@ -363,7 +355,10 @@ export class DiscoveryRunsRepository {
     return this.transaction(() => {
       const run = this.get(runId);
       if (!run || run.status !== 'running') return null;
-      if (budgetExhausted(run)) return null;
+
+      const limits = run.configSnapshot.run;
+      if (run.stats.inspectedCandidates >= limits.maxInspectedCandidates)
+        return null;
 
       const { stats } = run;
       stats.inspectedCandidates++;
@@ -374,8 +369,13 @@ export class DiscoveryRunsRepository {
         at,
         applicationLookup,
       );
-      const admitted = this.isAdmissible(runId, identity, run);
-      this.insertRunItem(runId, identity.sourceId, admitted, at);
+      const eligible = this.isAdmissible(runId, identity, run);
+      const admitted =
+        eligible && stats.newCandidates < limits.maxNewCandidates;
+      const unadmittedOutcome = eligible ? 'skipped' : 'duplicate';
+      const outcome = admitted ? 'admitted' : unadmittedOutcome;
+
+      this.insertRunItem(runId, identity.sourceId, admitted, outcome, at);
 
       if (admitted) {
         stats.newCandidates++;
@@ -1303,6 +1303,7 @@ export class DiscoveryRunsRepository {
     runId: string,
     sourceId: string,
     admitted: boolean,
+    outcome: 'admitted' | 'skipped' | 'duplicate',
     at: string,
   ): void {
     this.db
@@ -1314,7 +1315,7 @@ export class DiscoveryRunsRepository {
         runId,
         sourceId,
         admitted ? 1 : 0,
-        admitted ? 'admitted' : 'duplicate',
+        outcome,
         at,
         at,
       );

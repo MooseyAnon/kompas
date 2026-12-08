@@ -145,11 +145,22 @@ function initialReviewDecision(application: ApplicationMatch): string {
 }
 
 function summary(row: RunRow) {
+  const stats: Record<string, unknown> = JSON.parse(row.stats_json);
+  const backlogStatsAvailable = [
+    'eligibleBacklogAtStart',
+    'collectedCandidates',
+    'admittedFromPreviousBacklog',
+    'admittedFromNewBacklog',
+    'broadCollectionExecuted',
+    'remainingEligibleBacklog',
+  ].every((key) => Object.hasOwn(stats, key));
+
   return discoveryRunSummarySchema.parse({
     id: row.id,
     savedSearchId: row.saved_search_id,
     status: row.status,
-    stats: JSON.parse(row.stats_json),
+    stats,
+    backlogStatsAvailable,
     diagnostics: JSON.parse(row.diagnostics_json),
     startedAt: row.started_at,
     finishedAt: row.finished_at,

@@ -21,39 +21,58 @@ import {
 } from '../../api';
 import { CandidateCard } from './CandidateCard';
 import { reasonText } from './discoveryCopy';
+import { broadCollectionState, RunBacklogSummary } from './RunBacklogSummary';
 
 const errorText = (error: unknown) =>
   error instanceof ApiError
     ? error.message
     : 'Could not refresh discovery. Try again.';
 
-type StageState = 'done' | 'current' | 'pending';
+type StageState = 'done' | 'current' | 'pending' | 'skipped';
 
-/** Derives stepper progress from persisted counts only; no stage is inferred. */
+/** Uses measured progress and confirmed backlog admissions, not elapsed time. */
 function stageProgress(
   state: DiscoveryWorkflowState | null,
   running: boolean,
+  collectionSkipped: boolean,
 ): { label: string; state: StageState }[] {
   const counts = state?.counts;
   const reached = [
-    !!(state?.discovery.submitted || state?.discovery.settled),
+    collectionSkipped ||
+      !!(state?.discovery.submitted || state?.discovery.settled),
     !!counts?.admitted,
     !!counts?.verified,
     !!counts?.jdReady,
     !!counts?.matched,
   ];
-  const labels = ['searched', 'discovered', 'resolved', 'extracted', 'matched'];
+  const labels = [
+    collectionSkipped ? 'search skipped' : 'searched',
+    'discovered',
+    'resolved',
+    'extracted',
+    'matched',
+  ];
   const current = running ? reached.indexOf(false) : -1;
-  return labels.map((label, index) => ({
-    label,
-    state: reached[index] ? 'done' : index === current ? 'current' : 'pending',
-  }));
+
+  return labels.map((label, index) => {
+    if (index === 0 && collectionSkipped) return { label, state: 'skipped' };
+
+    return {
+      label,
+      state: reached[index]
+        ? 'done'
+        : index === current
+          ? 'current'
+          : 'pending',
+    };
+  });
 }
 
 const stageText: Record<StageState, string> = {
   done: 'reached',
   current: 'in progress',
   pending: 'not reached',
+  skipped: 'sufficient backlog',
 };
 
 export function DiscoverRun({
@@ -183,7 +202,8 @@ export function DiscoverRun({
   );
   const counts = state?.counts;
   const search = state?.discovery;
-  const stages = stageProgress(state, status === 'running');
+  const collectionSkipped = broadCollectionState(run) === 'skipped';
+  const stages = stageProgress(state, status === 'running', collectionSkipped);
   return (
     <div className="jobs-discovery-run">
       <Card
@@ -263,17 +283,18 @@ export function DiscoverRun({
                   aria-hidden="true"
                 />
                 {status === 'running'
-                  ? 'Searching for more roles…'
+                  ? collectionSkipped
+                    ? 'Processing eligible backlog…'
+                    : 'Discovering and processing roles…'
                   : status
                     ? `Discovery ${status}`
                     : 'Loading discovery…'}
               </p>
               {status === 'running' && (
                 <p className="jobs-meta">
-                  Only search attempts use the rate-limited queue; page reads
-                  and local extraction continue independently, so discovered
-                  roles keep resolving, extracting and matching in the
-                  background.
+                  Candidates are admitted after broad collection, when needed,
+                  then resolved, extracted and matched in order. Only search
+                  attempts use the rate-limited queue.
                 </p>
               )}
               <div className="jobs-actions">
@@ -308,6 +329,7 @@ export function DiscoverRun({
               </div>
             </div>
           </div>
+          {run && <RunBacklogSummary run={run} />}
           <Disclosure label="Run details" className="jobs-run-more">
             <p className="jobs-run-id">Run ID: {id}</p>
             {run && (
@@ -382,7 +404,7 @@ export function DiscoverRun({
           Discovered roles ({candidates.length})
         </h3>
         <p className="jobs-meta">
-          Roles are processed incrementally as they’re discovered.
+          Admitted roles are processed in order after collection, when needed.
         </p>
         {candidates.length === 0 && !loading && !error && (
           <p>

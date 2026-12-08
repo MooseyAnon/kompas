@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -143,7 +144,8 @@ function admit(
   company = 'Acme',
   location: string | null = 'London',
 ) {
-  return repo.observe(
+  return observeAndAdmit(
+    repo,
     id,
     {
       provider: 'linkedin',

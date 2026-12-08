@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -35,7 +36,8 @@ it('pages opportunity identities across runs and sources, preserving decisions a
   const runs = new DiscoveryRunsService(repo, searches);
   const first = runs.start({ savedSearchId: saved.id });
   const observe = (runId: string, key: string, at: string) =>
-    repo.observe(
+    observeAndAdmit(
+      repo,
       runId,
       {
         provider: 'linkedin',

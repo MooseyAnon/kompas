@@ -88,11 +88,13 @@ interface EligibilityRow {
 }
 
 /** Where an observation landed: its source row and owning opportunity. */
-interface ObservedIdentity {
+export interface ObservedIdentity {
   sourceId: string;
   opportunityId: string;
-  /** A brand-new opportunity not tied to an application may skip eligibility. */
-  freshAdmissible: boolean;
+}
+
+export interface BacklogCandidate extends ObservedIdentity {
+  previouslyCollected: boolean;
 }
 
 type WorkflowEvidence = {
@@ -329,6 +331,10 @@ export class DiscoveryRunsRepository {
   }
 
   cancel(id: string, at: string): boolean {
+    if (this.get(id)?.status !== 'running') return false;
+
+    this.recordRemainingBacklog(id);
+
     const result = this.db
       .prepare(
         'UPDATE job_discovery_runs\n' +
@@ -343,15 +349,15 @@ export class DiscoveryRunsRepository {
 
   /**
    * Persist each observation within the inspection budget, independently of
-   * admission. Repeat observations still consume inspection budget. Only an
-   * admitted candidate is returned for resolution/extraction scheduling.
+   * admission. Repeat observations still consume inspection budget; neither
+   * persistence nor retrieval schedules processing or consumes an admission.
    */
   observe(
     runId: string,
     observation: CandidateObservation,
     at: string,
     applicationLookup: () => ApplicationMatch = () => null,
-  ): DiscoveryCandidate | null {
+  ): ObservedIdentity | null {
     return this.transaction(() => {
       const run = this.get(runId);
       if (!run || run.status !== 'running') return null;
@@ -369,22 +375,69 @@ export class DiscoveryRunsRepository {
         at,
         applicationLookup,
       );
-      const eligible = this.isAdmissible(runId, identity, run);
-      const admitted =
-        eligible && stats.newCandidates < limits.maxNewCandidates;
-      const unadmittedOutcome = eligible ? 'skipped' : 'duplicate';
-      const outcome = admitted ? 'admitted' : unadmittedOutcome;
+      if (!this.observedOpportunity(runId, identity.opportunityId))
+        stats.collectedCandidates++;
 
-      this.insertRunItem(runId, identity.sourceId, admitted, outcome, at);
-
-      if (admitted) {
-        stats.newCandidates++;
-        this.updateProgress(runId, stats);
-        return this.admitted(runId, identity.sourceId);
-      }
+      const eligible = this.eligibleOpportunity(identity.opportunityId, run);
+      this.insertRunItem(
+        runId,
+        identity.sourceId,
+        false,
+        eligible ? 'skipped' : 'duplicate',
+        at,
+      );
 
       this.updateProgress(runId, stats);
-      return null;
+      return identity;
+    });
+  }
+
+  /** Membership is search-scoped; eligibility and identity remain profile-wide. */
+  eligibleBacklog(run: DiscoveryRun): BacklogCandidate[] {
+    const seen = new Set<string>();
+
+    return this.backlogSources(run).filter((candidate) => {
+      if (seen.has(candidate.opportunityId)) return false;
+
+      seen.add(candidate.opportunityId);
+      return this.eligibleOpportunity(candidate.opportunityId, run);
+    });
+  }
+
+  /** Recheck membership and lifecycle atomically before spending one slot. */
+  admit(
+    runId: string,
+    sourceId: string,
+    at: string,
+  ): DiscoveryCandidate | null {
+    return this.transaction(() => {
+      const run = this.get(runId);
+      if (!run || run.status !== 'running') return null;
+
+      const deadline =
+        Date.parse(run.startedAt) + run.configSnapshot.run.deadlineMs;
+      if (Date.parse(at) >= deadline) return null;
+      if (run.stats.newCandidates >= run.configSnapshot.run.maxNewCandidates)
+        return null;
+
+      const source = this.backlogSources(run).find(
+        (candidate) => candidate.sourceId === sourceId,
+      );
+      if (!source || !this.isAdmissible(runId, source, run)) return null;
+
+      this.insertRunItem(runId, sourceId, false, 'skipped', at);
+      this.db
+        .prepare(`UPDATE job_discovery_run_items
+          SET admitted=1, outcome='admitted', error_code=NULL, updated_at=?
+          WHERE run_id=? AND source_id=? AND admitted=0`)
+        .run(at, runId, sourceId);
+
+      run.stats.newCandidates++;
+      if (source.previouslyCollected) run.stats.admittedFromPreviousBacklog++;
+      else run.stats.admittedFromNewBacklog++;
+
+      this.updateProgress(runId, run.stats);
+      return this.admitted(runId, sourceId);
     });
   }
 
@@ -417,6 +470,10 @@ export class DiscoveryRunsRepository {
     status: 'completed' | 'partial' | 'failed',
     at: string,
   ): void {
+    if (this.get(id)?.status !== 'running') return;
+
+    this.recordRemainingBacklog(id);
+
     this.db
       .prepare(`UPDATE job_discovery_runs SET status=?, finished_at=?
       WHERE id=? AND profile_id='local' AND status='running'`)
@@ -465,6 +522,8 @@ export class DiscoveryRunsRepository {
             "        WHERE run_id=? AND error_code='RESOLUTION_IN_PROGRESS'",
         )
         .run(at, id);
+
+      this.recordRemainingBacklog(id);
     });
   }
 
@@ -1014,6 +1073,11 @@ export class DiscoveryRunsRepository {
         )
         .run(at);
 
+      const interrupted = this.db
+        .prepare("SELECT id FROM job_discovery_runs WHERE status='running'")
+        .all() as Array<{ id: string }>;
+      for (const run of interrupted) this.recordRemainingBacklog(run.id);
+
       const result = this.db
         .prepare(
           'UPDATE job_discovery_runs\n' +
@@ -1056,6 +1120,48 @@ export class DiscoveryRunsRepository {
     return rows.map(workflowEvidenceFromRow);
   }
 
+  /** Oldest search observation wins; rowid breaks same-timestamp ties. */
+  private backlogSources(run: DiscoveryRun): BacklogCandidate[] {
+    const rows = this.db
+      .prepare(`SELECT s.id AS source_id, s.opportunity_id,
+          max(r.id<>?) AS previously_collected
+        FROM job_discovery_runs r
+        JOIN job_discovery_run_items i ON i.run_id=r.id
+        JOIN job_opportunity_sources s ON s.id=i.source_id
+        JOIN job_opportunities o ON o.id=s.opportunity_id
+        WHERE r.profile_id='local' AND s.profile_id='local'
+          AND o.profile_id='local' AND r.saved_search_id=?
+        GROUP BY s.id
+        ORDER BY previously_collected DESC, min(i.observed_at), min(i.rowid)`)
+      .all(run.id, run.savedSearchId) as Array<{
+      source_id: string;
+      opportunity_id: string;
+      previously_collected: number;
+    }>;
+
+    return rows.map((row) => ({
+      sourceId: row.source_id,
+      opportunityId: row.opportunity_id,
+      previouslyCollected: !!row.previously_collected,
+    }));
+  }
+
+  private observedOpportunity(runId: string, opportunityId: string): boolean {
+    return !!this.db
+      .prepare(`SELECT 1 FROM job_discovery_run_items i
+        JOIN job_opportunity_sources s ON s.id=i.source_id
+        WHERE i.run_id=? AND s.opportunity_id=?`)
+      .get(runId, opportunityId);
+  }
+
+  private recordRemainingBacklog(runId: string): void {
+    const run = this.get(runId);
+    if (!run) return;
+
+    run.stats.remainingEligibleBacklog = this.eligibleBacklog(run).length;
+    this.writeStats(runId, run.stats);
+  }
+
   /** Find or create the source and opportunity for an observation. */
   private observeIdentity(
     runId: string,
@@ -1070,7 +1176,7 @@ export class DiscoveryRunsRepository {
 
     if (existing) {
       const opportunityId = this.touchExistingSource(existing.id, at);
-      return { sourceId: existing.id, opportunityId, freshAdmissible: false };
+      return { sourceId: existing.id, opportunityId };
     }
 
     return this.registerNewSource(runId, observation, at, applicationLookup);
@@ -1133,7 +1239,6 @@ export class DiscoveryRunsRepository {
     return {
       sourceId,
       opportunityId,
-      freshAdmissible: isNewOpportunity && !application,
     };
   }
 
@@ -1280,12 +1385,6 @@ export class DiscoveryRunsRepository {
     identity: ObservedIdentity,
     run: DiscoveryRun,
   ): boolean {
-    const alreadyObserved = !!this.db
-      .prepare(`SELECT 1 FROM job_discovery_run_items
-        WHERE run_id=? AND source_id=?`)
-      .get(runId, identity.sourceId);
-    if (alreadyObserved) return false;
-
     const opportunityAlreadyAdmitted = !!this.db
       .prepare(`SELECT 1 FROM job_discovery_run_items i
           JOIN job_opportunity_sources s ON s.id=i.source_id
@@ -1293,10 +1392,7 @@ export class DiscoveryRunsRepository {
       .get(runId, identity.opportunityId);
     if (opportunityAlreadyAdmitted) return false;
 
-    return (
-      identity.freshAdmissible ||
-      this.eligibleOpportunity(identity.opportunityId, run)
-    );
+    return this.eligibleOpportunity(identity.opportunityId, run);
   }
 
   private insertRunItem(

@@ -6,6 +6,7 @@ import {
   discoveryWorkflowStateOutput,
   discoveryCandidatesOutput,
   discoveryMatchesOutput,
+  discoveryRunOutput,
   resolutionDiagnosticsOutput,
   newJobDiscoveryConfiguration,
   type DiscoveryCandidate,
@@ -57,6 +58,8 @@ const run: DiscoveryRun = {
   startedAt: NOW,
   finishedAt: null,
 };
+const initialStats = { ...run.stats };
+
 function candidate(sourceId = SOURCE, id = OPPORTUNITY): DiscoveryCandidate {
   return {
     id,
@@ -233,6 +236,9 @@ beforeEach(() => {
     },
   );
   rows = [candidate()];
+  run.finishedAt = null;
+  run.stats = { ...initialStats };
+  run.backlogStatsAvailable = true;
   state = snapshot(rows);
   matches = [];
   diagnostics = history;
@@ -246,7 +252,7 @@ beforeEach(() => {
       if (action === 'runs.list')
         return { ok: true, data: { items: [run], nextCursor: null } };
       if (action === 'runs.get')
-        return { ok: true, data: { item: { ...run } } };
+        return { ok: true, data: discoveryRunOutput.parse({ item: run }) };
       if (action === 'runs.workflow.state.get') {
         if (deferred) return deferred;
         return {
@@ -387,6 +393,160 @@ describe('Jobs live discovery', () => {
 
     await click('Refresh matches');
     expect(actions('runs.refreshMatches')).toHaveLength(2);
+  });
+
+  it('explains skipped collection and separates backlog admissions from successful processing', async () => {
+    run.status = 'partial';
+    run.finishedAt = NOW;
+    run.stats = {
+      ...initialStats,
+      eligibleBacklogAtStart: 20,
+      newCandidates: 10,
+      admittedFromPreviousBacklog: 10,
+      remainingEligibleBacklog: 12,
+    };
+    state.status = 'partial';
+    state.workActive = false;
+    state.discovery.submitted = 0;
+    state.discovery.settled = 0;
+    state.counts = {
+      admitted: 10,
+      verified: 9,
+      jdReady: 8,
+      matched: 7,
+      failed: 2,
+    };
+
+    await openRun();
+
+    const summary = container.querySelector('.jobs-run-detail')!;
+    expect(summary.textContent).toContain(
+      'Broad collection skipped: sufficient eligible backlog.',
+    );
+    expect(summary.textContent).toContain('Eligible backlog at start: 20');
+    expect(summary.textContent).toContain('Collected this run: 0');
+    expect(summary.textContent).toContain('Admitted from existing backlog: 10');
+    expect(summary.textContent).toContain('Admitted from new results: 0');
+    expect(summary.textContent).toContain('Remaining eligible backlog: 12');
+    expect(summary.textContent).toContain('10 admitted');
+    expect(summary.textContent).toContain('8 JD-ready');
+    expect(summary.textContent).toContain('7 matched (including unscored)');
+    expect(summary.textContent).toContain('2 failed candidates');
+    expect(
+      summary.querySelector(
+        '[aria-label="search skipped: sufficient backlog"]',
+      ),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    { name: 'insufficient', starting: 3, previous: 3, newly: 7, remaining: 8 },
+    { name: 'empty', starting: 0, previous: 0, newly: 10, remaining: 5 },
+  ])(
+    'shows measured collection and admission statistics for $name starting backlog',
+    async ({ starting, previous, newly, remaining }) => {
+      run.status = 'completed';
+      run.finishedAt = NOW;
+      run.stats = {
+        ...initialStats,
+        eligibleBacklogAtStart: starting,
+        broadCollectionExecuted: true,
+        inspectedCandidates: 22,
+        collectedCandidates: 15,
+        newCandidates: 10,
+        admittedFromPreviousBacklog: previous,
+        admittedFromNewBacklog: newly,
+        remainingEligibleBacklog: remaining,
+      };
+      state.status = 'completed';
+      state.counts = {
+        admitted: 10,
+        verified: 10,
+        jdReady: 10,
+        matched: 10,
+        failed: 0,
+      };
+
+      await openRun();
+
+      const summary = container.querySelector('.jobs-run-detail')!.textContent;
+      expect(summary).toContain('Broad collection: executed.');
+      expect(summary).toContain(`Eligible backlog at start: ${starting}`);
+      expect(summary).toContain('Collected this run: 15');
+      expect(summary).toContain(`Admitted from existing backlog: ${previous}`);
+      expect(summary).toContain(`Admitted from new results: ${newly}`);
+      expect(summary).toContain(`Remaining eligible backlog: ${remaining}`);
+      expect(summary).not.toContain('Collected this run: 22');
+      expect(summary).not.toContain('collection skipped');
+    },
+  );
+
+  it.each([false, undefined])(
+    'keeps historical statistics unavailable with availability %s',
+    async (available) => {
+      run.status = 'completed';
+      run.backlogStatsAvailable = available;
+      run.stats.newCandidates = 4;
+      state.status = 'completed';
+      state.counts.admitted = 4;
+
+      await openRun();
+
+      const summary = container.querySelector('.jobs-run-detail')!.textContent;
+      expect(summary).toContain(
+        'Collection and backlog statistics unavailable.',
+      );
+      expect(summary).toContain('4 admitted');
+      expect(summary).not.toContain('Eligible backlog at start:');
+      expect(summary).not.toContain('Collected this run:');
+      expect(summary).not.toContain('Admitted from existing backlog:');
+      expect(summary).not.toContain('Admitted from new results:');
+      expect(summary).not.toContain('Remaining eligible backlog:');
+      expect(summary).not.toContain('Broad collection skipped');
+    },
+  );
+
+  it('waits for execution evidence before showing skipped collection and final backlog', async () => {
+    run.stats.eligibleBacklogAtStart = 20;
+    state.discovery.submitted = 0;
+    state.discovery.settled = 0;
+    state.counts.admitted = 0;
+
+    await openRun();
+
+    expect(container.textContent).toContain('Broad collection: not started.');
+    expect(container.textContent).not.toContain('Broad collection skipped');
+    expect(container.textContent).toContain(
+      'Remaining eligible backlog: pending completion',
+    );
+    expect(container.textContent).not.toContain(
+      'Remaining eligible backlog: 0',
+    );
+
+    run.stats.newCandidates = 1;
+    run.stats.admittedFromPreviousBacklog = 1;
+    state.counts.admitted = 1;
+    await click('Refresh results');
+
+    expect(container.textContent).toContain('Processing eligible backlog…');
+    expect(container.textContent).toContain(
+      'Broad collection skipped: sufficient eligible backlog.',
+    );
+    expect(container.querySelector('.jobs-step-current')?.textContent).toBe(
+      'resolved',
+    );
+  });
+
+  it('does not attribute unexecuted collection to sufficient backlog after early cancellation', async () => {
+    run.status = 'cancelled';
+    run.stats.eligibleBacklogAtStart = 20;
+    state.status = 'cancelled';
+    state.counts.admitted = 0;
+
+    await openRun();
+
+    expect(container.textContent).toContain('Broad collection: not executed.');
+    expect(container.textContent).not.toContain('Broad collection skipped');
   });
 
   it('shows admissions while a later search waits; independently updates verification, JD and unscored match', async () => {

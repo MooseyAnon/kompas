@@ -205,6 +205,8 @@ export const discoveryRunSummarySchema = z.strictObject({
     'interrupted',
   ]),
   stats: discoveryRunStatsSchema,
+  // Only true when backlog counters were stored, rather than defaulted.
+  backlogStatsAvailable: z.boolean().optional(),
   diagnostics: z.array(discoveryRunDiagnosticSchema),
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),

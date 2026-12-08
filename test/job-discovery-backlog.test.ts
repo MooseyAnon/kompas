@@ -11,6 +11,8 @@ import { OpportunitiesRepository } from '../src/main/modules/job-discovery/oppor
 import type { CandidateObservation } from '../src/main/modules/job-discovery/collection';
 import {
   newJobDiscoveryConfiguration,
+  discoveryRunOutput,
+  discoveryRunListOutput,
   discoveryRunStatsSchema,
 } from '../src/shared/contracts';
 
@@ -342,4 +344,44 @@ it('fences expired admissions and keeps historical statistics readable', () => {
     broadCollectionExecuted: false,
     remainingEligibleBacklog: 0,
   });
+});
+
+it('preserves historical measurement availability through detail and list contracts', () => {
+  const { runs } = service();
+  const run = runs.start({ savedSearchId: saved().id });
+
+  expect(run.backlogStatsAvailable).toBe(true);
+  expect(run.stats.eligibleBacklogAtStart).toBe(0);
+
+  const historicalStats = {
+    queriesPlanned: 1,
+    collectionPagesRead: 2,
+    inspectedCandidates: 8,
+    newCandidates: 3,
+    targetedSearches: 0,
+    targetedPagesRead: 0,
+    extractions: 1,
+    transientRetries: 0,
+  };
+  const storedStats = JSON.stringify(historicalStats);
+
+  storage.db
+    .prepare(`UPDATE job_discovery_runs
+      SET stats_json=?, status='completed', finished_at=? WHERE id=?`)
+    .run(storedStats, NOW, run.id);
+
+  const detail = discoveryRunOutput.parse({ item: repo.get(run.id) }).item;
+  const summary = discoveryRunListOutput.parse(repo.list(50)).items[0];
+
+  for (const result of [detail, summary]) {
+    expect(result.backlogStatsAvailable).toBe(false);
+    expect(result.stats).toMatchObject(historicalStats);
+    expect(result.stats.eligibleBacklogAtStart).toBe(0);
+  }
+
+  expect(
+    storage.db
+      .prepare('SELECT stats_json FROM job_discovery_runs WHERE id=?')
+      .get(run.id),
+  ).toEqual({ stats_json: storedStats });
 });

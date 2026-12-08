@@ -137,7 +137,10 @@ export function atsCapture(
     `<pre>${escapeHtml(metadata)}</pre>${posting.html}</main>`;
   // Keep the original JD prefix intact for closed-role/employer contradiction
   // checks. The title is already supplied through the document title field.
-  const text = [posting.text, metadata].join('\n');
+  const locations = posting.locations.map(
+    (location) => `Location: ${location}`,
+  );
+  const text = [posting.text, ...locations, metadata].join('\n');
 
   if (
     Buffer.byteLength(html) > WEB_LIMITS.maxHtmlBytes ||

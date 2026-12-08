@@ -1116,6 +1116,22 @@ export class DiscoveryRunsService {
       progress: this.workflowProgress.get(run.id)!,
       candidateFailures: 0,
     };
+    let extractionWork = Promise.resolve();
+
+    const onAdmitted = async (candidate: DiscoveryCandidate): Promise<void> => {
+      const { sourceId } = candidate;
+      const verified = await this.advanceCandidate(context, sourceId, () =>
+        this.resolveWorkflowCandidate(context, sourceId),
+      );
+      if (!verified) return;
+
+      // Admission bounds this queue; only one extraction/match runs at a time.
+      extractionWork = extractionWork.then(async () => {
+        await this.advanceCandidate(context, sourceId, () =>
+          this.extractAndMatchCandidate(context, sourceId),
+        );
+      });
+    };
 
     try {
       const collected = await this.collect(
@@ -1123,12 +1139,15 @@ export class DiscoveryRunsService {
         {
           controller,
           web,
-          onAdmitted: (candidate) =>
-            this.advanceCandidate(context, candidate.sourceId),
+          onAdmitted,
         },
       );
+
+      await extractionWork;
       this.finishWorkflowRun(context, collected);
     } finally {
+      controller.abort();
+      await extractionWork;
       clearTimeout(timer);
       context.ats.clear();
     }
@@ -1142,55 +1161,69 @@ export class DiscoveryRunsService {
     );
   }
 
-  /** Resolve, extract and match one admitted candidate; failures are counted, not thrown. */
-  private async advanceCandidate(
+  /** Candidate ownership boundary: isolate failures and always release progress. */
+  private advanceCandidate(
     context: WorkflowContext,
     sourceId: string,
-  ): Promise<void> {
-    if (!this.isWorkflowAvailable(context)) return;
+    work: () => Promise<boolean>,
+  ): Promise<boolean> {
+    if (!this.isWorkflowAvailable(context)) return Promise.resolve(false);
 
-    const { run, deadline, controller, progress } = context;
-    const { id } = run;
+    return work()
+      .catch(() => {
+        if (this.isWorkflowAvailable(context)) context.candidateFailures++;
 
-    try {
-      const verified = await this.ensureWorkflowStep(
-        context,
-        sourceId,
-        'resolution',
-        () => !!this.repo.verifiedCapture(id, sourceId),
-        () =>
-          context.resolver.resolveWithinRun(
-            run,
-            sourceId,
-            deadline,
-            controller.signal,
-            context.ats,
-          ),
-      );
-      if (!verified) return;
+        return false;
+      })
+      .finally(() => context.progress.steps.delete(sourceId));
+  }
 
-      const extracted = await this.ensureWorkflowStep(
-        context,
-        sourceId,
-        'extraction',
-        () => !!this.repo.currentExtraction(id, sourceId),
-        () =>
-          this.extraction.extractWithinRun(
-            run,
-            sourceId,
-            deadline,
-            controller.signal,
-          ),
-      );
-      if (!extracted) return;
+  private resolveWorkflowCandidate(
+    context: WorkflowContext,
+    sourceId: string,
+  ): Promise<boolean> {
+    const { run, deadline, controller } = context;
 
-      progress.steps.set(sourceId, 'matching');
-      this.refreshCandidateMatch(id, sourceId);
-    } catch {
-      if (this.isWorkflowAvailable(context)) context.candidateFailures++;
-    } finally {
-      progress.steps.delete(sourceId);
-    }
+    return this.ensureWorkflowStep(
+      context,
+      sourceId,
+      'resolution',
+      () => !!this.repo.verifiedCapture(run.id, sourceId),
+      () =>
+        context.resolver.resolveWithinRun(
+          run,
+          sourceId,
+          deadline,
+          controller.signal,
+          context.ats,
+        ),
+    );
+  }
+
+  private async extractAndMatchCandidate(
+    context: WorkflowContext,
+    sourceId: string,
+  ): Promise<boolean> {
+    const { run, deadline, controller } = context;
+    const extracted = await this.ensureWorkflowStep(
+      context,
+      sourceId,
+      'extraction',
+      () => !!this.repo.currentExtraction(run.id, sourceId),
+      () =>
+        this.extraction.extractWithinRun(
+          run,
+          sourceId,
+          deadline,
+          controller.signal,
+        ),
+    );
+    if (!extracted) return false;
+
+    context.progress.steps.set(sourceId, 'matching');
+    this.refreshCandidateMatch(run.id, sourceId);
+
+    return true;
   }
 
   /**
@@ -1289,8 +1322,8 @@ export class DiscoveryRunsService {
 
   /**
    * Collects only when the search-scoped backlog is insufficient, then admits
-   * exclusively from persistence. Processing is sequential and starts after
-   * collection, without extending the original run deadline.
+   * exclusively from persistence. Admission callbacks are awaited in backlog
+   * order after collection, without extending the original run deadline.
    * With `options` it is a background workflow step (caller owns controller,
    * timer and run completion); without, it is a standalone one-shot execution
    * that finishes the run itself.

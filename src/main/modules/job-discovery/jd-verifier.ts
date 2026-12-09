@@ -2,6 +2,8 @@ import { stemmer } from 'stemmer';
 import type { PageReadResult } from '../../../shared/contracts';
 import type { DiscoveryCandidate } from '../../../shared/contracts';
 import { classifyExternalUrl } from '../web/url-safety';
+import { postingAvailability } from './posting-availability';
+import { advertisedLocations, matchLocation } from './location-matching';
 
 /** Source preference only: individual job-board listings remain eligible. */
 export function isJobBoardHost(host: string): boolean {
@@ -21,6 +23,7 @@ export type Verification = {
     company: boolean;
     companyBasis: 'exact_name' | 'employer_brand' | null;
     title: boolean;
+    /** Compatible, explicitly contradictory, or insufficient location evidence. */
     location: boolean | null;
     requisitionId: boolean | null;
     individualRole: boolean;
@@ -197,7 +200,7 @@ const tenant = (url: URL) => {
   return null;
 };
 
-const VERIFIER_VERSION = 4;
+const VERIFIER_VERSION = 5;
 const PAGE_PREFIX_LENGTH = 1200;
 const MIN_INDIVIDUAL_ROLE_TEXT_LENGTH = 120;
 const TITLE_MATCH_THRESHOLD = 0.6;
@@ -209,8 +212,8 @@ const COMPANY_COVERAGE_WEIGHT = 0.8;
 const EMPLOYER_HOST_COMPANY_SCORE = 0.6;
 const ATS_TENANT_COMPANY_SCORE = 0.5;
 
-const BLOCKED_OR_CLOSED_PAGE =
-  /captcha|verify you are human|unusual traffic|sign in to (?:view|continue)|log in to (?:view|continue)|enable cookies|access denied|(?:posting|listing|job) (?:has |is )?(?:expired|closed)|(?:job|position) is no longer available|no longer accepting applications/i;
+const BLOCKED_PAGE =
+  /captcha|verify you are human|unusual traffic|sign in to (?:view|continue)|log in to (?:view|continue)|enable cookies|access denied/i;
 const GENERIC_HEADING =
   /^(?:(?:all|search|open|browse|our)\s+)*(?:jobs|careers|job search|search results|opportunities)(?:\s+(?:at|with)\s+.+)?$/i;
 const JD_SECTION_CUE =
@@ -254,8 +257,8 @@ function isPageUnavailable(page: PageReadResult): boolean {
   );
 }
 
-function isBlockedOrClosed(page: PageReadResult, text: string): boolean {
-  return BLOCKED_OR_CLOSED_PAGE.test(
+function isBlocked(page: PageReadResult, text: string): boolean {
+  return BLOCKED_PAGE.test(
     `${page.title} ${text.slice(0, PAGE_PREFIX_LENGTH)}`,
   );
 }
@@ -345,18 +348,12 @@ function companyScore(
 function scoreLocation(
   evidence: Evidence,
   text: string,
-  candidateLocation: string,
+  candidateLocation: string | null,
 ): void {
-  const location = candidateLocation
-    .replace(/^(?:hybrid work|remote|on-site) in /i, '')
-    .split(/[,()]/)[0]
-    .trim();
-  evidence.location = includes(text, location);
+  const location = matchLocation(candidateLocation, advertisedLocations(text));
 
-  const expectedLocation = roleWords(location);
-  evidence.scores.location = expectedLocation.size
-    ? sharedRoleWords(expectedLocation, roleWords(text)) / expectedLocation.size
-    : 0;
+  evidence.location = location.match;
+  evidence.scores.location = location.score;
 }
 
 function weightedIdentityConfidence(scores: Evidence['scores']): number {
@@ -408,7 +405,7 @@ function scoreIdentity(
       ATS_TENANT_COMPANY_SCORE,
     );
 
-  if (candidate.location) scoreLocation(evidence, text, candidate.location);
+  scoreLocation(evidence, text, candidate.location);
 
   if (requisitionId)
     evidence.requisitionId =
@@ -504,7 +501,7 @@ function verifyDocument(
   if (unavailable) return outcome('unknown', 'page_unavailable');
 
   const text = page.text.trim();
-  if (isBlockedOrClosed(page, text))
+  if (postingAvailability(page) === 'unavailable' || isBlocked(page, text))
     return outcome('unknown', 'page_unavailable');
 
   const company = candidate.company ?? '';

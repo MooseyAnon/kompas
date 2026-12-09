@@ -67,20 +67,50 @@ afterEach(() => {
 });
 
 describe('deterministic query planning', () => {
-  it('uses distinct internship and placement queries, then optional company and keyword variants', () => {
+  it('preserves internship, placement and company variants while relaxing keywords', () => {
     const value = config();
     const plan = planQueries(value);
     expect(plan).toHaveLength(4);
-    expect(plan[0]).toContain('Engineering Intern');
-    expect(plan[1]).toContain('Engineering placement');
-    expect(plan[2]).toContain('Acme');
-    expect(plan[3]).toContain('summer');
+    expect(plan).toEqual([
+      'Engineering Intern United Kingdom 2027 jobs summer',
+      'Engineering placement United Kingdom 2027 jobs summer',
+      'Engineering Intern United Kingdom 2027 jobs summer Acme',
+      'Engineering Intern United Kingdom 2027 jobs',
+    ]);
     expect(
       plan.every((q) => q.includes('United Kingdom') && q.includes('2027')),
     ).toBe(true);
     expect(new Set(plan.map((q) => q.toLowerCase())).size).toBe(4);
     expect(planQueries(value)).toEqual(plan);
   });
+
+  it('combines keywords first, then progressively relaxes them', () => {
+    const value = config();
+    value.intent = {
+      ...value.intent,
+      targetRoles: ['Software Engineer'],
+      location: 'london',
+      seniority: 'staff',
+      targetYear: null,
+      companies: [],
+      keywords: ['python', 'infrastructure'],
+    };
+
+    const plan = planQueries(value);
+
+    expect(plan).toEqual([
+      'Software Engineer london jobs staff python infrastructure',
+      'Software Engineer london jobs staff python',
+      'Software Engineer london jobs staff',
+    ]);
+
+    value.query.maxQueries = 1;
+    expect(planQueries(value)).toEqual([plan[0]]);
+
+    value.intent.keywords = [];
+    expect(planQueries(value)).toEqual([plan[2]]);
+  });
+
   it('round-robins across five roles before variants, capped at four total', () => {
     const value = config();
     value.intent.targetRoles = [
@@ -98,6 +128,8 @@ describe('deterministic query planning', () => {
     expect(planQueries(value).map((q) => q.split(' ')[0])).toEqual(
       value.intent.targetRoles.slice(0, 4),
     );
+    expect(planQueries(value).every((q) => q.includes('jobs'))).toBe(true);
+    expect(planQueries(value).every((q) => q.includes('skill 0'))).toBe(true);
     value.query.maxQueries = 1;
     expect(planQueries(value)).toHaveLength(1);
     value.intent.location = null;

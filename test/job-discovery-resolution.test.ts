@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import { DiscoveryRunsService } from '../src/main/modules/job-discovery/runs.ser
 import { SavedSearchesRepository } from '../src/main/modules/job-discovery/saved-searches.repository';
 import { SavedSearchesService } from '../src/main/modules/job-discovery/saved-searches.service';
 import { verifyJobDescription } from '../src/main/modules/job-discovery/jd-verifier';
+import * as jdVerifier from '../src/main/modules/job-discovery/jd-verifier';
 import { normalizePage } from '../src/main/modules/web/page-normalizer';
 import { createAppDispatcher } from '../src/main/core/registry';
 import { WebError } from '../src/main/modules/web/web.error';
@@ -89,7 +91,8 @@ function run(
   const saved = searches.create({ config });
   const service = new DiscoveryRunsService(repo, searches, () => new Date(now));
   const started = service.start({ savedSearchId: saved.id });
-  repo.observe(
+  observeAndAdmit(
+    repo,
     started.id,
     {
       provider: 'linkedin',
@@ -118,6 +121,7 @@ beforeEach(() => {
   now = Date.now();
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   storage.close();
   fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -388,6 +392,63 @@ it('does not mark unread budget/policy/duplicates as rejected and enforces SQL c
       .run(crypto.randomUUID(), searchId, 1, 'x'.repeat(2049)),
   ).toThrow();
   expect(storage.db.pragma('foreign_key_check')).toEqual([]);
+});
+
+it.each(['phrase', '410'])(
+  'screens expired pages before capture and verification (%s)',
+  async (closure) => {
+    const { id, candidate } = run((config) => {
+      config.run.maxTargetedSearchesPerCandidate = 1;
+      config.run.maxPagesPerTargetedSearch = 2;
+    });
+    const expired = 'https://careers.acme.example/jobs/expired';
+    const unread = 'https://careers.acme.example/jobs/unread';
+    const read = vi.fn((url: string) => {
+      if (url !== expired) return page(url);
+
+      return closure === '410'
+        ? { ...page(url), status: 410 }
+        : page(url, `This position has been filled. ${description}`);
+    });
+    const capture = vi.spyOn(repo, 'capture');
+    const verify = vi.spyOn(jdVerifier, 'verifyJobDescription');
+    const service = new DiscoveryRunsService(
+      repo,
+      searches,
+      () => new Date(now),
+      web(() => [expired, canonical, unread], read),
+    );
+
+    await service.resolve({ id });
+
+    expect(read.mock.calls.map(([url]) => url)).toEqual([expired, canonical]);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(service.get({ id }).stats.targetedPagesRead).toBe(2);
+    expect(service.candidates({ id })[0]).toMatchObject({
+      canonicalUrl: canonical,
+      resolutionAttempts: 1,
+    });
+    expect(
+      service.resolutionDiagnostics({ id, sourceId: candidate.sourceId })
+        .attempts[0].searches[0].results,
+    ).toMatchObject([
+      { disposition: 'rejected', reason: 'page_unavailable' },
+      { disposition: 'accepted' },
+      { disposition: 'not_opened', reason: 'budget' },
+    ]);
+  },
+);
+
+it('keeps an otherwise valid JD with unrelated late expiry wording', () => {
+  const text = `${description} ${'Team information. '.repeat(100)}`;
+
+  expect(
+    verifyJobDescription(
+      page(canonical, `${text} Related job: This job has expired.`),
+      { title: 'Engineering Intern', company: 'Acme', location: 'London' },
+    ),
+  ).toMatchObject({ kind: 'job_description', reason: 'verified' });
 });
 
 it('records failed search codes, empty results and real unavailable page outcomes', async () => {
@@ -695,6 +756,35 @@ it('matches a compound candidate label and a variant role heading without exact 
   ).toMatchObject({ reason: 'identity_mismatch', evidence: { title: false } });
 });
 
+it.each(['wrong first', 'correct first'])(
+  'prefers compatible geo for identical employer roles: %s',
+  async (order) => {
+    const { id } = run(() => {}, { location: 'London, UK' });
+    const correct = 'https://careers.acme.com/jobs/london';
+    const wrong = 'https://careers.acme.com/jobs/manchester';
+    const urls = order === 'wrong first' ? [wrong, correct] : [correct, wrong];
+    const service = new DiscoveryRunsService(
+      repo,
+      searches,
+      () => new Date(now),
+      web(
+        () => urls,
+        (url) =>
+          page(
+            url,
+            `${description}\nLocation: ` +
+              (url === correct ? 'London, United Kingdom' : 'Manchester, UK'),
+          ),
+      ),
+    );
+
+    expect((await service.resolve({ id }))[0]).toMatchObject({
+      canonicalUrl: correct,
+      resolutionReason: 'verified',
+    });
+  },
+);
+
 it.each([
   ['Data Analyst', 'Data Analysts'],
   ['Merchandiser', 'Merchandising'],
@@ -769,8 +859,8 @@ it.each([
       .get(candidate.id) as { resolution_evidence_json: string };
     expect(JSON.parse(evidence.resolution_evidence_json)).toMatchObject({
       identityConfidence: 0.7,
-      location: false,
-      verifierVersion: 4,
+      location: null,
+      verifierVersion: 5,
     });
   },
 );
@@ -1263,7 +1353,7 @@ it('resolves exact employer/ATS content and preserves immutable raw evidence and
     .get(candidate.id) as { resolution_evidence_json: string };
   expect(JSON.parse(recorded.resolution_evidence_json)).toMatchObject({
     captureId: capture.id,
-    verifierVersion: 4,
+    verifierVersion: 5,
     company: true,
     title: true,
   });
@@ -1605,7 +1695,8 @@ it('preserves a populated v20 claimed attempt without inventing query or URL his
   const oldRun = new DiscoveryRunsService(oldRepo, oldSearches).start({
     savedSearchId: saved.id,
   });
-  const item = oldRepo.observe(
+  const item = observeAndAdmit(
+    oldRepo,
     oldRun.id,
     {
       provider: 'linkedin',

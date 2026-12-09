@@ -40,7 +40,7 @@ function query(parts: string[], extras: string[]): string {
 }
 
 /**
- * Stable round-robin: first cover distinct roles, then add justified variants.
+ * Cover distinct roles with all keywords, then progressively relax keywords.
  */
 export function planQueries(config: JobDiscoveryConfigurationV1): string[] {
   const parsed = jobDiscoveryConfigurationV1Schema.safeParse(config);
@@ -57,7 +57,12 @@ export function planQueries(config: JobDiscoveryConfigurationV1): string[] {
   const seen = new Set<string>();
   const add = (role: string, extras: string[]) => {
     const result = query(
-      [role, intent.location ?? '', intent.targetYear?.toString() ?? ''],
+      [
+        role,
+        intent.location ?? '',
+        intent.targetYear?.toString() ?? '',
+        'jobs',
+      ],
       extras,
     );
     const key = result.toLowerCase();
@@ -77,31 +82,38 @@ export function planQueries(config: JobDiscoveryConfigurationV1): string[] {
     return [senioritySuffix, intent.field ?? ''];
   };
 
-  for (const role of intent.targetRoles) add(role, roleExtras(role));
+  for (let count = intent.keywords.length; count >= 0; count--) {
+    const keywords = intent.keywords.slice(0, count);
 
-  // Placement is a different, relevant term only for explicitly
-  // internship/placement intent.
-  for (const role of intent.targetRoles) {
-    const combined = `${role} ${intent.seniority ?? ''}`;
-    if (!INTERNSHIP_TERM.test(combined)) continue;
+    for (const role of intent.targetRoles) {
+      add(role, [...roleExtras(role), ...keywords]);
+    }
 
-    const variantRole = INTERNSHIP_TERM.test(role)
-      ? role.replace(INTERNSHIP_TERM, swapInternshipTerm)
-      : role;
-    const variantSeniority = intent.seniority?.replace(
-      INTERNSHIP_TERM,
-      swapInternshipTerm,
-    );
-    add(variantRole, roleExtras(variantRole, variantSeniority));
-  }
+    // Placement is a distinct term only for explicit internship/placement intent.
+    for (const role of intent.targetRoles) {
+      const combined = `${role} ${intent.seniority ?? ''}`;
+      if (!INTERNSHIP_TERM.test(combined)) continue;
 
-  // Company and keyword phrases are optional variants, never filters on every
-  // query.
-  for (const role of intent.targetRoles) {
-    for (const company of intent.companies)
-      add(role, [...roleExtras(role), company]);
-    for (const keyword of intent.keywords)
-      add(role, [...roleExtras(role), keyword]);
+      const variantRole = INTERNSHIP_TERM.test(role)
+        ? role.replace(INTERNSHIP_TERM, swapInternshipTerm)
+        : role;
+      const variantSeniority = intent.seniority?.replace(
+        INTERNSHIP_TERM,
+        swapInternshipTerm,
+      );
+
+      add(variantRole, [
+        ...roleExtras(variantRole, variantSeniority),
+        ...keywords,
+      ]);
+    }
+
+    // Companies remain optional variants at each keyword specificity level.
+    for (const role of intent.targetRoles) {
+      for (const company of intent.companies) {
+        add(role, [...roleExtras(role), ...keywords, company]);
+      }
+    }
   }
 
   return plans;

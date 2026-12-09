@@ -251,6 +251,70 @@ it('keeps Workable company metadata separate from the exact shortcode JD', async
   expect(fallback?.metadata.employmentType).toBeUndefined();
 });
 
+it('merges Workable location variants and identical duplicates', async () => {
+  const first = workableFixture.jobs[0];
+  const second = {
+    ...first,
+    city: 'London',
+    state: 'England',
+    country: 'United Kingdom',
+    locations: [],
+  };
+  const board = {
+    ...workableFixture,
+    jobs: [first, second, first],
+  };
+
+  const job = await parse(workableUrl, board);
+
+  expect(job?.locations).toEqual([
+    'Paris, Île-de-France, France',
+    'London, England, United Kingdom',
+  ]);
+  expect(job?.html).toBe(first.description);
+  expect(job?.url).toBe(first.url);
+
+  const reversed = await parse(workableUrl, {
+    ...board,
+    jobs: [second, first, first],
+  });
+
+  expect(reversed).toEqual({
+    ...job,
+    locations: [...job!.locations].reverse(),
+  });
+});
+
+it('uses the first Workable description without requiring identical HTML', async () => {
+  const first = workableFixture.jobs[0];
+  const second = { ...first, description: '<p>Different description</p>' };
+
+  const job = await parse(workableUrl, {
+    ...workableFixture,
+    jobs: [first, second],
+  });
+
+  expect(job?.html).toBe(first.description);
+});
+
+it.each([
+  ['title', { title: 'Different role' }],
+  ['URL', { url: 'https://apply.workable.com/j/0000000000' }],
+  ['hidden status', { hidden: true }],
+  ['missing description', { description: undefined }],
+  ['malformed title', { title: { value: 'Different role' } }],
+])(
+  'rejects Workable shortcode variants with conflicting %s',
+  async (_, fields) => {
+    const first = workableFixture.jobs[0];
+    const variants = [first, { ...first, ...fields }];
+
+    for (const jobs of [variants, [...variants].reverse()]) {
+      expect(await parse(workableUrl, { ...workableFixture, jobs })).toBeNull();
+    }
+  },
+);
+
 it.each([
   ['wrong individual ID', greenhouseUrl, { ...greenhouseFixture, id: 1 }],
   [
@@ -264,11 +328,6 @@ it.each([
     'duplicate job',
     ashbyUrl,
     { jobs: [ashbyFixture.jobs[0], ashbyFixture.jobs[0]] },
-  ],
-  [
-    'duplicate shortcode',
-    workableUrl,
-    { jobs: [workableFixture.jobs[0], workableFixture.jobs[0]] },
   ],
   [
     'unlisted job',

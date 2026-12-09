@@ -94,7 +94,7 @@ interface CollectionContext {
   controller: AbortController;
   web: DiscoveryWeb;
   deadline: number;
-  onAdmitted?: (candidate: DiscoveryCandidate) => void;
+  onAdmitted?: (candidate: DiscoveryCandidate) => Promise<void>;
   diagnostics: DiagnosticCode[];
   successes: number;
   searchCalls: number;
@@ -103,7 +103,7 @@ interface CollectionContext {
 type CollectionOptions = {
   controller: AbortController;
   web: DiscoveryWeb;
-  onAdmitted: (candidate: DiscoveryCandidate) => void;
+  onAdmitted: (candidate: DiscoveryCandidate) => Promise<void>;
 };
 
 type CollectionOutcome = {
@@ -180,6 +180,12 @@ function emptyRunStats(queriesPlanned: number): DiscoveryRun['stats'] {
     targetedPagesRead: 0,
     extractions: 0,
     transientRetries: 0,
+    eligibleBacklogAtStart: 0,
+    collectedCandidates: 0,
+    admittedFromPreviousBacklog: 0,
+    admittedFromNewBacklog: 0,
+    broadCollectionExecuted: false,
+    remainingEligibleBacklog: 0,
   };
 }
 
@@ -191,14 +197,11 @@ function jobReferenceUrl(
   return verified ? candidate.canonicalUrl! : candidate.discoveredUrl;
 }
 
-function candidateBudgetReached(
+function inspectionBudgetReached(
   stats: DiscoveryRun['stats'],
   budget: RunBudget,
 ): boolean {
-  return (
-    stats.newCandidates >= budget.maxNewCandidates ||
-    stats.inspectedCandidates >= budget.maxInspectedCandidates
-  );
+  return stats.inspectedCandidates >= budget.maxInspectedCandidates;
 }
 
 function isChallengePage(page: PageReadResult): boolean {
@@ -626,7 +629,11 @@ export class DiscoveryRunsService {
         this.clock().toISOString(),
       );
 
-      return this.get({ id });
+      const run = this.get({ id });
+      run.stats.eligibleBacklogAtStart = this.repo.eligibleBacklog(run).length;
+      this.repo.updateProgress(id, run.stats);
+
+      return run;
     });
   }
 
@@ -1131,9 +1138,22 @@ export class DiscoveryRunsService {
       progress: this.workflowProgress.get(run.id)!,
       candidateFailures: 0,
     };
+    let extractionWork = Promise.resolve();
 
-    // Candidates are processed strictly one at a time, in admission order.
-    let pending = Promise.resolve();
+    const onAdmitted = async (candidate: DiscoveryCandidate): Promise<void> => {
+      const { sourceId } = candidate;
+      const verified = await this.advanceCandidate(context, sourceId, () =>
+        this.resolveWorkflowCandidate(context, sourceId),
+      );
+      if (!verified) return;
+
+      // Admission bounds this queue; only one extraction/match runs at a time.
+      extractionWork = extractionWork.then(async () => {
+        await this.advanceCandidate(context, sourceId, () =>
+          this.extractAndMatchCandidate(context, sourceId),
+        );
+      });
+    };
 
     try {
       const collected = await this.collect(
@@ -1141,17 +1161,15 @@ export class DiscoveryRunsService {
         {
           controller,
           web,
-          onAdmitted: (candidate) => {
-            pending = pending.then(() =>
-              this.advanceCandidate(context, candidate.sourceId),
-            );
-          },
+          onAdmitted,
         },
       );
-      await pending;
 
+      await extractionWork;
       this.finishWorkflowRun(context, collected);
     } finally {
+      controller.abort();
+      await extractionWork;
       clearTimeout(timer);
       context.ats.clear();
     }
@@ -1165,55 +1183,69 @@ export class DiscoveryRunsService {
     );
   }
 
-  /** Resolve, extract and match one admitted candidate; failures are counted, not thrown. */
-  private async advanceCandidate(
+  /** Candidate ownership boundary: isolate failures and always release progress. */
+  private advanceCandidate(
     context: WorkflowContext,
     sourceId: string,
-  ): Promise<void> {
-    if (!this.isWorkflowAvailable(context)) return;
+    work: () => Promise<boolean>,
+  ): Promise<boolean> {
+    if (!this.isWorkflowAvailable(context)) return Promise.resolve(false);
 
-    const { run, deadline, controller, progress } = context;
-    const { id } = run;
+    return work()
+      .catch(() => {
+        if (this.isWorkflowAvailable(context)) context.candidateFailures++;
 
-    try {
-      const verified = await this.ensureWorkflowStep(
-        context,
-        sourceId,
-        'resolution',
-        () => !!this.repo.verifiedCapture(id, sourceId),
-        () =>
-          context.resolver.resolveWithinRun(
-            run,
-            sourceId,
-            deadline,
-            controller.signal,
-            context.ats,
-          ),
-      );
-      if (!verified) return;
+        return false;
+      })
+      .finally(() => context.progress.steps.delete(sourceId));
+  }
 
-      const extracted = await this.ensureWorkflowStep(
-        context,
-        sourceId,
-        'extraction',
-        () => !!this.repo.currentExtraction(id, sourceId),
-        () =>
-          this.extraction.extractWithinRun(
-            run,
-            sourceId,
-            deadline,
-            controller.signal,
-          ),
-      );
-      if (!extracted) return;
+  private resolveWorkflowCandidate(
+    context: WorkflowContext,
+    sourceId: string,
+  ): Promise<boolean> {
+    const { run, deadline, controller } = context;
 
-      progress.steps.set(sourceId, 'matching');
-      this.refreshCandidateMatch(id, sourceId);
-    } catch {
-      if (this.isWorkflowAvailable(context)) context.candidateFailures++;
-    } finally {
-      progress.steps.delete(sourceId);
-    }
+    return this.ensureWorkflowStep(
+      context,
+      sourceId,
+      'resolution',
+      () => !!this.repo.verifiedCapture(run.id, sourceId),
+      () =>
+        context.resolver.resolveWithinRun(
+          run,
+          sourceId,
+          deadline,
+          controller.signal,
+          context.ats,
+        ),
+    );
+  }
+
+  private async extractAndMatchCandidate(
+    context: WorkflowContext,
+    sourceId: string,
+  ): Promise<boolean> {
+    const { run, deadline, controller } = context;
+    const extracted = await this.ensureWorkflowStep(
+      context,
+      sourceId,
+      'extraction',
+      () => !!this.repo.currentExtraction(run.id, sourceId),
+      () =>
+        this.extraction.extractWithinRun(
+          run,
+          sourceId,
+          deadline,
+          controller.signal,
+        ),
+    );
+    if (!extracted) return false;
+
+    context.progress.steps.set(sourceId, 'matching');
+    this.refreshCandidateMatch(run.id, sourceId);
+
+    return true;
   }
 
   /**
@@ -1311,9 +1343,12 @@ export class DiscoveryRunsService {
   // ---- Collection ----
 
   /**
-   * Runs the query plan and admits candidates. With `options` it is a step of a
-   * background workflow (caller owns controller, timer and run completion);
-   * without, it is a standalone one-shot execution that finishes the run itself.
+   * Collects only when the search-scoped backlog is insufficient, then admits
+   * exclusively from persistence. Admission callbacks are awaited in backlog
+   * order after collection, without extending the original run deadline.
+   * With `options` it is a background workflow step (caller owns controller,
+   * timer and run completion); without, it is a standalone one-shot execution
+   * that finishes the run itself.
    */
   private async collect(
     raw: z.input<typeof discoveryRunIdInput>,
@@ -1350,7 +1385,16 @@ export class DiscoveryRunsService {
     };
 
     try {
-      await this.collectQueries(context, !!options);
+      const backlog = this.repo.eligibleBacklog(run);
+      const stats = this.get({ id }).stats;
+      stats.broadCollectionExecuted =
+        backlog.length < context.budget.maxNewCandidates &&
+        this.isCollecting(context);
+      this.repo.updateProgress(id, stats);
+
+      if (stats.broadCollectionExecuted) await this.collectQueries(context);
+
+      await this.admitBacklog(context);
     } catch {
       this.diagnose(context, 'EXECUTION_FAILED');
     } finally {
@@ -1368,10 +1412,27 @@ export class DiscoveryRunsService {
     };
   }
 
-  private async collectQueries(
-    context: CollectionContext,
-    yieldBetweenQueries: boolean,
-  ): Promise<void> {
+  private async admitBacklog(context: CollectionContext): Promise<void> {
+    const { id } = context.run;
+    const backlog = this.repo.eligibleBacklog(this.get({ id }));
+
+    for (const source of backlog) {
+      if (!this.isCollecting(context)) break;
+      if (
+        this.get({ id }).stats.newCandidates >= context.budget.maxNewCandidates
+      )
+        break;
+
+      const candidate = this.repo.admit(
+        id,
+        source.sourceId,
+        this.clock().toISOString(),
+      );
+      if (candidate) await context.onAdmitted?.(candidate);
+    }
+  }
+
+  private async collectQueries(context: CollectionContext): Promise<void> {
     const { run, budget } = context;
     const { maxQueries } = run.configSnapshot.query;
 
@@ -1379,7 +1440,8 @@ export class DiscoveryRunsService {
     for (const query of run.queryPlan.slice(0, maxQueries)) {
       if (!this.isCollecting(context)) break;
       if (context.searchCalls >= maxQueries) break;
-      if (candidateBudgetReached(this.get({ id: run.id }).stats, budget)) break;
+      if (inspectionBudgetReached(this.get({ id: run.id }).stats, budget))
+        break;
 
       let results;
       try {
@@ -1396,19 +1458,16 @@ export class DiscoveryRunsService {
         if (!this.isCollecting(context)) break;
 
         const stats = this.get({ id: run.id }).stats;
-        if (candidateBudgetReached(stats, budget)) break;
+        if (inspectionBudgetReached(stats, budget)) break;
 
         // Only collection pages are awaited, so listing hits add no extra ticks.
         const pending = this.collectHit(context, hit, stats);
         if (pending !== 'next' && (await pending) === 'stop') break;
       }
-
-      // Give the first candidate a FIFO turn before submitting the next broad search.
-      if (yieldBetweenQueries) await Promise.resolve();
     }
   }
 
-  /** Admits a direct listing hit, or reads a collection hit; 'stop' ends the hit loop. */
+  /** Observes a direct listing, or reads a collection; 'stop' ends the hit loop. */
   private collectHit(
     context: CollectionContext,
     hit: SearchHit,
@@ -1417,7 +1476,7 @@ export class DiscoveryRunsService {
     const kind = classifyHit(hit);
     if (kind === 'individual_listing') {
       const candidate = directCandidate(hit);
-      if (candidate) this.admit(context, candidate);
+      if (candidate) this.observe(context, candidate);
       return 'next';
     }
 
@@ -1429,7 +1488,7 @@ export class DiscoveryRunsService {
     return this.collectFromPage(context, hit.url);
   }
 
-  /** Reads one job-collection page and admits its listings; 'stop' ends the hit loop. */
+  /** Reads and observes one collection's listings; 'stop' ends the hit loop. */
   private async collectFromPage(
     context: CollectionContext,
     url: string,
@@ -1453,7 +1512,7 @@ export class DiscoveryRunsService {
       }
 
       context.successes++;
-      this.admitCollection(
+      this.observeCollection(
         context,
         extractCollection(page, collectionProviders),
       );
@@ -1465,7 +1524,7 @@ export class DiscoveryRunsService {
     return 'next';
   }
 
-  private admitCollection(
+  private observeCollection(
     context: CollectionContext,
     candidates: CandidateObservation[],
   ): void {
@@ -1473,22 +1532,21 @@ export class DiscoveryRunsService {
       if (!this.isCollecting(context)) break;
 
       const stats = this.get({ id: context.run.id }).stats;
-      if (candidateBudgetReached(stats, context.budget)) break;
+      if (inspectionBudgetReached(stats, context.budget)) break;
 
-      this.admit(context, candidate);
+      this.observe(context, candidate);
     }
   }
 
-  private admit(
+  private observe(
     context: CollectionContext,
     candidate: CandidateObservation,
   ): void {
-    const admitted = this.identity.observe(
+    this.identity.observe(
       context.run.id,
       candidate,
       this.clock().toISOString(),
     );
-    if (admitted) context.onAdmitted?.(admitted);
   }
 
   private searchWithRetry(context: CollectionContext, query: string) {

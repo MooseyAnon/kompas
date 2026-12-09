@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -55,7 +56,8 @@ function setup() {
   );
   const run = runs.start({ savedSearchId: saved.id });
   const admit = (n: number) => {
-    repo.observe(
+    observeAndAdmit(
+      repo,
       run.id,
       {
         provider: 'linkedin',
@@ -171,7 +173,8 @@ function setup() {
 it('keeps ten admissions, review decisions, matching and trusted handoff durable through restart', async () => {
   const { repo, runs, apps, identity, runId, admit, verify } = setup();
   const candidates = Array.from({ length: 10 }, (_, i) => admit(i + 1));
-  repo.observe(
+  observeAndAdmit(
+    repo,
     runId,
     {
       provider: 'linkedin',
@@ -187,7 +190,7 @@ it('keeps ten admissions, review decisions, matching and trusted handoff durable
   );
   expect(runs.get({ id: runId }).stats).toMatchObject({
     newCandidates: 10,
-    inspectedCandidates: 10,
+    inspectedCandidates: 11,
   });
   repo.finish(runId, 'completed', new Date().toISOString());
   const original = verify(
@@ -694,7 +697,7 @@ it('executes a bounded fake Web discovery end-to-end before review and restart',
   );
   const finished = await runs.execute({ id: runId });
   expect(finished.stats).toMatchObject({
-    inspectedCandidates: 10,
+    inspectedCandidates: 12,
     newCandidates: 10,
   });
   expect(web.search).toHaveBeenCalledTimes(1);
@@ -726,4 +729,84 @@ it('executes a bounded fake Web discovery end-to-end before review and restart',
       getMetadata: () => null,
     }).findByDiscoveryOpportunity(candidates[0].id)?.application.id,
   ).toBe(tracked.applicationId);
+});
+
+it('records rediscovery after admission fills without altering JDs or decisions', () => {
+  const { repo, runs, runId, admit, verify } = setup();
+  const extracted = admit(1);
+  const saved = admit(2);
+  const dismissed = admit(3);
+  verify(extracted.sourceId, 'Engineer at Acme. Requires Python and SQL.');
+  repo.finish(runId, 'completed', new Date().toISOString());
+  runs.refreshMatches({ id: runId });
+  runs.decide({ id: runId, sourceId: saved.sourceId, decision: 'saved' });
+  runs.decide({
+    id: runId,
+    sourceId: dismissed.sourceId,
+    decision: 'dismissed',
+  });
+
+  const opportunities = new OpportunitiesRepository(storage.db);
+  const originals = [extracted, saved, dismissed];
+  const before = originals.map((candidate) => opportunities.get(candidate.id));
+  const next = runs.start({ savedSearchId: repo.get(runId)!.savedSearchId! });
+  const observedAt = new Date(Date.parse(next.startedAt) + 1).toISOString();
+  const observe = (key: string) =>
+    observeAndAdmit(
+      repo,
+      next.id,
+      {
+        provider: 'linkedin',
+        key,
+        discoveredUrl: `https://www.linkedin.com/jobs/view/${key}`,
+        collectionUrl: null,
+        title: 'New search title must not replace existing evidence',
+        company: 'Other name',
+        location: null,
+        postingAge: 'today',
+      },
+      observedAt,
+    );
+
+  for (let index = 100; index < 110; index++) observe(String(index));
+  for (const candidate of originals) {
+    expect(observe(candidate.sourceKey)).toBeNull();
+    expect(observe(candidate.sourceKey)).toBeNull();
+  }
+
+  expect(repo.get(next.id)?.stats).toMatchObject({
+    newCandidates: 10,
+    inspectedCandidates: 16,
+  });
+  expect(
+    storage.db.prepare('SELECT id FROM job_opportunities').all(),
+  ).toHaveLength(13);
+  expect(
+    storage.db.prepare('SELECT id FROM job_opportunity_sources').all(),
+  ).toHaveLength(13);
+  expect(
+    storage.db
+      .prepare('SELECT id FROM job_discovery_run_items WHERE run_id=?')
+      .all(next.id),
+  ).toHaveLength(13);
+
+  for (const [index, candidate] of originals.entries()) {
+    const after = opportunities.get(candidate.id);
+    const original = before[index];
+    expect(after).toEqual({
+      ...original,
+      lastSeenAt: observedAt,
+      latestSource: { ...original.latestSource, lastSeenAt: observedAt },
+      sources: original.sources.map((source) => ({
+        ...source,
+        lastSeenAt: observedAt,
+      })),
+    });
+    expect(
+      storage.db
+        .prepare(`SELECT admitted,outcome FROM job_discovery_run_items
+      WHERE run_id=? AND source_id=?`)
+        .get(next.id, candidate.sourceId),
+    ).toEqual({ admitted: 0, outcome: 'duplicate' });
+  }
 });

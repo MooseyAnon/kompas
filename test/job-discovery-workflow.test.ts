@@ -648,22 +648,26 @@ it('acknowledges once, completes collection, then verifies, extracts and matches
   });
 });
 
-it('processes only admitted candidates while retaining the rest of a collection', async () => {
+it('processes the highest-ranked candidate and retains lower-ranked observations', async () => {
   const many = structuredClone(collectionPage);
   many.structured!.content.blocks = [
     {
       type: 'list',
       ordered: false,
-      items: Array.from({ length: 30 }, (_, index) => ({
-        text: 'Software Intern Acme London 1 day ago',
-        links: [
-          {
-            text: 'Software Intern',
-            href: `https://uk.linkedin.com/jobs/view/${1234567 + index}`,
-          },
-          { text: 'Acme', href: 'https://www.linkedin.com/company/acme' },
-        ],
-      })),
+      items: Array.from({ length: 30 }, (_, index) => {
+        const title = index === 29 ? 'Software Intern' : 'Retail Assistant';
+
+        return {
+          text: `${title} Acme London 1 day ago`,
+          links: [
+            {
+              text: title,
+              href: `https://uk.linkedin.com/jobs/view/${1234567 + index}`,
+            },
+            { text: 'Acme', href: 'https://www.linkedin.com/company/acme' },
+          ],
+        };
+      }),
     },
   ];
   const { inference, generate } = model();
@@ -688,11 +692,14 @@ it('processes only admitted candidates while retaining the rest of a collection'
   expect(service.get({ id: run.id }).stats).toMatchObject({
     inspectedCandidates: 30,
     newCandidates: 1,
+    targetedSearches: 2,
     targetedPagesRead: 1,
     extractions: 1,
   });
   expect(generate).toHaveBeenCalledTimes(7);
-  expect(service.candidates({ id: run.id })).toHaveLength(1);
+  expect(service.candidates({ id: run.id })).toMatchObject([
+    { title: 'Software Intern', sourceKey: String(1234567 + 29) },
+  ]);
   expect(service.matches({ id: run.id })).toMatchObject([
     { status: 'unscored' },
   ]);

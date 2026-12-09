@@ -704,6 +704,7 @@ it('owns full-board reuse at the coordinator lifecycle and releases it on comple
     [],
     transport,
     (config) => {
+      config.intent.targetRoles = ['Software Intern', 'Developer Intern'];
       config.query.maxQueries = 1;
     },
     inference,

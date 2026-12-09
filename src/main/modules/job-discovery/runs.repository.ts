@@ -23,6 +23,7 @@ import {
 import type { CandidateObservation } from './collection';
 import { jobReference } from '../web/job-reference';
 import { Companies } from './companies';
+import { scoreCandidateRelevance } from './candidate-relevance';
 
 type ApplicationMatch = { id: string; applied: boolean } | null;
 
@@ -95,6 +96,10 @@ export interface ObservedIdentity {
 
 export interface BacklogCandidate extends ObservedIdentity {
   previouslyCollected: boolean;
+}
+
+interface BacklogSource extends BacklogCandidate {
+  title: string | null;
 }
 
 type WorkflowEvidence = {
@@ -403,16 +408,39 @@ export class DiscoveryRunsRepository {
     });
   }
 
-  /** Membership is search-scoped; eligibility and identity remain profile-wide. */
+  /**
+   * Rank the full eligible backlog before admission spends any budget.
+   * Membership is search-scoped; eligibility and identity remain profile-wide.
+   */
   eligibleBacklog(run: DiscoveryRun): BacklogCandidate[] {
     const seen = new Set<string>();
 
-    return this.backlogSources(run).filter((candidate) => {
+    const eligible = this.backlogSources(run).filter((candidate) => {
       if (seen.has(candidate.opportunityId)) return false;
 
       seen.add(candidate.opportunityId);
       return this.eligibleOpportunity(candidate.opportunityId, run);
     });
+
+    const ranked = eligible.map((candidate, backlogIndex) => ({
+      candidate,
+      backlogIndex,
+      score: scoreCandidateRelevance(
+        candidate.title,
+        run.configSnapshot.intent,
+      ),
+    }));
+
+    ranked.sort(
+      (left, right) =>
+        right.score - left.score || left.backlogIndex - right.backlogIndex,
+    );
+
+    return ranked.map(({ candidate }) => ({
+      sourceId: candidate.sourceId,
+      opportunityId: candidate.opportunityId,
+      previouslyCollected: candidate.previouslyCollected,
+    }));
   }
 
   /** Recheck membership and lifecycle atomically before spending one slot. */
@@ -1132,9 +1160,9 @@ export class DiscoveryRunsRepository {
   }
 
   /** Oldest search observation wins; rowid breaks same-timestamp ties. */
-  private backlogSources(run: DiscoveryRun): BacklogCandidate[] {
+  private backlogSources(run: DiscoveryRun): BacklogSource[] {
     const rows = this.db
-      .prepare(`SELECT s.id AS source_id, s.opportunity_id,
+      .prepare(`SELECT s.id AS source_id, s.opportunity_id, o.title,
           max(r.id<>?) AS previously_collected
         FROM job_discovery_runs r
         JOIN job_discovery_run_items i ON i.run_id=r.id
@@ -1147,12 +1175,14 @@ export class DiscoveryRunsRepository {
       .all(run.id, run.savedSearchId) as Array<{
       source_id: string;
       opportunity_id: string;
+      title: string | null;
       previously_collected: number;
     }>;
 
     return rows.map((row) => ({
       sourceId: row.source_id,
       opportunityId: row.opportunity_id,
+      title: row.title,
       previouslyCollected: !!row.previously_collected,
     }));
   }

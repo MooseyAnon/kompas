@@ -378,6 +378,7 @@ describe('recorded collection evidence', () => {
         async () => rendered,
       );
       const search = saved();
+      search.config.intent.targetRoles = ['Software Engineer', 'Data Analyst'];
       search.config.query.maxQueries = 1;
       search.config.run.maxCollectionPages = 1;
       searches.update({ id: search.id, config: search.config });
@@ -429,7 +430,7 @@ afterEach(() => {
 function saved(maxNewCandidates = 10) {
   const config = newJobDiscoveryConfiguration();
   config.name = 'Internships';
-  config.intent.targetRoles = ['Engineering Intern'];
+  config.intent.targetRoles = ['Engineer Intern'];
   config.run.maxNewCandidates = maxNewCandidates;
   return searches.create({ config });
 }
@@ -510,6 +511,97 @@ function observations(savedSearchId: string) {
 }
 
 describe('one bounded discovery execution', () => {
+  it.each(['direct', 'collection'] as const)(
+    'persists all %s titles and ranks admission using the run snapshot',
+    async (route) => {
+      const config = newJobDiscoveryConfiguration();
+      config.name = 'Retail';
+      config.intent.targetRoles = ['Software Engineer'];
+      config.intent.keywords = ['Data'];
+      config.query.maxQueries = 1;
+      config.run.maxNewCandidates = 2;
+
+      const search = searches.create({ config });
+      const titles = [
+        'Retail Intern',
+        'Data Analyst',
+        'Software Engineer Intern',
+        'Software Engineer',
+      ];
+      const hits = titles.map((title, index) => ({
+        title,
+        url: `https://uk.linkedin.com/jobs/view/${1000000 + index}`,
+        rank: index + 1,
+      }));
+      const collected = page('linkedin');
+      collected.html = `<main>${hits
+        .map(
+          (item) => `
+        <div class="base-card base-search-card job-search-card">
+          <a class="base-card__full-link" href="${item.url}"></a>
+          <h3 class="base-search-card__title">${item.title}</h3>
+          <h4 class="base-search-card__subtitle">Acme</h4>
+          <span class="job-search-card__location">London</span>
+        </div>`,
+        )
+        .join('')}</main>`;
+
+      const web = fakeWeb(
+        async () =>
+          route === 'direct'
+            ? { providerId: 'test', results: hits }
+            : result(fixture.linkedin.url),
+        async () => collected,
+      );
+      const runs = new DiscoveryRunsService(repo, searches, undefined, web);
+      const run = runs.start({ savedSearchId: search.id });
+
+      searches.update({
+        id: search.id,
+        config: {
+          ...config,
+          intent: { ...config.intent, targetRoles: ['Retail'], keywords: [] },
+        },
+      });
+
+      const done = await runs.execute({ id: run.id });
+      expect(done.status).toBe('completed');
+      expect(done.stats).toMatchObject({
+        inspectedCandidates: 4,
+        collectedCandidates: 4,
+        newCandidates: 2,
+      });
+      expect(
+        runs
+          .candidates({ id: run.id })
+          .map((item) => item.title)
+          .sort(),
+      ).toEqual(titles.slice(2).sort());
+
+      const persisted = observations(search.id);
+      expect(persisted.map((item) => item.title)).toEqual(titles);
+      expect(persisted[0]).toMatchObject({
+        title: 'Retail Intern',
+        admitted: 0,
+        outcome: 'skipped',
+      });
+      expect(
+        storage.db.prepare('SELECT id FROM job_opportunities').all(),
+      ).toHaveLength(4);
+      expect(
+        storage.db.prepare('SELECT id FROM job_opportunity_sources').all(),
+      ).toHaveLength(4);
+
+      if (route === 'collection') {
+        expect(persisted[0]).toMatchObject({
+          company: 'Acme',
+          location: 'London',
+          collection_url: fixture.linkedin.url,
+        });
+      }
+    },
+  );
+
   it('admits exactly 10 of 60 entries, persists evidence before completion and survives restart', async () => {
     const many = structuredClone(page('linkedin'));
     many.structured!.content.blocks = [

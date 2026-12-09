@@ -1,5 +1,6 @@
 import type { PageReadResult } from '../../../shared/contracts';
 import type { WebService } from '../web/web.service';
+import { AtsRetrievalError, type AtsTransport } from './ats-transport';
 
 type SmokeWeb = Pick<WebService, 'search' | 'readPage' | 'searchProgress'>;
 type SearchOptions = Parameters<WebService['search']>[1];
@@ -10,6 +11,11 @@ const OTHER_LISTING_URL =
   'https://uk.linkedin.com/jobs/view/data-analyst-7654322';
 const CANONICAL_URL = 'https://boards.greenhouse.io/acme/jobs/3456789';
 const SLOW_SEARCH_DELAY_MS = 8000;
+
+/** Keep canonical resolution on the fixture's browser fallback, without I/O. */
+export const discoverySmokeAtsTransport: AtsTransport = async () => {
+  throw new AtsRetrievalError('ATS_OFFLINE_FIXTURE_MISS');
+};
 
 function canonicalPage(): PageReadResult {
   const text =

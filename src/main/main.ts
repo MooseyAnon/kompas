@@ -46,6 +46,7 @@ import { JsonlLogger } from './modules/telemetry/jsonl-log';
 import { TelemetryRepository } from './modules/telemetry/telemetry.repository';
 import { TelemetryService } from './modules/telemetry/telemetry.service';
 import { createDefaultWebService } from './modules/web/composition';
+import { createDiscoveryDependencies } from './discovery-dependencies';
 import { windowChromeFor } from './window-chrome';
 import {
   buildFailure,
@@ -594,6 +595,7 @@ function createMainDispatcher(
     inference: { service: inference.service, devActions: inference.devActions },
     audioTranscription,
     web,
+    jobDiscovery: createDiscoveryDependencies(web),
     maintenance,
   });
 }

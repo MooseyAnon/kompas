@@ -52,7 +52,7 @@ import { RecordingService } from '../modules/audio/audio.service';
 import { createAudioModule } from '../modules/audio/audio.module';
 import { createWebModule } from '../modules/web/web.module';
 import type { WebService } from '../modules/web/web.service';
-import { discoverySmokeWeb } from '../modules/job-discovery/smoke-web';
+import type { AtsTransport } from '../modules/job-discovery/ats-transport';
 import { TranscriptionRepository } from '../modules/audio/stt/transcription.repository';
 import { TranscriptionService } from '../modules/audio/stt/transcription.service';
 import {
@@ -111,6 +111,13 @@ export interface AppServices {
    * registered. It needs no durable storage, so it is independent of `storage`.
    */
   web?: WebService;
+
+  /** Discovery-specific adapters; defaults to the shared Web service. */
+  jobDiscovery?: {
+    web: Pick<WebService, 'search' | 'readPage' | 'searchProgress'>;
+
+    atsTransport?: AtsTransport;
+  };
 
   maintenance?: {
     dataDir: string;
@@ -313,20 +320,16 @@ function registerDiscoveryModule(
   applications: ApplicationsService | undefined,
 ): void {
   const runs = new DiscoveryRunsRepository(storage.db);
-  const useSmokeFixture =
-    process.env.CAREER_SMOKE === '1' &&
-    process.env.CW_DISCOVERY_FIXTURE === '1';
   const discoveryRuns = new DiscoveryRunsService(
     runs,
     searches,
     undefined,
-    useSmokeFixture
-      ? discoverySmokeWeb(process.env.CW_DISCOVERY_FIXTURE_JOBS === '1')
-      : services.web,
+    services.jobDiscovery?.web ?? services.web,
     new DiscoveryIdentityService(runs, applications),
     services.inference?.service,
     identity,
     applications,
+    services.jobDiscovery?.atsTransport,
   );
   services.maintenance?.registerBusy(() => discoveryRuns.isActive());
   modules.push(

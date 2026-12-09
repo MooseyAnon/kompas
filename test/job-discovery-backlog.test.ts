@@ -159,6 +159,180 @@ it('isolates saved-search membership while sharing profile-wide opportunity iden
   ).toHaveLength(6);
 });
 
+it('does not retroactively filter existing backlog titles', async () => {
+  const search = saved(1);
+  const prior = seed(search.id, [0]);
+  storage.db
+    .prepare('UPDATE job_opportunities SET title=? WHERE id=?')
+    .run('Retail Assistant', prior.identities[0].opportunityId);
+
+  const { runs, search: broad } = service();
+  const run = runs.start({ savedSearchId: search.id });
+  const done = await runs.execute({ id: run.id });
+
+  expect(broad).not.toHaveBeenCalled();
+  expect(done.stats.admittedFromPreviousBacklog).toBe(1);
+  expect(runs.candidates({ id: run.id })[0].title).toBe('Retail Assistant');
+});
+
+it('ranks the full eligible backlog before spending the admission budget', async () => {
+  const search = saved(2);
+  const config = structuredClone(search.config);
+  config.intent.targetRoles = ['Software Engineer'];
+  config.intent.keywords = ['Python'];
+  searches.update({ id: search.id, config });
+
+  const prior = seed(search.id, [0, 1, 2, 3, 4, 5]);
+  const titles = [
+    'Retail Assistant',
+    'Engineering Technician',
+    'Python Developer',
+    'Software Engineer Intern',
+    'SOFTWARE ENGINEER',
+    'Software Engineer',
+  ];
+
+  titles.forEach((title, index) => {
+    storage.db
+      .prepare('UPDATE job_opportunities SET title=? WHERE id=?')
+      .run(title, prior.identities[index].opportunityId);
+  });
+
+  const { runs, search: broad } = service();
+  const run = runs.start({ savedSearchId: search.id });
+  const ranked = repo.eligibleBacklog(run);
+
+  expect(ranked.map((candidate) => candidate.sourceId)).toEqual(
+    [4, 5, 3, 2, 1, 0].map((index) => prior.identities[index].sourceId),
+  );
+
+  const admit = vi.spyOn(repo, 'admit');
+  const done = await runs.execute({ id: run.id });
+
+  expect(broad).not.toHaveBeenCalled();
+  expect(admit.mock.calls.map(([, sourceId]) => sourceId)).toEqual(
+    prior.identities.slice(4).map((identity) => identity.sourceId),
+  );
+  expect(done.stats).toMatchObject({
+    eligibleBacklogAtStart: 6,
+    newCandidates: 2,
+    admittedFromPreviousBacklog: 2,
+    inspectedCandidates: 0,
+  });
+});
+
+it('preserves tied backlog order and admits zero scores with missing metadata', async () => {
+  const search = saved(3);
+  const prior = seed(search.id, [0, 1]);
+
+  storage.db
+    .prepare(`UPDATE job_opportunities
+      SET title=?, company=NULL, location=NULL WHERE id=?`)
+    .run('Product Designer', prior.identities[0].opportunityId);
+  storage.db
+    .prepare('UPDATE job_opportunities SET title=? WHERE id=?')
+    .run('Retail Assistant', prior.identities[1].opportunityId);
+
+  const { runs, search: broad } = service();
+  const run = runs.start({ savedSearchId: search.id });
+  const current = repo.observe(
+    run.id,
+    { ...observation(2), title: 'Office Assistant' },
+    NOW,
+  )!;
+  const expected = [...prior.identities, current].map(
+    (identity) => identity.sourceId,
+  );
+
+  expect(
+    repo.eligibleBacklog(run).map((candidate) => candidate.sourceId),
+  ).toEqual(expected);
+
+  const admit = vi.spyOn(repo, 'admit');
+  const done = await runs.execute({ id: run.id });
+
+  expect(broad).not.toHaveBeenCalled();
+  expect(admit.mock.calls.map(([, sourceId]) => sourceId)).toEqual(expected);
+  expect(done.stats).toMatchObject({
+    newCandidates: 3,
+    admittedFromPreviousBacklog: 2,
+    admittedFromNewBacklog: 1,
+  });
+});
+
+it('admits a more relevant new observation before older backlog', async () => {
+  const search = saved(2);
+  const prior = seed(search.id, [0]);
+  const broad = vi.fn(async () => ({
+    providerId: 'fixture',
+    results: [
+      {
+        title: 'Retail Assistant',
+        url: observation(10).discoveredUrl,
+        rank: 1,
+      },
+      { title: 'Engineer', url: observation(11).discoveredUrl, rank: 2 },
+    ],
+  }));
+  const { readPage } = service();
+  const runs = new DiscoveryRunsService(repo, searches, () => new Date(NOW), {
+    search: broad,
+    readPage,
+  });
+  const admit = vi.spyOn(repo, 'admit');
+  const run = runs.start({ savedSearchId: search.id });
+  const done = await runs.execute({ id: run.id });
+  const exact = runs
+    .candidates({ id: run.id })
+    .find((candidate) => candidate.title === 'Engineer')!;
+
+  expect(broad).toHaveBeenCalledOnce();
+  expect(admit.mock.calls.map(([, sourceId]) => sourceId)).toEqual([
+    exact.sourceId,
+    prior.identities[0].sourceId,
+  ]);
+  expect(done.stats).toMatchObject({
+    eligibleBacklogAtStart: 1,
+    collectedCandidates: 2,
+    newCandidates: 2,
+    admittedFromPreviousBacklog: 1,
+    admittedFromNewBacklog: 1,
+    broadCollectionExecuted: true,
+  });
+});
+
+it('recalculates backlog ranking from each run snapshot after search edits', () => {
+  const search = saved(1);
+  const prior = seed(search.id, [0, 1]);
+
+  storage.db
+    .prepare('UPDATE job_opportunities SET title=? WHERE id=?')
+    .run('Python Developer', prior.identities[1].opportunityId);
+
+  const { runs } = service();
+  const first = runs.start({ savedSearchId: search.id });
+  expect(
+    repo.eligibleBacklog(first).map((candidate) => candidate.sourceId),
+  ).toEqual(prior.identities.map((identity) => identity.sourceId));
+
+  const config = structuredClone(search.config);
+  config.intent.targetRoles = ['Analyst'];
+  config.intent.keywords = ['Python'];
+  searches.update({ id: search.id, config });
+
+  expect(
+    repo.eligibleBacklog(first).map((candidate) => candidate.sourceId),
+  ).toEqual(prior.identities.map((identity) => identity.sourceId));
+  repo.finish(first.id, 'completed', NOW);
+
+  const second = runs.start({ savedSearchId: search.id });
+  expect(
+    repo.eligibleBacklog(second).map((candidate) => candidate.sourceId),
+  ).toEqual(
+    [...prior.identities].reverse().map((identity) => identity.sourceId),
+  );
+});
+
 it('uses current eligibility, deduplicates aliases, and rechecks before consuming capacity', () => {
   const search = saved(2);
   const prior = seed(search.id, [0, 1, 2, 3, 4]);

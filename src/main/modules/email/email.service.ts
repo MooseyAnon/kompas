@@ -31,6 +31,7 @@ import type {
 } from '../telemetry/telemetry.service';
 import type {
   EmailAccountContext,
+  EmailConnection,
   EmailConnector,
   EmailOperationContext,
 } from './connector';
@@ -61,6 +62,44 @@ interface ActiveOperation {
   accountId?: string;
 }
 
+interface ConnectionAttempt {
+  account: EmailAccountContext;
+  connector?: EmailConnector;
+  rollbackStarted: boolean;
+  registrationCommitted: boolean;
+}
+
+interface DisconnectAttempt {
+  accountId?: string;
+  invalidationCommitted: boolean;
+}
+
+interface OperationExecution {
+  startedAt: number;
+  controller: AbortController;
+  context: EmailOperationContext;
+  cancel: () => void;
+  timer?: ReturnType<typeof setTimeout>;
+  onAbort?: () => void;
+}
+
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
+const UNAVAILABLE_FAILURE_CODES: readonly EmailErrorCode[] = [
+  'CONNECTION_FAILED',
+  'TIMEOUT',
+  'RATE_LIMITED',
+];
+
+const ACCOUNT_FAILURE_CODES: readonly EmailErrorCode[] = [
+  'AUTHENTICATION_FAILED',
+  'PERMISSION_DENIED',
+  'CONNECTION_FAILED',
+  'TIMEOUT',
+  'RATE_LIMITED',
+  'PROVIDER_ERROR',
+];
+
 const connectionSchema = z
   .object({
     accountKey: emailIdentifierSchema,
@@ -84,7 +123,23 @@ function validate<T>(
   return parsed.data;
 }
 
-/** In-process read-only facade. No implicit account or provider fallback. */
+function createOperationExecution(
+  options: EmailOperationOptions,
+  budget: number,
+): OperationExecution {
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  const deadline = Math.min(options.deadline ?? Infinity, startedAt + budget);
+
+  return {
+    startedAt,
+    controller,
+    context: { signal: controller.signal, deadline },
+    cancel: () => controller.abort(new EmailError('CANCELLED')),
+  };
+}
+
+/** In-process email facade; message operations are read-only. No fallback. */
 export class EmailService {
   private readonly connectors: EmailConnectorRegistry;
   private readonly accounts: EmailAccountRegistry;
@@ -105,11 +160,12 @@ export class EmailService {
     this.setupTimeoutMs = deps.setupTimeoutMs ?? EMAIL_LIMITS.setupTimeoutMs;
 
     for (const budget of [this.operationTimeoutMs, this.setupTimeoutMs]) {
-      if (
+      const invalidBudget =
         !Number.isSafeInteger(budget) ||
         budget <= 0 ||
-        budget > 2_147_483_647
-      ) {
+        budget > MAX_TIMER_DELAY_MS;
+
+      if (invalidBudget) {
         throw new EmailError('INVALID_QUERY');
       }
     }
@@ -131,74 +187,24 @@ export class EmailService {
     input: EmailConnectRequest,
     options: EmailOperationOptions = {},
   ): Promise<EmailAccount> {
-    const account = { accountId: crypto.randomUUID() };
-    let connector: EmailConnector | undefined;
-    let rollbackStarted = false;
+    const attempt: ConnectionAttempt = {
+      account: { accountId: crypto.randomUUID() },
+      rollbackStarted: false,
+      registrationCommitted: false,
+    };
 
     try {
       return await this.execute(
         'accounts.connect',
         options,
-        async (ctx) => {
-          const request = validate(
-            emailConnectRequestSchema,
-            input,
-            'INVALID_QUERY',
-          );
-
-          connector = this.connectors.get(request.connectorId);
-          const selected = connector;
-          const pending = selected.connect(account, request.setup, ctx);
-
-          // An uncooperative adapter cannot publish late data/registration. Also
-          // retry idempotent rollback if it creates state after initial rollback.
-          const cleanupLateSetup = () => {
-            if (ctx.signal.aborted && rollbackStarted) {
-              void this.rollback(selected, account);
-            }
-          };
-
-          void pending.then(cleanupLateSetup, cleanupLateSetup);
-
-          const connection = validate(
-            connectionSchema,
-            await pending,
-            'PROVIDER_ERROR',
-          );
-
-          this.checkActive(ctx);
-
-          const registered = validate(
-            emailAccountSchema,
-            {
-              id: account.accountId,
-              connectorId: selected.id,
-              emailAddress: connection.emailAddress,
-              ...(connection.displayName === undefined
-                ? {}
-                : { displayName: connection.displayName }),
-              status: connection.status,
-              createdAt: new Date().toISOString(),
-            },
-            'PROVIDER_ERROR',
-          );
-
-          this.accounts.add({
-            account: registered,
-            accountKey: connection.accountKey,
-            usable: true,
-          });
-
-          return registered;
-        },
+        (ctx) => this.connectAccount(input, attempt, ctx),
         this.setupTimeoutMs,
       );
     } catch (error) {
-      this.accounts.remove(account.accountId);
+      const rollback = this.rollbackConnection(attempt);
 
-      if (connector) {
-        rollbackStarted = true;
-        await this.rollback(connector, account);
+      if (rollback) {
+        await rollback;
       }
 
       throw error;
@@ -209,42 +215,19 @@ export class EmailService {
     input: EmailAccountRequest,
     options: EmailOperationOptions = {},
   ): Promise<void> {
-    let claimedId: string | undefined;
+    const attempt: DisconnectAttempt = { invalidationCommitted: false };
 
     try {
-      await this.execute('accounts.disconnect', options, async (ctx) => {
-        const { accountId } = validate(
-          emailAccountRequestSchema,
-          input,
-          'INVALID_QUERY',
-        );
-        const entry = this.requireAccount(accountId);
-
-        if (this.disconnecting.has(accountId)) {
-          throw new EmailError('CONFLICT');
-        }
-
-        this.disconnecting.add(accountId);
-        claimedId = accountId;
-        this.accounts.update({ ...entry, usable: false });
-        this.cancelAccount(accountId);
-
-        await this.connectors
-          .get(entry.account.connectorId)
-          .disconnect({ accountId }, ctx);
-
-        this.checkActive(ctx);
-        this.accounts.remove(accountId);
-      });
+      await this.execute('accounts.disconnect', options, (ctx) =>
+        this.disconnectAccount(input, attempt, ctx),
+      );
     } catch (error) {
-      if (claimedId) {
-        this.updateFailure(claimedId, safeEmailError(error), false);
-      }
+      this.recordDisconnectFailure(attempt, error);
 
       throw error;
     } finally {
-      if (claimedId) {
-        this.disconnecting.delete(claimedId);
+      if (attempt.accountId) {
+        this.disconnecting.delete(attempt.accountId);
       }
     }
   }
@@ -380,7 +363,10 @@ export class EmailService {
           'PROVIDER_ERROR',
         );
 
-        if (message.accountId !== accountId || message.id !== messageId) {
+        const mismatchedIdentity =
+          message.accountId !== accountId || message.id !== messageId;
+
+        if (mismatchedIdentity) {
           throw new EmailError('PROVIDER_ERROR');
         }
 
@@ -404,31 +390,186 @@ export class EmailService {
     this.disposal = this.execute(
       'dispose',
       {},
-      async () => {
-        const results = await Promise.allSettled(
-          this.connectors
-            .list()
-            .map((connector) =>
-              this.execute(
-                'connector.dispose',
-                {},
-                (ctx) => connector.dispose(ctx),
-                this.operationTimeoutMs,
-                true,
-              ),
-            ),
-        );
-        const failed = results.find((result) => result.status === 'rejected');
-
-        if (failed?.status === 'rejected') {
-          throw failed.reason;
-        }
-      },
+      () => this.disposeConnectors(),
       this.operationTimeoutMs,
       true,
     );
 
     return this.disposal;
+  }
+
+  private async connectAccount(
+    input: EmailConnectRequest,
+    attempt: ConnectionAttempt,
+    ctx: EmailOperationContext,
+  ): Promise<EmailAccount> {
+    const request = validate(emailConnectRequestSchema, input, 'INVALID_QUERY');
+    const connector = this.connectors.get(request.connectorId);
+    attempt.connector = connector;
+
+    const pending = connector.connect(attempt.account, request.setup, ctx);
+
+    // Retry idempotent rollback if an aborted adapter creates state late.
+    const cleanupLateSetup = () => {
+      if (ctx.signal.aborted && attempt.rollbackStarted) {
+        void this.rollbackSetup(connector, attempt.account);
+      }
+    };
+
+    void pending.then(cleanupLateSetup, cleanupLateSetup);
+
+    const connection = validate(
+      connectionSchema,
+      await pending,
+      'PROVIDER_ERROR',
+    );
+
+    this.checkActive(ctx);
+
+    const metadata = this.registerAccount(
+      attempt.account.accountId,
+      connector.id,
+      connection,
+    );
+    attempt.registrationCommitted = true;
+
+    return metadata;
+  }
+
+  private registerAccount(
+    accountId: string,
+    connectorId: string,
+    connection: EmailConnection,
+  ): EmailAccount {
+    const metadata = validate(
+      emailAccountSchema,
+      {
+        id: accountId,
+        connectorId,
+        emailAddress: connection.emailAddress,
+        ...(connection.displayName === undefined
+          ? {}
+          : { displayName: connection.displayName }),
+        status: connection.status,
+        createdAt: new Date().toISOString(),
+      },
+      'PROVIDER_ERROR',
+    );
+
+    this.accounts.add({
+      account: metadata,
+      accountKey: connection.accountKey,
+      usable: true,
+    });
+
+    return metadata;
+  }
+
+  private rollbackConnection(
+    attempt: ConnectionAttempt,
+  ): Promise<void> | undefined {
+    if (attempt.registrationCommitted) {
+      try {
+        this.accounts.remove(attempt.account.accountId);
+      } catch (persistenceError) {
+        // Retain credentials if a late deadline/cancellation committed an
+        // account whose durable registration cannot be removed.
+        throw safeEmailError(persistenceError);
+      }
+    }
+
+    if (attempt.connector) {
+      attempt.rollbackStarted = true;
+
+      return this.rollbackSetup(attempt.connector, attempt.account);
+    }
+
+    return undefined;
+  }
+
+  private async rollbackSetup(
+    connector: EmailConnector,
+    account: EmailAccountContext,
+  ): Promise<void> {
+    try {
+      await this.execute(
+        'accounts.rollback',
+        {},
+        (ctx) => connector.abortConnect(account, ctx),
+        this.operationTimeoutMs,
+        true,
+      );
+    } catch {
+      // Telemetry records cleanup failure; preserve the original setup error.
+    }
+  }
+
+  private async disconnectAccount(
+    input: EmailAccountRequest,
+    attempt: DisconnectAttempt,
+    ctx: EmailOperationContext,
+  ): Promise<void> {
+    const { accountId } = validate(
+      emailAccountRequestSchema,
+      input,
+      'INVALID_QUERY',
+    );
+    const entry = this.requireAccount(accountId);
+
+    if (this.disconnecting.has(accountId)) {
+      throw new EmailError('CONFLICT');
+    }
+
+    this.disconnecting.add(accountId);
+    attempt.accountId = accountId;
+
+    this.accounts.update({ ...entry, usable: false });
+    attempt.invalidationCommitted = true;
+
+    this.cancelAccount(accountId);
+
+    const connector = this.connectors.get(entry.account.connectorId);
+    await connector.disconnect({ accountId }, ctx);
+
+    this.checkActive(ctx);
+    this.accounts.remove(accountId);
+  }
+
+  private recordDisconnectFailure(
+    attempt: DisconnectAttempt,
+    error: unknown,
+  ): void {
+    if (!attempt.accountId || !attempt.invalidationCommitted) {
+      return;
+    }
+
+    try {
+      this.updateFailure(attempt.accountId, safeEmailError(error), false);
+    } catch (persistenceError) {
+      // Durable invalidation keeps cleanup retryable even if saving its final
+      // failure status is impossible.
+      throw safeEmailError(persistenceError);
+    }
+  }
+
+  private async disposeConnectors(): Promise<void> {
+    const pending = this.connectors
+      .list()
+      .map((connector) =>
+        this.execute(
+          'connector.dispose',
+          {},
+          (ctx) => connector.dispose(ctx),
+          this.operationTimeoutMs,
+          true,
+        ),
+      );
+    const results = await Promise.allSettled(pending);
+    const failed = results.find((result) => result.status === 'rejected');
+
+    if (failed?.status === 'rejected') {
+      throw failed.reason;
+    }
   }
 
   private requireAccount(id: string): EmailAccountRegistration {
@@ -476,11 +617,18 @@ export class EmailService {
   ): EmailPage {
     const page = validate(emailPageSchema, raw, 'PROVIDER_ERROR');
     const exceedsLimit = page.items.length > limit;
-    const hasInvalidItems = page.items.some(
-      (item, index) =>
-        item.accountId !== accountId ||
-        (index > 0 && page.items[index - 1].receivedAt < item.receivedAt),
-    );
+    const hasInvalidItems = page.items.some((item, index) => {
+      const belongsToAnotherAccount = item.accountId !== accountId;
+
+      if (belongsToAnotherAccount) {
+        return true;
+      }
+
+      const previousItem = page.items[index - 1];
+      const outOfOrder = index > 0 && previousItem.receivedAt < item.receivedAt;
+
+      return outOfOrder;
+    });
 
     if (exceedsLimit || hasInvalidItems) {
       throw new EmailError('PROVIDER_ERROR');
@@ -510,37 +658,25 @@ export class EmailService {
 
     if (error.code === 'AUTHENTICATION_FAILED') {
       state = 'reauthentication_required';
-    } else if (
-      ['CONNECTION_FAILED', 'TIMEOUT', 'RATE_LIMITED'].includes(error.code)
-    ) {
+    } else if (UNAVAILABLE_FAILURE_CODES.includes(error.code)) {
       state = 'unavailable';
     }
+
+    const status: EmailAccountStatus = {
+      state,
+      failureCategory: error.code,
+      lastCheckedAt: new Date().toISOString(),
+    };
 
     this.accounts.update({
       ...entry,
       usable,
-      account: {
-        ...entry.account,
-        status: {
-          state,
-          failureCategory: error.code,
-          lastCheckedAt: new Date().toISOString(),
-        },
-      },
+      account: { ...entry.account, status },
     });
   }
 
   private recordAccountFailure(accountId: string, error: EmailError): void {
-    if (
-      [
-        'AUTHENTICATION_FAILED',
-        'PERMISSION_DENIED',
-        'CONNECTION_FAILED',
-        'TIMEOUT',
-        'RATE_LIMITED',
-        'PROVIDER_ERROR',
-      ].includes(error.code)
-    ) {
+    if (ACCOUNT_FAILURE_CODES.includes(error.code)) {
       this.updateFailure(accountId, error, true);
     }
   }
@@ -563,23 +699,6 @@ export class EmailService {
     }
   }
 
-  private async rollback(
-    connector: EmailConnector,
-    account: EmailAccountContext,
-  ): Promise<void> {
-    try {
-      await this.execute(
-        'accounts.rollback',
-        {},
-        (ctx) => connector.abortConnect(account, ctx),
-        this.operationTimeoutMs,
-        true,
-      );
-    } catch {
-      // Failure is safely observable; the provisional account is never exposed.
-    }
-  }
-
   private async execute<T>(
     operation: string,
     options: EmailOperationOptions,
@@ -587,68 +706,20 @@ export class EmailService {
     budget: number = this.operationTimeoutMs,
     allowDisposed = false,
   ): Promise<T> {
-    const started = Date.now();
-    const controller = new AbortController();
-    const deadline = Math.min(options.deadline ?? Infinity, started + budget);
-    const ctx = { signal: controller.signal, deadline };
-    const cancel = () => controller.abort(new EmailError('CANCELLED'));
-
+    const execution = createOperationExecution(options, budget);
+    const { context, controller, startedAt } = execution;
     let failure: EmailError | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let onAbort: (() => void) | undefined;
 
     try {
-      if (this.disposed && !allowDisposed) {
-        throw new EmailError('CANCELLED');
-      }
+      const aborted = this.startOperation(execution, options, allowDisposed);
+      const result = await Promise.race([run(context), aborted]);
 
-      if (!Number.isFinite(deadline)) {
-        throw new EmailError('INVALID_QUERY');
-      }
-
-      options.signal?.addEventListener('abort', cancel, { once: true });
-
-      if (options.signal?.aborted) {
-        cancel();
-      }
-
-      if (deadline <= started) {
-        controller.abort(new EmailError('TIMEOUT'));
-      }
-
-      this.checkActive(ctx);
-      this.active.set(ctx, { controller });
-
-      const aborted = new Promise<never>((_, reject) => {
-        onAbort = () => reject(safeEmailError(controller.signal.reason));
-        controller.signal.addEventListener('abort', onAbort, { once: true });
-      });
-
-      timer = setTimeout(
-        () => controller.abort(new EmailError('TIMEOUT')),
-        Math.max(0, deadline - Date.now()),
-      );
-
-      const result = await Promise.race([run(ctx), aborted]);
-
-      this.checkActive(ctx);
+      this.checkActive(context);
 
       return result;
     } catch (error) {
       failure = safeEmailError(error);
-
-      const accountId = this.active.get(ctx)?.accountId;
-      // Active tests report timeouts; cancelled reads leave cached status alone.
-      const shouldRecordFailure =
-        !ctx.signal.aborted || operation === 'accounts.test';
-
-      if (
-        accountId &&
-        shouldRecordFailure &&
-        this.accounts.get(accountId)?.usable
-      ) {
-        this.recordAccountFailure(accountId, failure);
-      }
+      failure = this.recordOperationFailure(operation, context, failure);
 
       // A timeout detected after synchronous work must also abort the adapter.
       if (failure.code === 'TIMEOUT') {
@@ -657,16 +728,96 @@ export class EmailService {
 
       throw failure;
     } finally {
-      clearTimeout(timer);
-      options.signal?.removeEventListener('abort', cancel);
-
-      if (onAbort) {
-        controller.signal.removeEventListener('abort', onAbort);
-      }
-
-      this.active.delete(ctx);
-      this.recordOperation(operation, started, failure);
+      this.finishOperation(execution, options);
+      this.recordOperation(operation, startedAt, failure);
     }
+  }
+
+  private startOperation(
+    execution: OperationExecution,
+    options: EmailOperationOptions,
+    allowDisposed: boolean,
+  ): Promise<never> {
+    const { context, controller, startedAt, cancel } = execution;
+    const { signal, deadline } = context;
+
+    if (this.disposed && !allowDisposed) {
+      throw new EmailError('CANCELLED');
+    }
+
+    if (!Number.isFinite(deadline)) {
+      throw new EmailError('INVALID_QUERY');
+    }
+
+    options.signal?.addEventListener('abort', cancel, { once: true });
+
+    if (options.signal?.aborted) {
+      cancel();
+    }
+
+    if (deadline <= startedAt) {
+      controller.abort(new EmailError('TIMEOUT'));
+    }
+
+    this.checkActive(context);
+    this.active.set(context, { controller });
+
+    const aborted = new Promise<never>((_, reject) => {
+      const onAbort = () => reject(safeEmailError(signal.reason));
+      execution.onAbort = onAbort;
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+
+    execution.timer = setTimeout(
+      () => controller.abort(new EmailError('TIMEOUT')),
+      Math.max(0, deadline - Date.now()),
+    );
+
+    return aborted;
+  }
+
+  private finishOperation(
+    execution: OperationExecution,
+    options: EmailOperationOptions,
+  ): void {
+    const { context, cancel, timer, onAbort } = execution;
+
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', cancel);
+
+    if (onAbort) {
+      context.signal.removeEventListener('abort', onAbort);
+    }
+
+    this.active.delete(context);
+  }
+
+  private recordOperationFailure(
+    operation: string,
+    ctx: EmailOperationContext,
+    failure: EmailError,
+  ): EmailError {
+    const accountId = this.active.get(ctx)?.accountId;
+
+    // Active tests report timeouts; cancelled reads leave cached status alone.
+    const shouldRecordFailure =
+      !ctx.signal.aborted || operation === 'accounts.test';
+
+    if (
+      !accountId ||
+      !shouldRecordFailure ||
+      !this.accounts.get(accountId)?.usable
+    ) {
+      return failure;
+    }
+
+    try {
+      this.recordAccountFailure(accountId, failure);
+    } catch (persistenceError) {
+      return safeEmailError(persistenceError);
+    }
+
+    return failure;
   }
 
   private recordOperation(

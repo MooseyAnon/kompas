@@ -67,10 +67,78 @@ must actually cooperate with cancellation to release their underlying resources;
 the generic service can bound waiting and suppress late output, not forcibly
 terminate third-party code. A timed-out cleanup may need connector-owned recovery.
 
-The default registry is **memory-only**. Restart restoration, credential storage,
-real providers, application composition/shutdown wiring and authorised UI/IPC
-consumers are future integrations. A replacement registry must preserve atomic
-duplicate rejection and isolation. Shutdown must call `dispose`, not disconnect.
+The default registry is **memory-only**. Durable composition can inject
+`new SqliteEmailAccountRegistry(storage.db)` from `sqlite-account-registry.ts`
+after the normal database migrations. Shutdown must call `dispose`, not disconnect.
+Real providers, application composition/shutdown wiring and authorised UI/IPC
+consumers are future integrations.
+
+## Durable accounts and connector recovery
+
+Migration `024_email_accounts.sql` (SQLite schema version 26) adds only safe
+registration metadata to the existing app database. The registry performs direct
+SQL reads/writes without an in-memory cache. SQL uniqueness constraints atomically
+reject duplicate IDs and `(connectorId, accountKey)` pairs, including updates.
+Insertion order survives reopening; returned values are independently parsed
+copies. No credentials, setup payloads, sessions or message data belong here.
+The constructor validates all existing rows and fails safely on missing schema or
+malformed metadata, without resetting data. Registry errors use the existing
+`EmailError` categories (`CONFLICT`, `ACCOUNT_NOT_FOUND`, `PROVIDER_ERROR`);
+retrieval contracts and API version remain unchanged.
+
+```ts
+const accounts = new SqliteEmailAccountRegistry(storage.db);
+const email = new EmailService({
+  accounts,
+  connectors: new EmailConnectorRegistry([connector]),
+});
+```
+
+Reopening restores stable identity, last-known status and usability only, without
+network/authentication calls or a new connected status. The connector must restore
+its own private context using those stable IDs and the secure-storage module.
+Missing credentials/connectors must produce a safe error for the selected ID;
+never substitute another account. No connector restoration is implemented here.
+
+Registration failure still invokes bounded `abortConnect`; a failed atomic add
+does not require a registry removal first. If connect commits metadata but exceeds
+its deadline, the service tries to remove it before provisional cleanup. If that
+removal fails, it returns a safe failure and retains credentials for the durable,
+discoverable registration. The user can subsequently disconnect that account.
+
+Disconnect persists `usable: false` **before** cancelling work or invoking cleanup.
+Failed invalidation returns an error without deleting credentials. Cleanup/removal
+failures leave a non-usable registration for retry, including after restart or
+after credentials were already deleted. If saving the final failure status also
+fails, the earlier non-usable state remains durable with its prior cached status.
+Status-write failures are safely translated and never report successful tests.
+
+### Provisional-secret reconciliation for the next connector stage
+
+There is intentionally no generic secret enumeration. In 2.2 the connector should
+maintain an encrypted, connector-owned pending-setup index under a **known key**
+in its own namespace. Serialize index changes inside the connector:
+
+1. Journal the provisional account ID before writing its credential record.
+2. `connect` may write the secret under that ID; `abortConnect` idempotently
+   deletes only that provisional ID's record. A failed rollback leaves the index
+   entry for the next launch. Do not remove the index entry merely on returning
+   from connector `connect`: service registration has not yet committed.
+3. Before admitting any new setup at startup, read that index and compare IDs
+   with the durable registry. Retain matching registrations routed to this
+   connector; clean only absent provisional IDs in this connector's namespace.
+   Treat a mismatched connector ID as a recovery error, not permission to delete.
+4. Clear index entries only after successful reconciliation/cleanup. Preserve
+   entries on storage failure. Registered IDs can be removed from the pending
+   index while their credentials remain. Interrupted disconnects are represented
+   by non-usable registry rows and must remain available for explicit retry.
+
+This is a provisional connector-owned journal design, demonstrated with synthetic
+secrets in `test/email-account-registry.test.ts`; provider-specific implementation
+belongs to 2.2. No provider cleanup, new registry interface, automatic startup
+reconciliation or production reset wiring is added here. In 2.3, coordinate reset
+with secure-storage deletion explicitly: the current reset inventory does not
+include `secure-storage/` and must not be assumed to remove it.
 
 Errors are reconstructed as fixed-message `EmailError` instances with a common
 category, retryability and optional numeric retry delay. No raw cause is retained.

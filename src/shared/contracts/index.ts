@@ -16,6 +16,7 @@ export * from './inference';
 export * from './tools';
 export * from './audio';
 export * from './web';
+export * from './email';
 export * from './storage-maintenance';
 
 /**

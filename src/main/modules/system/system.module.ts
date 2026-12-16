@@ -5,8 +5,10 @@ import {
   systemPingOutputSchema,
   onboardingStatusInputSchema,
   onboardingStatusOutputSchema,
+  windowControlInputSchema,
+  windowControlOutputSchema,
 } from '../../../shared/contracts';
-import type { ModuleManifest } from '../../ipc/dispatcher';
+import { defineCommand, type ModuleManifest } from '../../ipc/dispatcher';
 import { SystemService } from './system.service';
 
 /** Build the statically-registered `system` module manifest (API major v1). */
@@ -30,6 +32,11 @@ export function createSystemModule(service: SystemService): ModuleManifest {
         output: onboardingStatusOutputSchema,
         handle: () => service.completeOnboarding(),
       },
+      'window.control': defineCommand({
+        input: windowControlInputSchema,
+        output: windowControlOutputSchema,
+        handle: (input) => service.controlWindow(input.action),
+      }),
     },
   };
 }

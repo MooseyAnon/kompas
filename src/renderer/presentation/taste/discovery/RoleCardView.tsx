@@ -1,3 +1,4 @@
+import { MousePointer2 } from 'lucide-react';
 import React from 'react';
 import starCharm from '../assets/star-charm.png';
 import starCircle from '../assets/star-circle.svg';
@@ -47,23 +48,26 @@ function Section({
   );
 }
 
-/** Sticker styles cycle so neighbouring requirements never match. */
-const STICKERS = ['burst', 'pink', 'blue', 'yellow'] as const;
+/** Below this a role is a stretch: the match badge turns orange. */
+const LOW_MATCH = 50;
+
+/**
+ * Sticker shapes cycle so neighbours never match: a starburst, a pill
+ * with a cursor, a tag with a dot and a cloud, each at its own angle.
+ */
+const STICKERS = ['burst', 'pink', 'blue', 'cloud'] as const;
 
 /** The big frosted-glass card for the role being shown. */
-export function RoleCardView({
-  card,
-  onViewFull,
-}: {
-  card: RoleCard;
-  onViewFull: () => void;
-}) {
+export function RoleCardView({ card }: { card: RoleCard }) {
   return (
     <article className="taste-role-card" aria-label={`${card.title} details`}>
       <div className="taste-role-glass" aria-hidden="true" />
 
       {card.matchPercent !== null && (
-        <p className="taste-match">
+        <p
+          className="taste-match"
+          data-low={card.matchPercent < LOW_MATCH ? 'true' : undefined}
+        >
           <span className="taste-match-value">{card.matchPercent}%</span> match
         </p>
       )}
@@ -97,7 +101,7 @@ export function RoleCardView({
           />
           <div className="taste-role-right">
             <Section
-              heading="What you’ll learn"
+              heading="What you’ll get"
               className="taste-role-learning"
               lines={card.learning}
               icon={starSquare}
@@ -108,14 +112,29 @@ export function RoleCardView({
               <h3>What they’re looking for</h3>
               {card.lookingFor.length ? (
                 <ul className="taste-stickers">
-                  {card.lookingFor.map((skill, index) => (
-                    <li
-                      key={skill}
-                      className={`taste-sticker taste-sticker-${STICKERS[index % STICKERS.length]}`}
-                    >
-                      {skill}
-                    </li>
-                  ))}
+                  {card.lookingFor.map((skill, index) => {
+                    const shape = STICKERS[index % STICKERS.length];
+                    return (
+                      <li
+                        key={skill}
+                        className={`taste-sticker taste-sticker-${shape}`}
+                      >
+                        {shape === 'pink' && (
+                          <MousePointer2
+                            className="taste-sticker-icon"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {shape === 'blue' && (
+                          <span
+                            className="taste-sticker-dot"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{skill}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <p className="taste-role-empty">
@@ -125,10 +144,6 @@ export function RoleCardView({
             </section>
           </div>
         </div>
-
-        <button type="button" className="taste-view-full" onClick={onViewFull}>
-          View full role
-        </button>
       </div>
     </article>
   );

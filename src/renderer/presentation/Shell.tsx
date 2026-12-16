@@ -4,6 +4,7 @@ import { type Destination } from '../app/destinations';
 import { shellPlatform } from '../app/platform';
 import { Page } from '../pages/Page';
 import { CommandPalette } from './CommandPalette';
+import { takeClassicStart } from './taste/theme';
 import { MeadowScene, type SceneDensity } from './meadow/MeadowScene';
 import './Shell.css';
 
@@ -14,7 +15,9 @@ export function Shell({
   Scene?: React.ComponentType<{ density: SceneDensity }>;
   companion?: React.ReactNode;
 }) {
-  const [destination, setDestination] = useState<Destination>('home');
+  const [destination, setDestination] = useState<Destination>(
+    () => takeClassicStart() ?? 'home',
+  );
   const [paletteOpen, setPaletteOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);

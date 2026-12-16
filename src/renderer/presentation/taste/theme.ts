@@ -36,3 +36,25 @@ export function onThemeChange(listener: (theme: ThemeName) => void) {
   window.addEventListener(CHANGE_EVENT, handle);
   return () => window.removeEventListener(CHANGE_EVENT, handle);
 }
+
+/** Classic pages Taste can hand over to. */
+export type ClassicPage = 'settings' | 'profile' | 'jobs';
+
+/** Where the classic view opens when Taste hands over to it. */
+let classicStart: ClassicPage | null = null;
+
+/**
+ * Leaves Taste for the classic view, optionally on a given page (for
+ * editing that Taste doesn't do itself yet).
+ */
+export function openClassic(at: ClassicPage | null = null): void {
+  classicStart = at;
+  saveTheme('meadow');
+}
+
+/** The page the classic view should open on, once. */
+export function takeClassicStart(): ClassicPage | null {
+  const start = classicStart;
+  classicStart = null;
+  return start;
+}

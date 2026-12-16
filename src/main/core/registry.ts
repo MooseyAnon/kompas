@@ -7,7 +7,10 @@ import {
 import type { SqliteDatabase } from './db/connection';
 import type { FileStore } from './files/file-store';
 import { createSystemModule } from '../modules/system/system.module';
-import { SystemService } from '../modules/system/system.service';
+import {
+  SystemService,
+  type SystemServiceDeps,
+} from '../modules/system/system.service';
 import { createTelemetryModule } from '../modules/telemetry/telemetry.module';
 import type { TelemetryService } from '../modules/telemetry/telemetry.service';
 import { IdentityRepository } from '../modules/identity/identity.repository';
@@ -85,6 +88,9 @@ export interface AppServices {
   getAppVersion: () => string;
 
   isStorageReady: () => boolean;
+
+  /** Runs the Taste theme's window buttons on the main window. */
+  windowControls?: SystemServiceDeps['windowControls'];
 
   /** When provided, the telemetry module is registered and IPC failures are recorded. */
   telemetry?: TelemetryService;

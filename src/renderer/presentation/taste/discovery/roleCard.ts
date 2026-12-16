@@ -84,10 +84,21 @@ function sticker(text: string): string {
   return text.trim().replace(/\.$/, '');
 }
 
+/** Wording around a salary that the tag doesn't need. */
+const SALARY_WORDS =
+  /\b(annual salary|salary|per annum|p\.?a\.?|a year|per year|going rate)\b:?/gi;
+
+export function salaryTag(text: string): string {
+  return text
+    .replace(SALARY_WORDS, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function tagsOf(role: OpportunityDetail): RoleTag[] {
   const jd = role.extraction?.jd;
   const candidates: [TagKind, string | null | undefined][] = [
-    ['salary', jd?.salaryText?.text],
+    ['salary', jd?.salaryText ? salaryTag(jd.salaryText.text) : null],
     ['location', jd?.location?.text ?? role.location],
     ['arrangement', jd?.workArrangement?.text],
     ['employment', jd?.employmentType?.text],

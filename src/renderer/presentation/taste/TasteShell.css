@@ -70,6 +70,15 @@
   transform-origin: 50% 100%;
 }
 
+/* Docked to the window's bottom-left corner, scaled like the content. */
+.taste-corner {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+  transform: scale(calc(var(--taste-scale, 1) * 0.85));
+  transform-origin: 0 100%;
+}
+
 /* Floating 3D objects bob gently, each on its own rhythm. */
 .taste-float {
   --d: var(--taste-drift, 60px);
@@ -124,25 +133,16 @@
   }
 }
 
-.taste-classic-link {
+/* Each page fills the shell; hidden pages stay mounted. */
+.taste-page {
   position: absolute;
-  left: 16px;
-  bottom: 14px;
-  border: 0;
-  border-radius: 999px;
-  padding: 6px 12px;
-  background: #ffffff8c;
-  color: var(--taste-ink-soft);
-  font: 500 13px var(--taste-font);
-  cursor: pointer;
-  backdrop-filter: blur(8px);
+  inset: 0;
 }
 
-.taste-classic-link:hover {
-  background: #ffffffd0;
+.taste-page[hidden] {
+  display: none;
 }
 
-.taste-classic-link:focus-visible,
 .taste-shell button:focus-visible {
   outline: 3px solid var(--taste-blue);
   outline-offset: 3px;

@@ -29,3 +29,27 @@ export const onboardingStatusInputSchema = z.object({}).strict();
 export const onboardingStatusOutputSchema = z
   .object({ completed: z.boolean() })
   .strict();
+
+/**
+ * `system.window.control`: the window buttons drawn by the Taste theme.
+ * Taste hides the native traffic lights and draws its own, so it needs to
+ * minimise, go full screen and close the window itself.
+ */
+export const windowActionSchema = z.enum([
+  'minimize',
+  'toggle-full-screen',
+  'close',
+  'hide-native-buttons',
+  'show-native-buttons',
+]);
+export type WindowAction = z.infer<typeof windowActionSchema>;
+
+export const windowControlInputSchema = z
+  .object({ action: windowActionSchema })
+  .strict();
+export type WindowControlInput = z.infer<typeof windowControlInputSchema>;
+
+export const windowControlOutputSchema = z
+  .object({ fullScreen: z.boolean() })
+  .strict();
+export type WindowControlOutput = z.infer<typeof windowControlOutputSchema>;

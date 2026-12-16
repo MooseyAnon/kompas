@@ -55,6 +55,47 @@ describe('system.ping happy path', () => {
   });
 });
 
+describe('system.window.control', () => {
+  it('runs the Taste window buttons on the main window', async () => {
+    const actions: string[] = [];
+    const dispatcher = createAppDispatcher({
+      getAppVersion: () => APP_VERSION,
+      isStorageReady: () => false,
+      windowControls: (action) => {
+        actions.push(action);
+        return { fullScreen: action === 'toggle-full-screen' };
+      },
+    });
+
+    const response = await dispatcher.dispatch(
+      validEnvelope({
+        action: 'window.control',
+        payload: { action: 'toggle-full-screen' },
+      }),
+    );
+    expect(response.ok && response.data).toEqual({ fullScreen: true });
+    expect(actions).toEqual(['toggle-full-screen']);
+
+    const unknown = await dispatcher.dispatch(
+      validEnvelope({
+        action: 'window.control',
+        payload: { action: 'explode' },
+      }),
+    );
+    expect(!unknown.ok && unknown.error.code).toBe('INVALID_INPUT');
+  });
+
+  it('fails safely where there is no window to control', async () => {
+    const response = await makeDispatcher().dispatch(
+      validEnvelope({
+        action: 'window.control',
+        payload: { action: 'minimize' },
+      }),
+    );
+    expect(!response.ok && response.error.code).toBe('IO_ERROR');
+  });
+});
+
 describe('routing and version errors', () => {
   it('rejects an unknown module with NOT_FOUND', async () => {
     const dispatcher = makeDispatcher();

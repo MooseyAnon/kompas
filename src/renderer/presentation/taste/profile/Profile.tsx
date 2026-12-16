@@ -1,0 +1,525 @@
+import { ChevronDown, ChevronUp, Pencil, Settings } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Stage } from '../Stage';
+import { openClassic } from '../theme';
+import avatar from './assets/avatar.png';
+import box from './assets/box.png';
+import bunny from './assets/bunny.png';
+import coral from './assets/coral.png';
+import dots from './assets/dots.png';
+import folderBackSheet from './assets/folder-back-sheet.png';
+import folderFace from './assets/folder-face.png';
+import folderFold from './assets/folder-fold.png';
+import folderFrontSheet from './assets/folder-front-sheet.png';
+import flower00 from './assets/flower-00.png';
+import flower01 from './assets/flower-01.png';
+import flower02 from './assets/flower-02.png';
+import flower03 from './assets/flower-03.png';
+import flower04 from './assets/flower-04.png';
+import flower05 from './assets/flower-05.png';
+import flower06 from './assets/flower-06.png';
+import flower07 from './assets/flower-07.png';
+import flower08 from './assets/flower-08.png';
+import flower09 from './assets/flower-09.png';
+import flower10 from './assets/flower-10.png';
+import flower11 from './assets/flower-11.png';
+import flower12 from './assets/flower-12.png';
+import flower13 from './assets/flower-13.png';
+import flower14 from './assets/flower-14.png';
+import flower15 from './assets/flower-15.png';
+import flower16 from './assets/flower-16.png';
+import flower17 from './assets/flower-17.png';
+import flower18 from './assets/flower-18.png';
+import flower19 from './assets/flower-19.png';
+import heart from './assets/heart.png';
+import raisedHand from './assets/raised-hand.png';
+import stampPaper from './assets/stamp-paper.png';
+import {
+  DEFAULT_MONTHLY_GOAL,
+  daysWithUs,
+  gardenMood,
+  gardenOf,
+  sentAt,
+  sentThisMonth,
+  shortDate,
+  stampTime,
+} from './profileStats';
+import { useProfileData, type ProfileData } from './useProfileData';
+import './Profile.css';
+
+const flowers = [
+  flower00,
+  flower01,
+  flower02,
+  flower03,
+  flower04,
+  flower05,
+  flower06,
+  flower07,
+  flower08,
+  flower09,
+  flower10,
+  flower11,
+  flower12,
+  flower13,
+  flower14,
+  flower15,
+  flower16,
+  flower17,
+  flower18,
+  flower19,
+];
+
+const GOAL_KEY = 'kompas.taste.monthlyGoal';
+const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+/** Rows the stamp log shows at once; the chevrons move by a page. */
+const STAMP_ROWS = 13;
+/** Badge colours in the stamp log, picked by company name. */
+const BADGE_COLOURS = [
+  '#ff5fae',
+  '#30c46c',
+  '#ffcf3d',
+  '#d9d6cc',
+  '#5ec8a7',
+  '#1d1930',
+  '#3d63ff',
+  '#ff8a3d',
+];
+const STICKER_ICONS = [heart, raisedHand, heart, null, dots, null, raisedHand];
+
+function readGoal(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(GOAL_KEY));
+    return saved > 0 ? saved : DEFAULT_MONTHLY_GOAL;
+  } catch {
+    return DEFAULT_MONTHLY_GOAL;
+  }
+}
+
+function saveGoal(goal: number) {
+  try {
+    window.localStorage.setItem(GOAL_KEY, String(goal));
+  } catch {
+    // Storage can be unavailable; the goal then lasts this session.
+  }
+}
+
+function colourFor(name: string): string {
+  let hash = 0;
+  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return BADGE_COLOURS[hash % BADGE_COLOURS.length];
+}
+
+/** Where a point on the dial sits, from the centre at an angle (0 = up). */
+function polar(cx: number, cy: number, r: number, degrees: number) {
+  const radians = ((degrees - 90) * Math.PI) / 180;
+  return [cx + r * Math.cos(radians), cy + r * Math.sin(radians)];
+}
+
+/** The monthly timer: sent so far against the goal, as a yellow wedge. */
+function RoutineTimer({ sent, now }: { sent: number; now: Date }) {
+  const [goal, setGoal] = useState(readGoal);
+  const [editing, setEditing] = useState(false);
+  const share = Math.min(sent / goal, 1);
+  const cx = 247.6;
+  const cy = 250.6;
+  const reach = 420;
+  const [ex, ey] = polar(cx, cy, reach, share * 360);
+  const wedge =
+    share >= 1
+      ? 'M0 0h495v479H0z'
+      : `M${cx} ${cy}L${cx} ${cy - reach}A${reach} ${reach} 0 ${
+          share > 0.5 ? 1 : 0
+        } 1 ${ex} ${ey}Z`;
+
+  return (
+    <section className="taste-timer" aria-label="Applications this month">
+      <svg viewBox="0 0 495 479" aria-hidden="true">
+        <defs>
+          <clipPath id="taste-timer-face">
+            <rect x="16.47" y="90.59" width="462.35" height="320" rx="160" />
+          </clipPath>
+        </defs>
+        <rect
+          x="8.24"
+          y="82.35"
+          width="478.82"
+          height="336.47"
+          rx="168.24"
+          fill="#ffe400"
+        />
+        <g clipPath="url(#taste-timer-face)">
+          <rect x="0" y="0" width="495" height="479" fill="#0799f1" />
+          {share > 0 && <path d={wedge} fill="#ffe400" />}
+          {Array.from({ length: 20 }, (_, index) => {
+            const [x1, y1] = polar(cx, cy, 70, index * 18 + 9);
+            const [x2, y2] = polar(cx, cy, 300, index * 18 + 9);
+            return (
+              <line
+                key={index}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke="#ffffff"
+                strokeOpacity="0.28"
+                strokeWidth="1.2"
+              />
+            );
+          })}
+        </g>
+        <circle cx="306" cy="146" r="54" fill="#0799f1" />
+        <circle cx="306" cy="146" r="45.3" fill="#2c2c2c" />
+        <rect
+          x="101"
+          y="193"
+          width="285"
+          height="109"
+          rx="54.5"
+          fill="#ffe500"
+        />
+        <rect
+          x="109"
+          y="203"
+          width="263"
+          height="92"
+          rx="43.5"
+          fill="#2c2c2c"
+        />
+        <rect x="173" y="48" width="150" height="34" rx="2.35" fill="#ffe500" />
+      </svg>
+
+      <p className="taste-timer-label">THIS MONTH</p>
+      <p className="taste-timer-togo">
+        <strong>{Math.max(goal - sent, 0)}</strong>
+        <span>to go</span>
+      </p>
+      <div className="taste-timer-count">
+        {editing ? (
+          <label>
+            <span className="taste-visually-hidden">Monthly goal</span>
+            {sent}/
+            <input
+              type="number"
+              min={1}
+              max={999}
+              defaultValue={goal}
+              autoFocus
+              onBlur={(event) => {
+                const next = Math.round(Number(event.currentTarget.value));
+                if (next > 0) {
+                  setGoal(next);
+                  saveGoal(next);
+                }
+                setEditing(false);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur();
+                if (event.key === 'Escape') setEditing(false);
+              }}
+            />
+          </label>
+        ) : (
+          <p>
+            {sent}/{goal}
+          </p>
+        )}
+        <button
+          type="button"
+          aria-label="Change your monthly goal"
+          onClick={() => setEditing(true)}
+        >
+          <Pencil aria-hidden="true" />
+        </button>
+        <small>APPLICATION{sent === 1 ? '' : 'S'} SENT</small>
+      </div>
+      <span className="taste-visually-hidden">
+        {now.toLocaleDateString('en-GB', { month: 'long' })}
+      </span>
+    </section>
+  );
+}
+
+/** A flower for every day applications went out this month. */
+function Garden({ data, now }: { data: ProfileData; now: Date }) {
+  const garden = gardenOf(data.applications, now);
+  const rows = garden.days.length / 7;
+  const cell = Math.min(27.3, 130.6 / rows);
+
+  return (
+    <section className="taste-garden" aria-label="Garden progress">
+      <h2>{garden.month}</h2>
+      <p className="taste-garden-mood">{gardenMood(garden.activeDays)}</p>
+      <img className="taste-garden-coral" src={coral} alt="" />
+      <p className="taste-garden-foot">
+        {garden.activeDays} DAY{garden.activeDays === 1 ? '' : 'S'} IN BLOOM
+      </p>
+      <div className="taste-garden-weekdays" aria-hidden="true">
+        {WEEKDAYS.map((day, index) => (
+          <span key={index}>{day}</span>
+        ))}
+      </div>
+      <ol
+        className="taste-garden-grid"
+        style={{ '--cell': `${cell}px` } as React.CSSProperties}
+      >
+        {garden.days.map((day, index) =>
+          day ? (
+            <li
+              key={index}
+              data-future={day.day > garden.today ? 'true' : undefined}
+              title={`${day.day}: ${day.sent} sent`}
+            >
+              {day.sent > 0 ? (
+                <img src={flowers[day.day % flowers.length]} alt="" />
+              ) : (
+                <span aria-hidden="true" />
+              )}
+            </li>
+          ) : (
+            <li key={index} aria-hidden="true" />
+          ),
+        )}
+      </ol>
+    </section>
+  );
+}
+
+/** The lanyard ID card, which drops in when Profile opens. */
+function IdCard({ data, now }: { data: ProfileData; now: Date }) {
+  const { profile, targets, applications } = data;
+  const name = profile.displayName.trim() || 'You';
+  const dreamJob = targets[0]?.roleTitle ?? profile.currentRole ?? 'Not set';
+
+  return (
+    <section className="taste-id" aria-label="Profile ID">
+      <div className="taste-id-strap" aria-hidden="true">
+        <span className="taste-id-clasp" />
+        <span className="taste-id-band" />
+        <span className="taste-id-seam" />
+      </div>
+      <div className="taste-id-card">
+        <span className="taste-id-slot" aria-hidden="true" />
+        <div className="taste-id-face">
+          <p className="taste-id-since">since {shortDate(profile.createdAt)}</p>
+          <img className="taste-id-portrait" src={bunny} alt="" />
+          <h1 className="taste-id-name">
+            {name.toUpperCase()}
+            <span className="taste-id-pencil" aria-hidden="true" />
+          </h1>
+          <p className="taste-id-dream">
+            <span>DREAM JOB / AIMING FOR:</span>
+            <span>{dreamJob}</span>
+          </p>
+          <p className="taste-id-applied">
+            <span>Applied</span>
+            <strong>{applications.length}</strong>
+            <span>Role{applications.length === 1 ? '' : 's'}</span>
+          </p>
+          <p className="taste-id-days">
+            <strong>{daysWithUs(profile.createdAt, now)}</strong>
+            <span>Days with us</span>
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** The roles they're aiming for. */
+function Targets({ data }: { data: ProfileData }) {
+  return (
+    <section className="taste-targets" aria-label="What you’re looking for">
+      <img className="taste-targets-avatar" src={avatar} alt="" />
+      <p className="taste-targets-badge">
+        What you’re
+        <br />
+        looking for
+      </p>
+      <ul className="taste-targets-list">
+        {data.targets.map((target, index) => (
+          <li key={target.id} data-main={index === 0 ? 'true' : undefined}>
+            {target.roleTitle}
+          </li>
+        ))}
+        <li>
+          <button type="button" onClick={() => openClassic('profile')}>
+            + ADD NEW
+          </button>
+        </li>
+      </ul>
+      <div className="taste-targets-controls">
+        <button
+          type="button"
+          aria-label="Settings"
+          onClick={() => openClassic('settings')}
+        >
+          <Settings aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="Edit the roles you’re looking for"
+          onClick={() => openClassic('profile')}
+        >
+          <Pencil aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Application history, newest first, on a stamp-edged slip. */
+function StampLog({ data, now }: { data: ProfileData; now: Date }) {
+  const [start, setStart] = useState(0);
+  const items = data.applications;
+  const shown = items.slice(start, start + STAMP_ROWS);
+
+  return (
+    <section className="taste-stamps" aria-label="Application history">
+      <img className="taste-stamps-paper" src={stampPaper} alt="" />
+      <h2>APPLICATION HISTORY</h2>
+      {items.length === 0 ? (
+        <p className="taste-stamps-empty">
+          Applications you send will be stamped here.
+        </p>
+      ) : (
+        <ol>
+          {shown.map((item, index) => (
+            <li key={item.id} data-first={start + index === 0 || undefined}>
+              <span
+                className="taste-stamps-badge"
+                style={{ background: colourFor(item.companyName) }}
+                aria-hidden="true"
+              >
+                {item.companyName.trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="taste-stamps-company">{item.companyName}</span>
+              <time dateTime={sentAt(item).toISOString()}>
+                {stampTime(sentAt(item), now)}
+              </time>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="taste-stamps-controls">
+        <button
+          type="button"
+          aria-label="Newer applications"
+          disabled={start === 0}
+          onClick={() => setStart(Math.max(0, start - STAMP_ROWS))}
+        >
+          <ChevronUp aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-label="Older applications"
+          disabled={start + STAMP_ROWS >= items.length}
+          onClick={() => setStart(start + STAMP_ROWS)}
+        >
+          <ChevronDown aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function Files({ count }: { count: number }) {
+  return (
+    <button
+      type="button"
+      className="taste-files"
+      onClick={() => openClassic('profile')}
+    >
+      <img className="taste-files-back" src={folderBackSheet} alt="" />
+      <img className="taste-files-front" src={folderFrontSheet} alt="" />
+      <img className="taste-files-face" src={folderFace} alt="" />
+      <img className="taste-files-fold" src={folderFold} alt="" />
+      <span className="taste-files-emoji" aria-hidden="true">
+        🫛
+      </span>
+      <span className="taste-files-title">Your files</span>
+      <span className="taste-files-count">
+        {count} file{count === 1 ? '' : 's'}
+      </span>
+      <img className="taste-files-box" src={box} alt="" />
+    </button>
+  );
+}
+
+function Skills({ skills }: { skills: string[] }) {
+  return (
+    <ul className="taste-skills" aria-label="Your skills">
+      {skills.map((skill, index) => {
+        const icon = STICKER_ICONS[index % STICKER_ICONS.length];
+        return (
+          <li key={skill}>
+            {icon && <img src={icon} alt="" />}
+            {skill.toUpperCase()}
+          </li>
+        );
+      })}
+      <li className="taste-skills-square">
+        <button
+          type="button"
+          aria-label="Edit your skills"
+          onClick={() => openClassic('profile')}
+        >
+          <Pencil aria-hidden="true" />
+        </button>
+      </li>
+      <li className="taste-skills-square">
+        <button
+          type="button"
+          aria-label="Add a skill"
+          onClick={() => openClassic('profile')}
+        >
+          +
+        </button>
+      </li>
+    </ul>
+  );
+}
+
+/** Profile: this month's progress, the ID card, targets and history. */
+export function Profile() {
+  const { data, failed, reload } = useProfileData();
+  const [now, setNow] = useState(() => new Date());
+
+  // Keep "12 MIN AGO" honest while the page stays open.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const sent = useMemo(
+    () => (data ? sentThisMonth(data.applications, now) : 0),
+    [data, now],
+  );
+
+  return (
+    <Stage label="Profile">
+      {failed ? (
+        <div className="taste-profile-problem" role="alert">
+          <p>Your profile couldn’t be loaded.</p>
+          <button type="button" onClick={() => void reload()}>
+            Try again
+          </button>
+        </div>
+      ) : !data ? (
+        <p className="taste-profile-problem" role="status">
+          Loading your profile…
+        </p>
+      ) : (
+        <div className="taste-profile">
+          <RoutineTimer sent={sent} now={now} />
+          <Garden data={data} now={now} />
+          <IdCard data={data} now={now} />
+          <Targets data={data} />
+          <StampLog data={data} now={now} />
+          <Files count={data.fileCount} />
+          <Skills skills={data.skills} />
+        </div>
+      )}
+    </Stage>
+  );
+}

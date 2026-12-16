@@ -48,7 +48,11 @@ export function useDiscoveryDeck() {
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const [filedCount, setFiledCount] = useState(0);
+  const [passedCount, setPassedCount] = useState(0);
   const requested = useRef(new Set<string>());
+  // The first deck opens straight onto the cards; later ones (new roles
+  // found since) are revealed with "We've picked +N jobs".
+  const opened = useRef(false);
 
   const load = useCallback(async () => {
     setState({ phase: 'loading', roles: [], index: 0 });
@@ -60,7 +64,14 @@ export function useDiscoveryDeck() {
       });
       const roles = readableFirst(page.items);
 
-      setState({ phase: roles.length ? 'reveal' : 'done', roles, index: 0 });
+      const firstDeck = !opened.current;
+      opened.current = true;
+      setPassedCount(0);
+      setState({
+        phase: !roles.length ? 'done' : firstDeck ? 'deck' : 'reveal',
+        roles,
+        index: 0,
+      });
     } catch {
       setState({ phase: 'error', roles: [], index: 0 });
     }
@@ -159,6 +170,7 @@ export function useDiscoveryDeck() {
           decision === 'saved' && savedIds.has(current.opportunityId);
         if (!alreadySaved)
           await decideReviewOpportunity(current.opportunityId, decision);
+        if (decision === 'dismissed') setPassedCount((count) => count + 1);
         setState((deck) => {
           const index = deck.index + 1;
           return {
@@ -193,6 +205,7 @@ export function useDiscoveryDeck() {
     phase: state.phase,
     filedCount,
     fileRole,
+    passedCount,
     total: state.roles.length,
     position: state.index,
     current,

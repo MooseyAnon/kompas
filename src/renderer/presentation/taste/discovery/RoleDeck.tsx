@@ -1,3 +1,4 @@
+import { FileText } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type {
   OpportunityDetail,
@@ -7,7 +8,7 @@ import bookmarkFilled from '../assets/bookmark-filled.svg';
 import bookmark from '../assets/bookmark.svg';
 import highlighter from '../assets/highlighter.png';
 import laptop from '../assets/laptop.png';
-import folder from '../assets/folder.svg';
+import folder from '../assets/folder-blue.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 import { FullRole } from './FullRole';
@@ -20,12 +21,18 @@ import type { Decision } from './useDiscoveryDeck';
 const SWIPE_DISTANCE = 160;
 /** How long the card takes to fly off before the next one arrives. */
 const FLY_OFF_MS = 450;
-/** Far enough that the card leaves even the widest window. */
+/** Far enough that a saved card leaves even the widest window. */
 const FLY_DISTANCE = 2600;
+/** A passed card only slides out left, then tucks in behind. */
+const TUCK_DISTANCE = 620;
 /** How long "Generating" shows before the card is filed away. */
 const GENERATING_MS = 2200;
 /** How long the card takes to shrink into the folder. */
-const FILING_MS = 700;
+const FILING_MS = 800;
+
+/** Passed cards peek out on the left, a step further each. */
+const MAX_PASSED = 6;
+const PASSED_STEP = 42;
 
 /** Cards waiting behind the current one: each a step right and down. */
 const MAX_WAITING = 8;
@@ -121,6 +128,7 @@ export function RoleDeck({
   filedCount,
   onRetry,
   onSkip,
+  passedCount,
 }: {
   current: OpportunitySummary;
   detail: OpportunityDetail | null;
@@ -135,6 +143,7 @@ export function RoleDeck({
   filedCount: number;
   onRetry: () => void;
   onSkip: () => void;
+  passedCount: number;
 }) {
   const [fullRole, setFullRole] = useState(false);
   const [hint, setHint] = useState(() => !swipeHintSeen());
@@ -144,14 +153,38 @@ export function RoleDeck({
   };
   const [cv, setCv] = useState<'idle' | 'generating' | 'filing'>('idle');
   const swipe = useSwipe(onDecide, busy || !detail || cv !== 'idle');
+  const slot = useRef<HTMLDivElement>(null);
+  const folderImage = useRef<HTMLImageElement>(null);
+  const [genie, setGenie] = useState<React.CSSProperties>({});
 
-  // "Generating", then the card shrinks into the folder top left.
+  // Where the folder sits relative to the card, in the card's own units.
+  const measureGenie = () => {
+    const card = slot.current;
+    const target = folderImage.current;
+    if (!card || !target || !card.offsetWidth) return;
+
+    const from = card.getBoundingClientRect();
+    const to = target.getBoundingClientRect();
+    const ratio = from.width / card.offsetWidth || 1;
+    const x = (to.left + to.width / 2 - (from.left + from.width * 0.3)) / ratio;
+    const y = (to.top + to.height / 2 - from.bottom) / ratio;
+
+    setGenie({
+      '--genie-x': `${x}px`,
+      '--genie-y': `${y}px`,
+    } as React.CSSProperties);
+  };
+
+  // "Generating", then the card pours into the folder bottom left.
   const generateCv = () => {
     if (cv !== 'idle') return;
     if (hint) dismissHint();
 
     setCv('generating');
-    window.setTimeout(() => setCv('filing'), GENERATING_MS);
+    window.setTimeout(() => {
+      measureGenie();
+      setCv('filing');
+    }, GENERATING_MS);
     window.setTimeout(onGenerateCv, GENERATING_MS + FILING_MS);
   };
   const card = detail ? roleCardOf(detail) : null;
@@ -175,6 +208,16 @@ export function RoleDeck({
 
   const actionRail = (
     <div className="taste-action-rail">
+      <button
+        type="button"
+        className="taste-view-role"
+        aria-label="View the full role"
+        title="View the full role"
+        disabled={!detail}
+        onClick={() => setFullRole(true)}
+      >
+        <FileText aria-hidden="true" />
+      </button>
       <button
         type="button"
         className="taste-generate"
@@ -213,18 +256,34 @@ export function RoleDeck({
   const drift = swipe.leaving
     ? swipe.leaving === 'saved'
       ? FLY_DISTANCE
-      : -FLY_DISTANCE
+      : -TUCK_DISTANCE
     : swipe.offset;
+  const passedShown = Math.min(passedCount, MAX_PASSED);
   const cardStyle = {
+    ...genie,
+    opacity: swipe.leaving === 'dismissed' ? 0 : 1,
     transform: `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
     transition:
       swipe.offset && !swipe.leaving
         ? 'none'
-        : `transform ${FLY_OFF_MS}ms cubic-bezier(0.5, 0, 0.75, 0.3)`,
+        : `transform ${FLY_OFF_MS}ms cubic-bezier(0.5, 0, 0.75, 0.3), opacity ${FLY_OFF_MS}ms ease-in`,
   };
 
   return (
-    <Stage label="Job discovery" docked={actionRail}>
+    <Stage
+      label="Job discovery"
+      docked={actionRail}
+      corner={
+        <div className="taste-folder" data-filing={cv === 'filing'}>
+          <img ref={folderImage} src={folder} alt="" aria-hidden="true" />
+          <span>
+            {filedCount > 0
+              ? `${filedCount} CV${filedCount === 1 ? '' : 's'}`
+              : 'Your CVs'}
+          </span>
+        </div>
+      }
+    >
       <Float
         src={highlighter}
         left={0}
@@ -242,15 +301,6 @@ export function RoleDeck({
         duration={9}
         delay={1.5}
       />
-
-      <div className="taste-folder" data-filing={cv === 'filing'}>
-        <img src={folder} alt="" aria-hidden="true" />
-        <span>
-          {filedCount > 0
-            ? `${filedCount} CV${filedCount === 1 ? '' : 's'}`
-            : 'Your CVs'}
-        </span>
-      </div>
 
       <header className="taste-role-header">
         <CompanyMark name={current.company} />
@@ -274,7 +324,24 @@ export function RoleDeck({
           />
         ))}
 
+        {Array.from(
+          { length: passedShown },
+          (_, index) => passedShown - index,
+        ).map((depth) => (
+          <div
+            key={passedCount - depth}
+            className="taste-waiting-card taste-passed-card"
+            aria-hidden="true"
+            style={{
+              translate: `${-depth * PASSED_STEP}px ${depth * WAITING_DROP}px`,
+              rotate: `${-1.16 - depth * WAITING_TILT}deg`,
+              opacity: 1 - (depth / (passedShown + 1)) * 0.6,
+            }}
+          />
+        ))}
+
         <div
+          ref={slot}
           className="taste-card-slot"
           data-demo={hint && card ? 'swipe' : undefined}
           data-cv={cv}
@@ -283,7 +350,7 @@ export function RoleDeck({
           {...swipe.handlers}
         >
           {card ? (
-            <RoleCardView card={card} onViewFull={() => setFullRole(true)} />
+            <RoleCardView card={card} />
           ) : failure ? (
             <div className="taste-role-card taste-role-loading" role="alert">
               <div className="taste-role-glass" aria-hidden="true" />

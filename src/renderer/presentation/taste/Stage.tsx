@@ -13,11 +13,14 @@ export function Stage({
   children,
   label,
   docked,
+  corner,
 }: {
   children: React.ReactNode;
   label?: string;
   /** Kept to the bottom of the window (not the stage), at stage scale. */
   docked?: React.ReactNode;
+  /** Kept to the window's bottom-left corner, at stage scale. */
+  corner?: React.ReactNode;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -57,6 +60,7 @@ export function Stage({
         {children}
       </div>
       {docked && <div className="taste-docked">{docked}</div>}
+      {corner && <div className="taste-corner">{corner}</div>}
     </div>
   );
 }

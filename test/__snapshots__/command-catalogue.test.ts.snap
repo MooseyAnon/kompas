@@ -140,6 +140,7 @@ exports[`complete registered IPC catalogue > pins production actions and major v
   "system@1.onboarding.complete",
   "system@1.onboarding.status.get",
   "system@1.ping",
+  "system@1.window.control",
   "telemetry@1.runs.list",
   "web@1.browsers.list",
   "web@1.readPage",

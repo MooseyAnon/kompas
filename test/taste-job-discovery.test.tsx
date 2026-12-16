@@ -235,15 +235,10 @@ async function press(key: string) {
 }
 
 describe('Taste job discovery', () => {
-  it('reveals readable new roles, best match first, then swipes through them', async () => {
+  it('opens on the best match, swipes through, then reveals roles found since', async () => {
     await render();
-    expect(container.textContent).toContain('We’ve picked +2 jobs for you');
+    expect(container.textContent).not.toContain('We’ve picked');
 
-    await act(async () =>
-      container
-        .querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!
-        .click(),
-    );
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
     expect(container.textContent).toContain('Swipe left');
     expect(container.textContent).toContain('88% match');
@@ -254,14 +249,33 @@ describe('Taste job discovery', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
     expect(container.textContent).not.toContain('Swipe left');
 
+    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(0);
+    records.push(summary(4, 0.3), summary(5, 0.6), summary(6, 0.7));
     await press('ArrowLeft');
     expect(decisions()).toEqual([
       [id(2), 'saved'],
       [id(1), 'dismissed'],
     ]);
-    expect(container.textContent).toContain(
-      'You’ve seen all of today’s new roles.',
+    expect(container.textContent).toContain('We’ve picked +3 jobs for you');
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!
+        .click(),
     );
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 6');
+    expect(container.textContent).toContain('70% match');
+    expect(
+      container.querySelector('.taste-match')?.hasAttribute('data-low'),
+    ).toBe(false);
+    await press('ArrowLeft');
+    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 5');
+    await press('ArrowLeft');
+    expect(
+      container.querySelector('.taste-match')?.getAttribute('data-low'),
+    ).toBe('true');
+    expect(container.textContent).toContain('What you’ll get');
   });
 
   it('goes straight to all caught up when nothing new is readable', async () => {
@@ -283,18 +297,13 @@ describe('Taste job discovery', () => {
         .find((b) => b.textContent === 'Try again')!
         .click(),
     );
-    expect(container.textContent).toContain('We’ve picked +2 jobs for you');
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
   });
 });
 
 describe('Taste saving and failures', () => {
   it('saves with the bookmark without moving on, and doesn’t save twice', async () => {
     await render();
-    await act(async () =>
-      container
-        .querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!
-        .click(),
-    );
 
     const save = () =>
       container.querySelector<HTMLButtonElement>('.taste-save')!;
@@ -309,9 +318,6 @@ describe('Taste saving and failures', () => {
 
   it('generates, files the card into the CV folder and moves on', async () => {
     await render();
-    await act(async () =>
-      container.querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!.click(),
-    );
     const generate = () =>
       container.querySelector<HTMLButtonElement>('.taste-generate')!;
     await act(async () => generate().click());
@@ -329,11 +335,6 @@ describe('Taste saving and failures', () => {
   it('explains a role that can’t be opened and lets you skip it', async () => {
     detailFails = true;
     await render();
-    await act(async () =>
-      container
-        .querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!
-        .click(),
-    );
     expect(container.textContent).toContain('This role couldn’t be opened.');
     expect(container.textContent).toContain('Detail broke');
 

@@ -246,6 +246,10 @@
   white-space: nowrap;
 }
 
+.taste-match[data-low='true'] {
+  background: linear-gradient(#ffc27a, #ff9a3d 52%, #f57a12);
+}
+
 .taste-charm {
   position: absolute;
   left: 1040px;
@@ -410,69 +414,131 @@
 
 /* ---------- "What they're looking for" stickers ---------- */
 
+/* Requirement stickers: mixed shapes, each at its own angle, overlapping a
+   little like stickers slapped on in a pile. */
 .taste-stickers {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 8px;
   margin: 0;
-  padding: 8px 4px;
+  padding: 14px 18px 6px;
   list-style: none;
 }
 
 .taste-sticker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   max-width: 100%;
-  padding: 10px 20px;
-  border-radius: 999px;
-  font: 700 21px/1.25 var(--taste-font);
+  margin: -8px -6px 0 0;
+  padding: 12px 22px;
+  font: 700 21px/1.2 var(--taste-font);
   letter-spacing: -0.6px;
-  box-shadow:
-    0 3px 0 #0000001a,
-    inset 0 2px 4px #ffffffb0;
+  filter: drop-shadow(0 3px 2px #0000001f);
 }
 
+.taste-sticker:nth-child(4n + 1) {
+  rotate: -9deg;
+  z-index: 2;
+}
+
+.taste-sticker:nth-child(4n + 2) {
+  rotate: -4deg;
+  z-index: 4;
+}
+
+.taste-sticker:nth-child(4n + 3) {
+  rotate: 3deg;
+  z-index: 3;
+}
+
+.taste-sticker:nth-child(4n + 4) {
+  rotate: -2deg;
+  z-index: 1;
+}
+
+/* A starburst. */
 .taste-sticker-burst {
-  rotate: -8deg;
-  border-radius: 14px;
+  padding: 34px 34px;
   background: #c9b6ff;
   color: #1b1f5a;
+  text-align: center;
+  clip-path: polygon(
+    50% 0%,
+    60% 14%,
+    76% 6%,
+    78% 23%,
+    95% 22%,
+    88% 38%,
+    100% 50%,
+    88% 62%,
+    95% 78%,
+    78% 77%,
+    76% 94%,
+    60% 86%,
+    50% 100%,
+    40% 86%,
+    24% 94%,
+    22% 77%,
+    5% 78%,
+    12% 62%,
+    0% 50%,
+    12% 38%,
+    5% 22%,
+    22% 23%,
+    24% 6%,
+    40% 14%
+  );
 }
 
+/* A pink pill with a cursor. */
 .taste-sticker-pink {
-  rotate: -5deg;
+  border-radius: 999px;
   background: linear-gradient(#ffe2ef, #ffcde3);
   color: #e2368f;
+  box-shadow: inset 0 2px 4px #ffffffb0;
 }
 
+.taste-sticker-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+/* A blue tag with a dot. */
 .taste-sticker-blue {
-  rotate: -3deg;
   border-radius: 10px;
   background: linear-gradient(#3d6bff, #2147e6);
   color: white;
 }
 
-.taste-sticker-yellow {
-  rotate: -2deg;
-  background: linear-gradient(#fff6b8, #ffeb8a);
-  color: #1b2a5a;
+.taste-sticker-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: white;
 }
 
-.taste-view-full {
-  align-self: flex-start;
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--taste-ink-soft);
-  font: 500 20px var(--taste-font-condensed);
-  text-decoration: underline;
-  cursor: pointer;
+/* A yellow cloud: scalloped top and bottom edges. */
+.taste-sticker-cloud {
+  padding: 18px 28px;
+  border-radius: 40px;
+  background: #fff3a6;
+  color: #1b2a5a;
+  -webkit-mask:
+    radial-gradient(14px at 50% 14px, #000 98%, #0000) 0 0 / 28px 100% repeat-x,
+    radial-gradient(14px at 50% calc(100% - 14px), #000 98%, #0000) 0 0 / 28px
+      100% repeat-x,
+    linear-gradient(#000 0 0) 0 12px / 100% calc(100% - 24px) no-repeat;
 }
 
 /* ---------- Action rail: Generate CV and save ---------- */
 
 .taste-action-rail {
   position: relative;
-  width: 560px;
+  width: 610px;
   height: 92px;
   box-sizing: border-box;
   border: 1.3px solid #56667dd1;
@@ -510,8 +576,8 @@
 }
 
 .taste-generate {
-  left: 18px;
-  width: 420px;
+  left: 88px;
+  width: 400px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -537,7 +603,7 @@
 }
 
 .taste-save {
-  left: 446px;
+  left: 496px;
   width: 96px;
   display: grid;
   place-content: center;
@@ -547,6 +613,35 @@
   box-shadow:
     inset 0 -2px 5px #d6caba5e,
     inset 0 3px 9px #ffffffe6;
+}
+
+.taste-view-role {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  border: 2px solid #ffffffcc;
+  border-radius: 50%;
+  background: linear-gradient(#fffbf1, #fcf0e3 60%, #f5e8d8);
+  box-shadow:
+    inset 0 -2px 5px #d6caba5e,
+    inset 0 3px 9px #ffffffe6;
+  color: var(--taste-ink);
+  cursor: pointer;
+}
+
+.taste-view-role svg {
+  width: 28px;
+  height: 28px;
+}
+
+.taste-view-role:disabled {
+  cursor: default;
+  opacity: 0.7;
 }
 
 .taste-save img {
@@ -998,46 +1093,91 @@
   }
 }
 
-/* The card shrinks and flies into the folder, top left. */
+/* Generate CV: the card pours into the folder bottom left, pinching
+   towards it like the macOS genie effect. --genie-x/y is the folder's
+   centre relative to the card, measured when filing starts. */
 .taste-card-slot[data-cv='filing'] {
-  animation: taste-file-card 0.7s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+  animation: taste-genie 0.8s cubic-bezier(0.55, 0, 0.6, 1) forwards;
+  transform-origin: 30% 100%;
   pointer-events: none;
 }
 
-@keyframes taste-file-card {
-  to {
-    translate: -720px -620px;
-    scale: 0.06;
-    opacity: 0.2;
+@keyframes taste-genie {
+  0% {
+    transform: rotate(-1.16deg);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%);
+  }
+
+  35% {
+    transform: translate(
+        calc(var(--genie-x, -700px) * 0.12),
+        calc(var(--genie-y, 600px) * 0.2)
+      )
+      scale(0.92, 0.85);
+    clip-path: polygon(0 0, 100% 0, 48% 100%, 6% 100%);
+  }
+
+  70% {
+    transform: translate(
+        calc(var(--genie-x, -700px) * 0.65),
+        calc(var(--genie-y, 600px) * 0.72)
+      )
+      scale(0.38, 0.32);
+    clip-path: polygon(8% 0, 72% 0, 30% 100%, 14% 100%);
+  }
+
+  100% {
+    transform: translate(var(--genie-x, -700px), var(--genie-y, 600px))
+      scale(0.04);
+    clip-path: polygon(20% 0, 40% 0, 24% 100%, 20% 100%);
+    opacity: 0.3;
   }
 }
 
+/* The CV folder, bottom left of the window. */
 .taste-folder {
-  position: absolute;
-  left: 48px;
-  top: 34px;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  font: 700 20px var(--taste-font);
-  color: var(--taste-ink-soft);
+  align-items: flex-end;
+  gap: 14px;
+  font: 700 22px var(--taste-font);
+  color: var(--taste-ink);
   pointer-events: none;
 }
 
 .taste-folder img {
-  width: 120px;
-  height: 96px;
-  filter: drop-shadow(0 8px 10px #3d7ef244);
+  width: 150px;
+  height: auto;
+  filter: drop-shadow(0 10px 14px #1f5fd455);
+}
+
+.taste-folder span {
+  margin-bottom: 18px;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: #ffffffb3;
+  backdrop-filter: blur(8px);
 }
 
 .taste-folder[data-filing='true'] img {
-  animation: taste-folder-catch 0.7s ease-in-out 0.45s;
+  animation: taste-folder-catch 0.5s ease-in-out 0.6s;
 }
 
 @keyframes taste-folder-catch {
   50% {
-    scale: 1.15;
+    scale: 1.12 0.94;
+  }
+}
+
+/* Passed roles tuck in behind, peeking out on the left. */
+.taste-passed-card {
+  animation: taste-tuck 0.45s cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@keyframes taste-tuck {
+  from {
+    translate: -620px 40px;
+    rotate: -12deg;
+    opacity: 0.4;
   }
 }
 

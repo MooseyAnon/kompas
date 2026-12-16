@@ -1,6 +1,8 @@
 import {
   SYSTEM_API_VERSION,
   type SystemPingOutput,
+  type WindowAction,
+  type WindowControlOutput,
 } from '../../../shared/contracts';
 import type { SqliteDatabase } from '../../core/db/connection';
 import { AppError } from '../../ipc/errors';
@@ -9,6 +11,8 @@ export interface SystemServiceDeps {
   getAppVersion: () => string;
   isStorageReady: () => boolean;
   db?: SqliteDatabase;
+  /** The main window's buttons; absent in tests and headless runs. */
+  windowControls?: (action: WindowAction) => WindowControlOutput;
 }
 
 /**
@@ -52,10 +56,18 @@ export class SystemService {
         'Local storage is unavailable. Try again.',
       );
     this.deps.db
-      .prepare(`INSERT INTO settings (key, value_json, updated_at)
+      .prepare(
+        `INSERT INTO settings (key, value_json, updated_at)
       VALUES ('onboarding.completed', 'true', ?)
-      ON CONFLICT(key) DO UPDATE SET value_json = 'true', updated_at = excluded.updated_at`)
+      ON CONFLICT(key) DO UPDATE SET value_json = 'true', updated_at = excluded.updated_at`,
+      )
       .run(new Date().toISOString());
     return { completed: true };
+  }
+
+  controlWindow(action: WindowAction): WindowControlOutput {
+    if (!this.deps.windowControls)
+      throw new AppError('IO_ERROR', 'The window can’t be controlled here.');
+    return this.deps.windowControls(action);
   }
 }

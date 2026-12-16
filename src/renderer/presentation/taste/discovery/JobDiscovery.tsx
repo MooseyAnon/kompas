@@ -24,11 +24,16 @@ export function JobDiscovery() {
   const searching =
     search.state.phase === 'starting' || search.state.phase === 'searching';
 
+  // Swiped to the end: look once for roles found meanwhile, which are then
+  // revealed ("We've picked +N jobs"); otherwise it's all caught up.
+  const checkedAfterDeck = useRef(true);
   useEffect(() => {
+    if (deck.phase === 'deck') checkedAfterDeck.current = false;
     if (deck.phase !== 'done') return;
 
-    if (reloadWhenDone.current) {
+    if (reloadWhenDone.current || !checkedAfterDeck.current) {
       reloadWhenDone.current = false;
+      checkedAfterDeck.current = true;
       void deck.reload();
     }
     // Seen everything that was ready: back to the search while it runs.
@@ -100,6 +105,7 @@ export function JobDiscovery() {
       onToggleSaved={() => void deck.toggleSaved()}
       onGenerateCv={() => void deck.fileRole()}
       filedCount={deck.filedCount}
+      passedCount={deck.passedCount}
       onRetry={deck.retry}
       onSkip={deck.skip}
     />

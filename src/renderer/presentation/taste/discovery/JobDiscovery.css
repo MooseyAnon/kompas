@@ -91,17 +91,24 @@
 
 /* ---------- Cards waiting behind ---------- */
 
-.taste-waiting-card {
-  position: absolute;
-  width: 394px;
-  height: 769px;
-  pointer-events: none;
-}
-
+/* Cards waiting behind (and, on the reveal, stacked to the left): the
+   same frosted glass as the main card, each one an even step further back,
+   all running off the bottom of the window. */
+.taste-waiting-card,
 .taste-stack-card {
   position: absolute;
-  width: 386px;
-  height: 768px;
+  left: 284px;
+  top: 295px;
+  width: 1199px;
+  height: 1400px;
+  box-sizing: border-box;
+  border: 3px solid #fbffff;
+  border-radius: 63px;
+  background: linear-gradient(160deg, #eef3fd, #d9e5f8 45%, #e8eefb);
+  box-shadow:
+    0 10px 20px #4768872e,
+    inset 0 0 12px #ffffffd9;
+  rotate: -1.16deg;
   pointer-events: none;
 }
 
@@ -112,7 +119,7 @@
   left: 284px;
   top: 295px;
   width: 1199px;
-  height: 901px;
+  height: 1400px;
   touch-action: pan-y;
   cursor: grab;
 }
@@ -144,10 +151,7 @@
 
 .taste-role-glass {
   position: absolute;
-  left: -29px;
-  top: 10px;
-  width: 1190px;
-  height: 962px;
+  inset: 14px;
   border: 2.5px solid white;
   border-radius: 51px;
   background: linear-gradient(
@@ -488,9 +492,7 @@
 /* ---------- Action rail: Generate CV and save ---------- */
 
 .taste-action-rail {
-  position: absolute;
-  left: 573px;
-  top: 974px;
+  position: relative;
   width: 645px;
   height: 120px;
   box-sizing: border-box;
@@ -671,7 +673,7 @@
   left: 284px;
   top: 295px;
   width: 1199px;
-  height: 901px;
+  height: 1400px;
   box-sizing: border-box;
   border: 4px solid #fbffff;
   border-radius: 63px;

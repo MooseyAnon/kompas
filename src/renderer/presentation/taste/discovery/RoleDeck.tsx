@@ -8,7 +8,6 @@ import bookmark from '../assets/bookmark.svg';
 import highlighter from '../assets/highlighter.png';
 import laptop from '../assets/laptop.png';
 import sparkle from '../assets/sparkle.svg';
-import waitingCard from '../assets/waiting-card.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 import { FullRole } from './FullRole';
@@ -21,12 +20,9 @@ const SWIPE_DISTANCE = 160;
 /** How long the card takes to fly off before the next one arrives. */
 const FLY_OFF_MS = 320;
 
-/** Cards waiting behind the current one, peeking out on the right. */
-const WAITING_CARDS = [
-  { left: 1369, top: 400 },
-  { left: 1318, top: 385 },
-  { left: 1253, top: 348 },
-];
+/** Cards waiting behind the current one: each a step right and down. */
+const WAITING_STEP = { x: 52, y: 16 };
+const MAX_WAITING = 3;
 
 function CompanyMark({ name }: { name: string | null }) {
   const initial = name?.trim().charAt(0).toUpperCase() || '•';
@@ -124,6 +120,42 @@ export function RoleDeck({
     return () => window.removeEventListener('keydown', onKey);
   }, [fullRole, busy, detail, swipe]);
 
+  const actionRail = (
+    <div className="taste-action-rail">
+      <button
+        type="button"
+        className="taste-generate"
+        disabled={!detail}
+        onClick={onGenerateCv}
+      >
+        <img src={sparkle} alt="" aria-hidden="true" />
+        Generate CV
+      </button>
+      <button
+        type="button"
+        className="taste-save"
+        aria-label={saved ? 'Saved to your roles' : 'Save this role'}
+        aria-pressed={saved}
+        disabled={busy || !detail}
+        onClick={onToggleSaved}
+      >
+        <img
+          src={saved ? bookmarkFilled : bookmark}
+          alt=""
+          aria-hidden="true"
+        />
+      </button>
+      <button
+        type="button"
+        className="taste-visually-hidden"
+        disabled={busy || !detail}
+        onClick={() => swipe.fling('dismissed')}
+      >
+        Pass on this role
+      </button>
+    </div>
+  );
+
   const drift = swipe.leaving
     ? swipe.leaving === 'saved'
       ? 1400
@@ -136,7 +168,7 @@ export function RoleDeck({
   };
 
   return (
-    <Stage label="Job discovery">
+    <Stage label="Job discovery" docked={actionRail}>
       <Float
         src={highlighter}
         left={0}
@@ -161,14 +193,18 @@ export function RoleDeck({
       </header>
 
       <div className="taste-content">
-        {WAITING_CARDS.slice(0, Math.max(upcoming.length, 1)).map((spot) => (
-          <img
-            key={spot.left}
+        {Array.from(
+          { length: Math.min(Math.max(upcoming.length, 1), MAX_WAITING) },
+          (_, index) => MAX_WAITING - index,
+        ).map((depth) => (
+          <div
+            key={depth}
             className="taste-waiting-card"
-            src={waitingCard}
-            alt=""
             aria-hidden="true"
-            style={{ left: spot.left, top: spot.top }}
+            style={{
+              translate: `${depth * WAITING_STEP.x}px ${depth * WAITING_STEP.y}px`,
+              opacity: 1 - depth * 0.12,
+            }}
           />
         ))}
 
@@ -200,40 +236,6 @@ export function RoleDeck({
               <p>Reading this role…</p>
             </div>
           )}
-        </div>
-
-        <div className="taste-action-rail">
-          <button
-            type="button"
-            className="taste-generate"
-            disabled={!detail}
-            onClick={onGenerateCv}
-          >
-            <img src={sparkle} alt="" aria-hidden="true" />
-            Generate CV
-          </button>
-          <button
-            type="button"
-            className="taste-save"
-            aria-label={saved ? 'Saved to your roles' : 'Save this role'}
-            aria-pressed={saved}
-            disabled={busy || !detail}
-            onClick={onToggleSaved}
-          >
-            <img
-              src={saved ? bookmarkFilled : bookmark}
-              alt=""
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            type="button"
-            className="taste-visually-hidden"
-            disabled={busy || !detail}
-            onClick={() => swipe.fling('dismissed')}
-          >
-            Pass on this role
-          </button>
         </div>
       </div>
 

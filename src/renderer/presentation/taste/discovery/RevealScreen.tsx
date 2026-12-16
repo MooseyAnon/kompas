@@ -7,16 +7,12 @@ import kopiCup from '../assets/kopi-cup.png';
 import laptop from '../assets/laptop.png';
 import pen from '../assets/pen.png';
 import revealPanel from '../assets/reveal-panel.png';
-import stackCard from '../assets/stack-card.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 
-/** The stack of cards waiting on the left, back to front. */
-const STACK = [
-  { left: 2, top: 378 },
-  { left: 62, top: 367 },
-  { left: 119, top: 349 },
-];
+/** The deck waiting to the left of the card, an even step each. */
+const STACK_STEP = { x: -60, y: 14 };
+const STACK_DEPTH = 3;
 
 /** "We've picked +N jobs for you": the deck, face down, until clicked. */
 export function RevealScreen({
@@ -88,14 +84,18 @@ export function RevealScreen({
           you
         </h1>
 
-        {STACK.map((spot) => (
-          <img
-            key={spot.left}
+        {Array.from(
+          { length: STACK_DEPTH },
+          (_, index) => STACK_DEPTH - index,
+        ).map((depth) => (
+          <div
+            key={depth}
             className="taste-stack-card"
-            src={stackCard}
-            alt=""
             aria-hidden="true"
-            style={{ left: spot.left, top: spot.top }}
+            style={{
+              translate: `${depth * STACK_STEP.x}px ${depth * STACK_STEP.y}px`,
+              opacity: 1 - depth * 0.12,
+            }}
           />
         ))}
 

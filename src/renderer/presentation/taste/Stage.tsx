@@ -12,9 +12,12 @@ export const STAGE_HEIGHT = 1117;
 export function Stage({
   children,
   label,
+  docked,
 }: {
   children: React.ReactNode;
   label?: string;
+  /** Kept to the bottom of the window (not the stage), at stage scale. */
+  docked?: React.ReactNode;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -37,7 +40,11 @@ export function Stage({
   }, []);
 
   return (
-    <div className="taste-stage-frame" ref={frame}>
+    <div
+      className="taste-stage-frame"
+      ref={frame}
+      style={{ '--taste-scale': scale } as React.CSSProperties}
+    >
       <div
         className="taste-stage"
         aria-label={label}
@@ -49,6 +56,7 @@ export function Stage({
       >
         {children}
       </div>
+      {docked && <div className="taste-docked">{docked}</div>}
     </div>
   );
 }

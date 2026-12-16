@@ -59,9 +59,15 @@
   left: 50%;
   top: 50%;
   transform-origin: center;
-  /* Like the Figma frame, cut off below and above, but let objects at the
-     sides reach into wider windows. */
-  clip-path: inset(0 -100vw);
+}
+
+/* Docked to the window's bottom edge, scaled like the content (85%). */
+.taste-docked {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%) scale(calc(var(--taste-scale, 1) * 0.85));
+  transform-origin: 50% 100%;
 }
 
 /* Floating 3D objects bob gently, each on its own rhythm. */

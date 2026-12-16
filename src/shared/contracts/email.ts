@@ -128,6 +128,12 @@ export const emailMessageSchema = emailSummarySchema
   })
   .strict();
 
+/**
+ * Provider/connector-defined order, with no chronological or relevance guarantee.
+ * The requested limit is a maximum. Partial or empty pages can have a cursor;
+ * only null indicates exhaustion of the provider's usable results, not truncation.
+ * Opaque cursors can expire and do not guarantee a snapshot of a mutable mailbox.
+ */
 export const emailPageSchema = z
   .object({
     items: z
@@ -162,6 +168,7 @@ const listShape = {
   folderId: emailIdentifierSchema.optional(),
   receivedAfter: emailTimestampSchema.optional(),
   receivedBefore: emailTimestampSchema.optional(),
+  /** Maximum number of summaries per page. */
   limit: z
     .number()
     .int()
@@ -186,6 +193,13 @@ export const listEmailsRequestSchema = z
   .object(listShape)
   .strict()
   .refine(validRange);
+/**
+ * AND all explicit constraints. Received bounds are exact (inclusive lower,
+ * exclusive upper). Text is data for provider-native matching: sender (`from`),
+ * recipient (`to`), subject, body and general text (`query`, which may include
+ * headers or other provider-supported content). Matches need not be literal,
+ * portable across providers or reproducible against read results.
+ */
 export const searchEmailsRequestSchema = z
   .object({
     ...listShape,

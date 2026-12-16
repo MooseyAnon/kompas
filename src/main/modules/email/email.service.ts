@@ -617,18 +617,9 @@ export class EmailService {
   ): EmailPage {
     const page = validate(emailPageSchema, raw, 'PROVIDER_ERROR');
     const exceedsLimit = page.items.length > limit;
-    const hasInvalidItems = page.items.some((item, index) => {
-      const belongsToAnotherAccount = item.accountId !== accountId;
-
-      if (belongsToAnotherAccount) {
-        return true;
-      }
-
-      const previousItem = page.items[index - 1];
-      const outOfOrder = index > 0 && previousItem.receivedAt < item.receivedAt;
-
-      return outOfOrder;
-    });
+    const hasInvalidItems = page.items.some(
+      (item) => item.accountId !== accountId,
+    );
 
     if (exceedsLimit || hasInvalidItems) {
       throw new EmailError('PROVIDER_ERROR');

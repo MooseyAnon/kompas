@@ -1,0 +1,217 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type {
+  OpportunityDetail,
+  OpportunitySummary,
+} from '../../../../shared/contracts/job-discovery';
+import bookmark from '../assets/bookmark.svg';
+import highlighter from '../assets/highlighter.png';
+import laptop from '../assets/laptop.png';
+import sparkle from '../assets/sparkle.svg';
+import waitingCard from '../assets/waiting-card.png';
+import { Float } from '../Float';
+import { Stage } from '../Stage';
+import { FullRole } from './FullRole';
+import { RoleCardView } from './RoleCardView';
+import { roleCardOf } from './roleCard';
+import type { Decision } from './useDiscoveryDeck';
+
+/** How far a card must be dragged before letting go counts as a swipe. */
+const SWIPE_DISTANCE = 160;
+/** How long the card takes to fly off before the next one arrives. */
+const FLY_OFF_MS = 320;
+
+/** Cards waiting behind the current one, peeking out on the right. */
+const WAITING_CARDS = [
+  { left: 1369, top: 400 },
+  { left: 1318, top: 385 },
+  { left: 1253, top: 348 },
+];
+
+function CompanyMark({ name }: { name: string | null }) {
+  const initial = name?.trim().charAt(0).toUpperCase() || '•';
+
+  return (
+    <div className="taste-company">
+      <span className="taste-company-mark" aria-hidden="true">
+        {initial}
+      </span>
+      {name && <span className="taste-company-name">{name}</span>}
+    </div>
+  );
+}
+
+function useSwipe(onSwipe: (decision: Decision) => void, disabled: boolean) {
+  const [offset, setOffset] = useState(0);
+  const [leaving, setLeaving] = useState<Decision | null>(null);
+  const start = useRef<number | null>(null);
+
+  const fling = (decision: Decision) => {
+    setLeaving(decision);
+    window.setTimeout(() => {
+      onSwipe(decision);
+      setLeaving(null);
+      setOffset(0);
+    }, FLY_OFF_MS);
+  };
+
+  const handlers = {
+    onPointerDown: (event: React.PointerEvent) => {
+      if (disabled || (event.target as HTMLElement).closest('button')) return;
+      start.current = event.clientX;
+      event.currentTarget.setPointerCapture(event.pointerId);
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      if (start.current === null) return;
+      setOffset(event.clientX - start.current);
+    },
+    onPointerUp: () => {
+      if (start.current === null) return;
+      start.current = null;
+
+      if (offset > SWIPE_DISTANCE) fling('saved');
+      else if (offset < -SWIPE_DISTANCE) fling('dismissed');
+      else setOffset(0);
+    },
+  };
+
+  return { offset, leaving, fling, handlers };
+}
+
+/**
+ * One role at a time. Drag the card (or use the arrow keys) right to save
+ * it, left to pass; the bookmark saves it too.
+ */
+export function RoleDeck({
+  current,
+  detail,
+  upcoming,
+  busy,
+  notice,
+  onDecide,
+}: {
+  current: OpportunitySummary;
+  detail: OpportunityDetail | null;
+  upcoming: OpportunitySummary[];
+  busy: boolean;
+  notice: string | null;
+  onDecide: (decision: Decision) => void;
+}) {
+  const [fullRole, setFullRole] = useState(false);
+  const swipe = useSwipe(onDecide, busy || !detail);
+  const card = detail ? roleCardOf(detail) : null;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (fullRole || busy || !detail) return;
+      if (event.key === 'ArrowRight') swipe.fling('saved');
+      if (event.key === 'ArrowLeft') swipe.fling('dismissed');
+    };
+
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullRole, busy, detail, swipe]);
+
+  const drift = swipe.leaving
+    ? swipe.leaving === 'saved'
+      ? 1400
+      : -1400
+    : swipe.offset;
+  const cardStyle = {
+    transform: `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
+    transition:
+      swipe.offset && !swipe.leaving ? 'none' : `transform ${FLY_OFF_MS}ms`,
+  };
+
+  return (
+    <Stage label="Job discovery">
+      <Float
+        src={highlighter}
+        left={0}
+        top={143}
+        width={397}
+        height={394}
+        duration={8}
+      />
+      <Float
+        src={laptop}
+        left={1496}
+        top={0}
+        width={232}
+        height={226}
+        duration={9}
+        delay={1.5}
+      />
+
+      <header className="taste-role-header">
+        <CompanyMark name={current.company} />
+        <h1 className="taste-role-title">{current.title}</h1>
+      </header>
+
+      {WAITING_CARDS.slice(0, Math.max(upcoming.length, 1)).map((spot) => (
+        <img
+          key={spot.left}
+          className="taste-waiting-card"
+          src={waitingCard}
+          alt=""
+          aria-hidden="true"
+          style={{ left: spot.left, top: spot.top }}
+        />
+      ))}
+
+      <div
+        className="taste-card-slot"
+        style={cardStyle}
+        data-testid="taste-role-card"
+        {...swipe.handlers}
+      >
+        {card ? (
+          <RoleCardView card={card} onViewFull={() => setFullRole(true)} />
+        ) : (
+          <div className="taste-role-card taste-role-loading" role="status">
+            <div className="taste-role-glass" aria-hidden="true" />
+            <p>Reading this role…</p>
+          </div>
+        )}
+      </div>
+
+      <div className="taste-action-rail">
+        <button
+          type="button"
+          className="taste-generate"
+          disabled
+          title="CV generation is coming soon"
+        >
+          <img src={sparkle} alt="" aria-hidden="true" />
+          Generate CV
+        </button>
+        <button
+          type="button"
+          className="taste-save"
+          aria-label="Save this role"
+          disabled={busy || !detail}
+          onClick={() => swipe.fling('saved')}
+        >
+          <img src={bookmark} alt="" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="taste-visually-hidden"
+          disabled={busy || !detail}
+          onClick={() => swipe.fling('dismissed')}
+        >
+          Pass on this role
+        </button>
+      </div>
+
+      {notice && (
+        <p className="taste-notice" role="alert">
+          {notice}
+        </p>
+      )}
+
+      {fullRole && detail && (
+        <FullRole role={detail} onClose={() => setFullRole(false)} />
+      )}
+    </Stage>
+  );
+}

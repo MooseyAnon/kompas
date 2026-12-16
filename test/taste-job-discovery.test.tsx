@@ -1,0 +1,336 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  OpportunityDetail,
+  OpportunitySummary,
+} from '../src/shared/contracts/job-discovery';
+import { JobDiscovery } from '../src/renderer/presentation/taste/discovery/JobDiscovery';
+import {
+  roleCardOf,
+  roleLine,
+  summaryOf,
+} from '../src/renderer/presentation/taste/discovery/roleCard';
+
+const now = '2026-12-14T00:00:00.000Z';
+const id = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const grounded = (text: string) => ({ text, evidence: text });
+
+function summary(n: number, coverage: number | null): OpportunitySummary {
+  return {
+    opportunityId: id(n),
+    title: `Design Intern ${n}`,
+    company: `Studio ${n}`,
+    location: 'London',
+    latestSource: null,
+    decision: 'new',
+    applicationId: null,
+    verified: true,
+    extractionStatus: 'ready',
+    matchStatus: coverage === null ? 'unscored' : 'scored',
+    coverage,
+    createdAt: now,
+    updatedAt: now,
+    lastSeenAt: now,
+  };
+}
+
+function detail(item: OpportunitySummary): OpportunityDetail {
+  return {
+    ...item,
+    sources: [],
+    sourcesTruncated: false,
+    canonicalUrl: null,
+    verifiedCaptureId: id(90),
+    verifiedAt: now,
+    postingText:
+      'Help people find local clubs and teams through a mobile app. Join a small product team and contribute to one feature. Apply now.',
+    postingTextTruncated: false,
+    extraction: {
+      id: id(91),
+      captureId: id(90),
+      status: 'extracted',
+      errorCode: null,
+      diagnostics: [],
+      provenance: null,
+      startedAt: now,
+      finishedAt: now,
+      jd: {
+        schemaVersion: 1,
+        classification: 'job_description',
+        title: grounded(item.title),
+        company: grounded(item.company ?? ''),
+        location: grounded('London'),
+        responsibilities: [
+          grounded('Research - interview users and map where they get stuck'),
+        ],
+        requiredSkills: [
+          grounded('Figma basics'),
+          grounded('UK work permission'),
+        ],
+        preferredSkills: [],
+        educationRequirements: [],
+        minimumYearsExperience: null,
+        seniority: null,
+        estimatedExperienceBand: null,
+        employmentType: grounded('Full time'),
+        workArrangement: grounded('Remote'),
+        salaryText: grounded('£26k'),
+        benefits: [grounded('Weekly feedback: working in a design team')],
+        inferences: [],
+      },
+    },
+    match: null,
+    skillFreshness: null,
+  };
+}
+
+let container: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+let records: OpportunitySummary[];
+let backend: ReturnType<typeof vi.fn>;
+let listFails: boolean;
+let runSettled: boolean;
+
+const decisions = () =>
+  backend.mock.calls
+    .map(
+      ([input]) => input as { action: string; payload: Record<string, string> },
+    )
+    .filter((call) => call.action === 'opportunities.decide')
+    .map((call) => [call.payload.opportunityId, call.payload.decision]);
+
+beforeEach(() => {
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] });
+
+  listFails = false;
+  runSettled = false;
+  records = [
+    summary(1, 0.5),
+    summary(2, 0.88),
+    { ...summary(3, null), extractionStatus: 'no_verified_capture' },
+  ];
+  backend = vi.fn(
+    async ({
+      action,
+      payload,
+    }: {
+      action: string;
+      payload: Record<string, string>;
+    }) => {
+      if (action === 'runs.list')
+        return { ok: true, data: { items: [], nextCursor: null } };
+      if (action === 'savedSearches.list')
+        return {
+          ok: true,
+          data: {
+            items: [{ id: id(50), config: { active: true } }],
+            nextCursor: null,
+          },
+        };
+      if (action === 'runs.start')
+        return { ok: true, data: { item: { id: id(60) } } };
+      if (action === 'runs.workflow.execute')
+        return { ok: true, data: { accepted: true } };
+      if (action === 'runs.workflow.state.get')
+        return {
+          ok: true,
+          data: {
+            state: {
+              id: id(60),
+              status: runSettled ? 'completed' : 'running',
+              workActive: !runSettled,
+              counts: {
+                admitted: 3,
+                verified: 2,
+                jdReady: 1,
+                matched: 1,
+                failed: 0,
+              },
+            },
+          },
+        };
+      if (action === 'opportunities.list') {
+        if (listFails)
+          return {
+            ok: false,
+            error: { code: 'INTERNAL', message: 'x', correlationId: id(99) },
+          };
+        return {
+          ok: true,
+          data: {
+            items: records.filter((item) => item.decision === 'new'),
+            nextCursor: null,
+          },
+        };
+      }
+      if (action === 'opportunities.get') {
+        const item = records.find(
+          (r) => r.opportunityId === payload.opportunityId,
+        )!;
+        return { ok: true, data: { item: detail(item) } };
+      }
+      if (action === 'opportunities.decide') {
+        const item = records.find(
+          (r) => r.opportunityId === payload.opportunityId,
+        )!;
+        item.decision = payload.decision as OpportunitySummary['decision'];
+        return { ok: true, data: { item } };
+      }
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'x', correlationId: id(99) },
+      };
+    },
+  );
+  vi.stubGlobal('career', { request: backend });
+
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function render() {
+  await act(async () => root.render(<JobDiscovery />));
+}
+
+async function press(key: string) {
+  await act(async () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+  });
+  await act(async () => {
+    vi.advanceTimersByTime(400);
+  });
+}
+
+describe('Taste job discovery', () => {
+  it('reveals readable new roles, best match first, then swipes through them', async () => {
+    await render();
+    expect(container.textContent).toContain('We’ve picked +2 jobs for you');
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!
+        .click(),
+    );
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
+    expect(container.textContent).toContain('88% match');
+    expect(container.textContent).toContain('£26k');
+    expect(container.textContent).toContain('Figma basics');
+
+    await press('ArrowRight');
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+
+    await press('ArrowLeft');
+    expect(decisions()).toEqual([
+      [id(2), 'saved'],
+      [id(1), 'dismissed'],
+    ]);
+    expect(container.textContent).toContain(
+      'You’ve seen all of today’s new roles.',
+    );
+  });
+
+  it('goes straight to all caught up when nothing new is readable', async () => {
+    records = [{ ...summary(3, null), extractionStatus: 'failed' }];
+    await render();
+    expect(container.textContent).toContain('Find new roles');
+  });
+
+  it('offers a retry when roles cannot be loaded', async () => {
+    listFails = true;
+    await render();
+    expect(container.textContent).toContain('Your roles couldn’t be loaded.');
+
+    listFails = false;
+    runSettled = false;
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent === 'Try again')!
+        .click(),
+    );
+    expect(container.textContent).toContain('We’ve picked +2 jobs for you');
+  });
+});
+
+describe('Taste search', () => {
+  it('runs the active saved search, shows progress, then reveals the new roles', async () => {
+    records = [];
+    await render();
+
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent === 'Find new roles')!
+        .click(),
+    );
+    const actions = backend.mock.calls.map(([input]) => input.action);
+    expect(actions).toContain('runs.start');
+    expect(actions).toContain('runs.workflow.execute');
+    expect(container.textContent).toContain('1 of 3 roles read so far…');
+
+    records = [summary(1, 0.5)];
+    runSettled = true;
+    await act(async () => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(container.textContent).toContain('We’ve picked +1 job for you');
+  });
+});
+
+describe('Taste role card content', () => {
+  it('splits a short lead-in from list lines', () => {
+    expect(roleLine('Research - interview users')).toEqual({
+      lead: 'Research',
+      rest: 'interview users',
+    });
+    expect(
+      roleLine('A very long opening clause that keeps going - then more'),
+    ).toEqual({
+      lead: null,
+      rest: 'A very long opening clause that keeps going - then more',
+    });
+  });
+
+  it('keeps the summary to whole sentences', () => {
+    expect(
+      summaryOf('Join a small product team and ship one feature. Apply now.'),
+    ).toBe('Join a small product team and ship one feature.');
+    expect(summaryOf(null)).toBeNull();
+  });
+
+  it('reads tags, sections and match from the extraction', () => {
+    const card = roleCardOf({ ...detail(summary(1, 0.79)) });
+    expect(card.matchPercent).toBe(79);
+    expect(card.tags.map((tag) => tag.text)).toEqual([
+      '£26k',
+      'London',
+      'Remote',
+      'Full time',
+    ]);
+    expect(card.doing[0]).toEqual({
+      lead: 'Research',
+      rest: 'interview users and map where they get stuck',
+    });
+    expect(card.learning[0].lead).toBe('Weekly feedback');
+    expect(card.lookingFor).toEqual(['Figma basics', 'UK work permission']);
+  });
+});

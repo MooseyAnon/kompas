@@ -1,0 +1,793 @@
+/* Job discovery in the Taste theme. Positions are in design pixels on the
+   1728 × 1117 stage (see Stage.tsx), taken from the Figma frames. */
+
+.taste-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.taste-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 16px;
+  font: 600 36px var(--taste-font);
+  color: var(--taste-ink-soft);
+  text-align: center;
+}
+
+.taste-status button,
+.taste-check-again {
+  justify-self: center;
+  border: 0;
+  border-radius: 999px;
+  padding: 14px 28px;
+  background: var(--taste-blue);
+  color: white;
+  font: 600 22px var(--taste-font);
+  cursor: pointer;
+}
+
+/* ---------- Header: company and role title ---------- */
+
+.taste-role-header {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 111px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.taste-company {
+  display: flex;
+  align-items: center;
+  gap: 19px;
+}
+
+.taste-company-mark {
+  display: grid;
+  place-content: center;
+  width: 79px;
+  height: 64px;
+  border-radius: 13px;
+  background: linear-gradient(#e0bafa, #d5adf2);
+  color: #1c1385;
+  font: 900 40px var(--taste-font);
+}
+
+.taste-company-name {
+  font: 800 29px var(--taste-font);
+  letter-spacing: -1.12px;
+  color: #090a0c;
+}
+
+.taste-role-title {
+  max-width: 1500px;
+  margin: -11px 0 0;
+  overflow: hidden;
+  font: 800 77px var(--taste-font);
+  letter-spacing: -1.8px;
+  color: #09090b;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Cards waiting behind ---------- */
+
+.taste-waiting-card {
+  position: absolute;
+  width: 394px;
+  height: 769px;
+  pointer-events: none;
+}
+
+.taste-stack-card {
+  position: absolute;
+  width: 386px;
+  height: 768px;
+  pointer-events: none;
+}
+
+/* ---------- The role card ---------- */
+
+.taste-card-slot {
+  position: absolute;
+  left: 284px;
+  top: 295px;
+  width: 1199px;
+  height: 901px;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.taste-card-slot:active {
+  cursor: grabbing;
+}
+
+.taste-role-card {
+  position: absolute;
+  inset: 0;
+  border: 4px solid #fbffff;
+  border-radius: 63px;
+  background: linear-gradient(
+    148deg,
+    #f5f9ff 0%,
+    #d0def8 8.5%,
+    #f3f1ff 22.7%,
+    #e0e9fb 37.6%,
+    #f1f5ff 58.2%,
+    #ccdff0 70.9%
+  );
+  box-shadow:
+    inset 0 -4px 27px #a4bfeead,
+    inset 0 0 12px #ffffffd9;
+  filter: drop-shadow(0 12px 12px #47688745);
+  user-select: none;
+}
+
+.taste-role-glass {
+  position: absolute;
+  left: -29px;
+  top: 10px;
+  width: 1190px;
+  height: 962px;
+  border: 2.5px solid white;
+  border-radius: 51px;
+  background: linear-gradient(
+    146deg,
+    #f4f3fd 0%,
+    #e4e9fb 11.3%,
+    #f5f4fb 35.5%,
+    #f0f0fb 61.7%,
+    #e2e8fb 70.9%
+  );
+  box-shadow:
+    inset 0 -3px 24px #c9d5f1a1,
+    inset 0 0 17px #ffffffd9;
+  pointer-events: none;
+}
+
+.taste-role-loading p {
+  position: absolute;
+  inset: 0 0 auto;
+  top: 260px;
+  margin: 0;
+  text-align: center;
+  font: 600 32px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+.taste-match {
+  position: absolute;
+  left: 806px;
+  top: -32px;
+  display: grid;
+  place-content: center;
+  width: 196px;
+  height: 55px;
+  margin: 0;
+  border: 1.5px solid #f6fffcad;
+  border-radius: 27.5px;
+  background: linear-gradient(#91bcff, #2e7aef 52%, #0565f7);
+  box-shadow: inset 0 1px 6px #ffffffb8;
+  filter: drop-shadow(0 5px 3.5px #3047543d);
+  color: white;
+  font: 700 24px var(--taste-font);
+  letter-spacing: -0.85px;
+  white-space: nowrap;
+}
+
+.taste-charm {
+  position: absolute;
+  left: 1040px;
+  top: -25px;
+  width: 125px;
+  height: 174px;
+  transform-origin: 20% 10%;
+  pointer-events: none;
+  animation: taste-charm-swing 4s ease-in-out infinite alternate;
+}
+
+@keyframes taste-charm-swing {
+  from {
+    rotate: -4deg;
+  }
+
+  to {
+    rotate: 4deg;
+  }
+}
+
+.taste-role-intro {
+  position: absolute;
+  left: 32px;
+  top: 73px;
+  width: 1006px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.taste-tags {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-tag {
+  max-width: 320px;
+  overflow: hidden;
+  padding: 4px 12px;
+  font:
+    600 24px/1.2 'Taste Handjet',
+    var(--taste-font);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taste-tag-salary {
+  border-radius: 20px;
+  background: #008ae4;
+  color: #ffa7e1;
+}
+
+.taste-tag-location {
+  border-radius: 31px;
+  background: white;
+  color: #5bc8ed;
+  letter-spacing: 6.8px;
+  text-transform: uppercase;
+}
+
+.taste-tag-arrangement {
+  border-radius: 20px;
+  background: #191919;
+  color: #ffa7e1;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}
+
+.taste-tag-employment {
+  background: #ff0;
+  color: black;
+  font-family: 'Taste DynaPuff', var(--taste-font);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.taste-role-summary {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: 400 20px var(--taste-font);
+  letter-spacing: -1.02px;
+  color: var(--taste-ink);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.taste-role-section {
+  position: absolute;
+}
+
+.taste-role-section h3 {
+  margin: 0 0 9px;
+  font: italic 700 28px var(--taste-font);
+  letter-spacing: -1.02px;
+  color: var(--taste-ink);
+}
+
+.taste-role-doing {
+  left: 32px;
+  top: 217px;
+  width: 461px;
+}
+
+.taste-role-learning {
+  left: 532px;
+  top: 217px;
+  width: 582px;
+}
+
+.taste-role-looking {
+  left: 532px;
+  top: 452px;
+  width: 582px;
+}
+
+/* A cream note card with a grey "thickness" showing underneath. */
+.taste-role-note {
+  border-radius: 27px;
+  padding: 17px 16px;
+  background: var(--taste-cream);
+  box-shadow: 0 16px 0 #ececea;
+}
+
+.taste-role-doing .taste-role-note {
+  height: 324px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.taste-role-learning .taste-role-note {
+  max-height: 158px;
+  box-sizing: border-box;
+  overflow: hidden;
+  box-shadow: 0 8px 0 #ececea;
+}
+
+.taste-role-note ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-role-note li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.taste-role-note li img {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+}
+
+.taste-role-note li p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: 400 21px/28px var(--taste-font);
+  letter-spacing: -0.61px;
+  color: #111014;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.taste-role-note li strong {
+  font-weight: 700;
+}
+
+.taste-role-empty {
+  margin: 0;
+  font: 400 20px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+/* ---------- "What they're looking for" stickers ---------- */
+
+.taste-stickers {
+  position: relative;
+  height: 180px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-sticker {
+  position: absolute;
+  max-width: 300px;
+  overflow: hidden;
+  padding: 10px 22px;
+  border-radius: 999px;
+  font: 700 22px var(--taste-font);
+  letter-spacing: -0.6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow:
+    0 3px 0 #0000001a,
+    inset 0 2px 4px #ffffffb0;
+}
+
+.taste-sticker-burst {
+  left: 70px;
+  top: 40px;
+  rotate: -8deg;
+  border-radius: 14px;
+  background: #c9b6ff;
+  color: #1b1f5a;
+}
+
+.taste-sticker-pink {
+  left: 240px;
+  top: 8px;
+  rotate: -5deg;
+  background: linear-gradient(#ffe2ef, #ffcde3);
+  color: #e2368f;
+}
+
+.taste-sticker-blue {
+  left: 230px;
+  top: 58px;
+  rotate: -3deg;
+  border-radius: 10px;
+  background: linear-gradient(#3d6bff, #2147e6);
+  color: white;
+}
+
+.taste-sticker-yellow {
+  left: 170px;
+  top: 110px;
+  rotate: -2deg;
+  background: linear-gradient(#fff6b8, #ffeb8a);
+  color: #1b2a5a;
+}
+
+.taste-view-full {
+  position: absolute;
+  left: 40px;
+  top: 612px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--taste-ink-soft);
+  font: 500 20px var(--taste-font-condensed);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* ---------- Action rail: Generate CV and save ---------- */
+
+.taste-action-rail {
+  position: absolute;
+  left: 573px;
+  top: 974px;
+  width: 645px;
+  height: 120px;
+  box-sizing: border-box;
+  border: 1.3px solid #56667dd1;
+  border-radius: 1000px;
+  background: linear-gradient(
+    #9eadbf 0%,
+    white 11%,
+    #c4cde0 33%,
+    #7d8ca6 62%,
+    #f5f5fb 85%,
+    #8494ac 97%,
+    #f9fcff 100%
+  );
+  box-shadow: 0 8px 11px #314c8f7d;
+}
+
+.taste-action-rail::before {
+  content: '';
+  position: absolute;
+  inset: 8px 4px;
+  border-radius: 100px;
+  background: linear-gradient(#f6f8fe 0%, #e3eaf9 22%, #cfdcf2 68%, #f4f6fc);
+  box-shadow:
+    inset 0 -5px 10px #5e75b638,
+    inset 0 2px 5px #fffffff2;
+}
+
+.taste-generate,
+.taste-save {
+  position: absolute;
+  top: 20px;
+  height: 80px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.taste-generate {
+  left: 24px;
+  width: 479px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid #85ccffc7;
+  border-radius: 1000px;
+  background: linear-gradient(#1a9bfd 0%, #0087f6 24%, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -3px 8px #0562da75,
+    inset 0 3px 9px #b7e5ffdb;
+  color: white;
+  font: 600 33px var(--taste-font);
+  letter-spacing: -1.05px;
+}
+
+.taste-generate img {
+  width: 32px;
+  height: 32px;
+}
+
+.taste-generate:disabled {
+  cursor: default;
+}
+
+.taste-save {
+  left: 510px;
+  width: 110px;
+  display: grid;
+  place-content: center;
+  border: 2px solid #ffffffcc;
+  border-radius: 40px;
+  background: linear-gradient(#fffbf1, #fcf0e3 60%, #f5e8d8);
+  box-shadow:
+    inset 0 -2px 5px #d6caba5e,
+    inset 0 3px 9px #ffffffe6;
+}
+
+.taste-save img {
+  width: 38px;
+  height: 38px;
+}
+
+.taste-save:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.taste-notice {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 925px;
+  margin: 0;
+  text-align: center;
+  font: 600 22px var(--taste-font);
+  color: #b42318;
+}
+
+/* ---------- Full listing ---------- */
+
+.taste-full-role-backdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0a1a3a40;
+  backdrop-filter: blur(6px);
+}
+
+.taste-full-role {
+  display: flex;
+  flex-direction: column;
+  width: 1100px;
+  height: 900px;
+  border: 4px solid #fbffff;
+  border-radius: 48px;
+  background: linear-gradient(148deg, #f5f9ff, #e0e9fb 60%, #f1f5ff);
+  box-shadow: 0 20px 40px #47688755;
+}
+
+.taste-full-role header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 40px 48px 16px;
+}
+
+.taste-full-role h2 {
+  margin: 0;
+  font: 800 44px var(--taste-font);
+  letter-spacing: -1.2px;
+}
+
+.taste-full-role header p {
+  margin: 4px 0 0;
+  font: 600 24px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+.taste-full-role header button {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 24px;
+  background: white;
+  font: 600 20px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-full-role-text {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 48px 48px;
+  font: 400 21px/1.5 var(--taste-font);
+  white-space: pre-wrap;
+}
+
+/* ---------- Reveal ---------- */
+
+.taste-reveal-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 156px;
+  margin: 0;
+  text-align: center;
+  font: 700 58px var(--taste-font);
+  letter-spacing: -1.8px;
+  color: #09090b;
+}
+
+.taste-reveal-title span {
+  color: #0065ff;
+}
+
+.taste-reveal-card {
+  position: absolute;
+  left: 284px;
+  top: 295px;
+  width: 1199px;
+  height: 901px;
+  box-sizing: border-box;
+  border: 4px solid #fbffff;
+  border-radius: 63px;
+  background: linear-gradient(
+    148deg,
+    #f5f9ff 0%,
+    #d0def8 8.5%,
+    #f3f1ff 22.7%,
+    #e0e9fb 37.6%,
+    #f1f5ff 58.2%,
+    #ccdff0 70.9%
+  );
+  box-shadow:
+    inset 0 -4px 27px #a4bfeead,
+    inset 0 0 12px #ffffffd9;
+  filter: drop-shadow(0 12px 12px #47688745);
+}
+
+.taste-reveal-button {
+  position: absolute;
+  left: 596px;
+  top: 484px;
+  width: 558px;
+  height: 470px;
+  border: 0;
+  border-radius: 59px;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.25s;
+}
+
+.taste-reveal-button:hover {
+  transform: translateY(-6px) scale(1.01);
+}
+
+.taste-reveal-panel {
+  position: absolute;
+  left: -11px;
+  top: -3px;
+  width: 580px;
+  height: 492px;
+}
+
+.taste-reveal-fan {
+  position: absolute;
+  left: 109px;
+  top: 49px;
+  width: 340px;
+  height: 311px;
+  object-fit: cover;
+}
+
+.taste-reveal-button span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 341px;
+  text-align: center;
+  font: 600 40px var(--taste-font);
+  letter-spacing: -1.05px;
+  color: #023584;
+}
+
+/* ---------- All caught up ---------- */
+
+.taste-caught-up-title {
+  margin: 0;
+}
+
+.taste-caught-up-title img {
+  position: absolute;
+}
+
+.taste-caught-up-mascot {
+  position: absolute;
+  left: 1075px;
+  top: 459px;
+  width: 406px;
+  height: 412px;
+}
+
+.taste-caught-up-text {
+  position: absolute;
+  left: 0;
+  right: 101px;
+  top: 755px;
+  margin: 0;
+  text-align: center;
+  font: 400 40px var(--taste-font);
+  letter-spacing: -1.8px;
+  color: var(--taste-ink-soft);
+}
+
+.taste-check-again {
+  position: absolute;
+  left: 50%;
+  top: 905px;
+  translate: -50% 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-charm {
+    animation: none;
+  }
+
+  .taste-card-slot,
+  .taste-reveal-button {
+    transition: none !important;
+  }
+}
+
+.taste-caught-up-problem {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 990px;
+  margin: 0;
+  text-align: center;
+  font: 600 24px var(--taste-font);
+  color: #b42318;
+}
+
+/* ---------- Searching ---------- */
+
+.taste-searching-fan {
+  position: absolute;
+  left: 694px;
+  top: 360px;
+  width: 340px;
+  height: 311px;
+  animation: taste-shuffle 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes taste-shuffle {
+  from {
+    rotate: -6deg;
+    translate: 0 0;
+  }
+
+  to {
+    rotate: 6deg;
+    translate: 0 -12px;
+  }
+}
+
+.taste-searching-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 720px;
+  margin: 0;
+  text-align: center;
+  font: 500 34px var(--taste-font);
+  letter-spacing: -1px;
+  color: var(--taste-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-searching-fan {
+    animation: none;
+  }
+}

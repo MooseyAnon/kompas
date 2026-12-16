@@ -1,0 +1,122 @@
+.taste-shell {
+  --taste-ink: #090a0e;
+  --taste-ink-soft: #343e52;
+  --taste-blue: #0565f7;
+  --taste-cream: #fef7ed;
+  --taste-font: 'Taste Inter', ui-sans-serif, system-ui, sans-serif;
+  --taste-font-condensed: 'Taste Roboto Condensed', 'Arial Narrow', sans-serif;
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--taste-font);
+  color: var(--taste-ink);
+  background: #cfe0f6;
+}
+
+/* The sky: drawn larger than the window so it can drift without edges. */
+.taste-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.taste-sky-image {
+  position: absolute;
+  left: -8%;
+  top: -6%;
+  width: 136%;
+  height: 131%;
+  object-fit: cover;
+  animation: taste-sky-drift 90s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes taste-sky-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(-3%, -2%, 0) scale(1.04);
+  }
+
+  100% {
+    transform: translate3d(-5%, 1%, 0) scale(1.02);
+  }
+}
+
+/* The fitted stage: centred, scaled from the design size. */
+.taste-stage-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.taste-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+  /* Like the Figma frame, cut off below and above, but let objects at the
+     sides reach into wider windows. */
+  clip-path: inset(0 -100vw);
+}
+
+/* Floating 3D objects bob gently, each on its own rhythm. */
+.taste-float {
+  position: absolute;
+  pointer-events: none;
+  animation: taste-bob var(--taste-bob-duration, 7s) ease-in-out infinite
+    alternate;
+  animation-delay: var(--taste-bob-delay, 0s);
+}
+
+.taste-float img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+@keyframes taste-bob {
+  from {
+    translate: 0 0;
+  }
+
+  to {
+    translate: 0 -14px;
+  }
+}
+
+.taste-classic-link {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #ffffff8c;
+  color: var(--taste-ink-soft);
+  font: 500 13px var(--taste-font);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.taste-classic-link:hover {
+  background: #ffffffd0;
+}
+
+.taste-classic-link:focus-visible,
+.taste-shell button:focus-visible {
+  outline: 3px solid var(--taste-blue);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-sky-image,
+  .taste-float {
+    animation: none;
+  }
+}

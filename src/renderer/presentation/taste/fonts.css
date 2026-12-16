@@ -1,0 +1,51 @@
+/* Taste theme typefaces, bundled locally (SIL Open Font License). */
+@font-face {
+  font-family: 'Taste Inter';
+  src: url('./fonts/inter-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Inter';
+  src: url('./fonts/inter-latin-wght-italic.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Handjet';
+  src: url('./fonts/handjet-latin-600-normal.woff2') format('woff2');
+  font-weight: 600;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste DynaPuff';
+  src: url('./fonts/dynapuff-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Roboto Condensed';
+  src: url('./fonts/roboto-condensed-latin-400-normal.woff2') format('woff2');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Roboto Condensed';
+  src: url('./fonts/roboto-condensed-latin-500-normal.woff2') format('woff2');
+  font-weight: 500;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Roboto Condensed';
+  src: url('./fonts/roboto-condensed-latin-700-normal.woff2') format('woff2');
+  font-weight: 700;
+  font-display: block;
+}

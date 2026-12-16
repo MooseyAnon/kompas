@@ -272,10 +272,11 @@ function hardenWebContents(contents: Electron.WebContents): void {
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     ...windowChromeFor(process.platform),
-    width: 1100,
-    height: 760,
-    minWidth: 820,
-    minHeight: 560,
+    width: 1280,
+    height: 828,
+    // Below this the scaled Taste screens get too small to read.
+    minWidth: 960,
+    minHeight: 640,
     show: false,
     title: 'Kompas',
     webPreferences: {

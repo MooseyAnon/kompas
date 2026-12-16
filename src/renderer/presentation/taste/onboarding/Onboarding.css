@@ -138,88 +138,414 @@
   }
 }
 
-.taste-ob-progress {
-  position: absolute;
-  left: 50%;
-  top: 82px;
-  translate: -50% 0;
-  display: flex;
-  gap: 8px;
-  padding: 0;
-  list-style: none;
-}
-
-.taste-ob-progress li {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-  background: #ffffffa6;
-  box-shadow: inset 0 0 0 1px #2d537b33;
-  transition: width 0.3s ease;
-}
-
-.taste-ob-progress li[data-done] {
-  background: #7fb0f5;
-}
-
-.taste-ob-progress li[aria-current='step'] {
-  width: 26px;
-  background: linear-gradient(#51a6fa, #225fd9);
-}
-
 .taste-onboarding .taste-nav-back:disabled {
   visibility: hidden;
 }
 
-/* ---------- Intro: Kopi pops up close, then backs off ---------- */
+/* ---------- Intro: a short film, then hello ----------
+   The film runs 6.4s; everything in it shares that clock (--film) and
+   shows itself in its own stretch of it. The hello follows at 6s. */
 .taste-ob-intro {
+  --film: 6.4s;
+  --hello: 6s;
   position: absolute;
   inset: 0;
   overflow: hidden;
   cursor: default;
 }
 
-.taste-ob-intro-wordmark {
-  animation: taste-ob-fade 0.6s ease 2s both;
-}
-
-.taste-ob-intro-closeup {
+.taste-ob-film > * {
   position: absolute;
-  left: 50%;
-  top: -37px;
-  width: 1112px;
-  height: 766px;
-  margin-left: -574px;
-  transform-origin: 50% 0;
-  animation: taste-ob-closeup 3.3s cubic-bezier(0.45, 0, 0.25, 1) both;
+  animation-duration: var(--film);
+  animation-fill-mode: both;
+  animation-timing-function: cubic-bezier(0.3, 0.9, 0.4, 1);
 }
 
-@keyframes taste-ob-closeup {
+.taste-ob-window {
+  left: 394px;
+  top: 190px;
+  width: 460px;
+  height: 340px;
+  box-sizing: border-box;
+  border: 3px solid #ffffffd9;
+  border-radius: 40px;
+  background: linear-gradient(#ffffff8c, #dbe8fb99);
+  box-shadow:
+    0 18px 40px #42679b40,
+    inset 0 0 30px #ffffffb3;
+  backdrop-filter: blur(6px);
+  animation-name: taste-ob-window;
+}
+
+@keyframes taste-ob-window {
   0% {
-    transform: translateY(105%);
+    scale: 0.4;
+    opacity: 0;
   }
 
-  28% {
-    transform: translateY(0);
-  }
-
-  34% {
-    transform: translateY(14px) scale(1.02, 0.98);
-  }
-
-  48% {
-    transform: translateY(0) scale(1.03);
-  }
-
-  86% {
-    transform: translateY(330px) scale(0.34);
+  6% {
+    scale: 1.05;
     opacity: 1;
   }
 
+  9%,
+  84% {
+    scale: 1;
+    opacity: 1;
+  }
+
+  94%,
   100% {
-    transform: translateY(330px) scale(0.34);
+    scale: 3.2;
     opacity: 0;
   }
+}
+
+.taste-ob-chapter {
+  left: 394px;
+  width: 460px;
+  top: 214px;
+  text-align: center;
+  color: var(--ob-ink);
+  font: 700 24px var(--taste-font);
+  letter-spacing: -0.8px;
+  opacity: 0;
+}
+
+.taste-ob-chapter-1 {
+  animation-name: taste-ob-chapter-1;
+}
+
+.taste-ob-chapter-2 {
+  animation-name: taste-ob-chapter-2;
+}
+
+.taste-ob-chapter-3 {
+  animation-name: taste-ob-chapter-3;
+}
+
+@keyframes taste-ob-chapter-1 {
+  0%,
+  7% {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  11%,
+  29% {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  33%,
+  100% {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+
+@keyframes taste-ob-chapter-2 {
+  0%,
+  36% {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  40%,
+  57% {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  61%,
+  100% {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+
+@keyframes taste-ob-chapter-3 {
+  0%,
+  64% {
+    opacity: 0;
+    translate: 0 12px;
+  }
+
+  68%,
+  82% {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  86%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.taste-ob-film-kopi {
+  left: 539px;
+  top: 330px;
+  width: 170px;
+  height: 170px;
+  animation-name: taste-ob-film-kopi;
+}
+
+@keyframes taste-ob-film-kopi {
+  0%,
+  4% {
+    opacity: 0;
+    translate: 0 120px;
+  }
+
+  10% {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  33% {
+    translate: 0 0;
+  }
+
+  36% {
+    translate: 0 -22px;
+  }
+
+  39%,
+  61% {
+    translate: 0 0;
+  }
+
+  64% {
+    translate: 0 -22px;
+  }
+
+  67%,
+  84% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+
+  92%,
+  100% {
+    opacity: 0;
+    scale: 1.5;
+  }
+}
+
+/* Each prop grows at the camera as its chapter ends. */
+.taste-ob-film-cap {
+  left: 566px;
+  top: 292px;
+  width: 116px;
+  height: 116px;
+  rotate: -10deg;
+  animation-name: taste-ob-film-cap;
+}
+
+@keyframes taste-ob-film-cap {
+  0%,
+  8% {
+    opacity: 0;
+    scale: 0.3;
+    translate: 0 -60px;
+  }
+
+  12% {
+    opacity: 1;
+    scale: 1.1;
+    translate: 0 0;
+  }
+
+  14%,
+  29% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  35%,
+  100% {
+    opacity: 0;
+    scale: 7;
+    translate: -40px -90px;
+  }
+}
+
+.taste-ob-film-highlighter,
+.taste-ob-film-pen {
+  top: 300px;
+  width: 110px;
+  height: 110px;
+}
+
+.taste-ob-film-highlighter {
+  left: 420px;
+  animation-name: taste-ob-film-left;
+}
+
+.taste-ob-film-pen {
+  left: 720px;
+  animation-name: taste-ob-film-right;
+}
+
+@keyframes taste-ob-film-left {
+  0%,
+  9% {
+    opacity: 0;
+    translate: -300px 0;
+    rotate: -40deg;
+  }
+
+  14%,
+  31% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: -12deg;
+  }
+
+  35%,
+  100% {
+    opacity: 0;
+    translate: -700px -40px;
+    scale: 2.4;
+  }
+}
+
+@keyframes taste-ob-film-right {
+  0%,
+  11% {
+    opacity: 0;
+    translate: 300px 0;
+    rotate: 40deg;
+  }
+
+  16%,
+  31% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 14deg;
+  }
+
+  35%,
+  100% {
+    opacity: 0;
+    translate: 700px -40px;
+    scale: 2.4;
+  }
+}
+
+.taste-ob-film-laptop {
+  left: 548px;
+  top: 384px;
+  width: 170px;
+  height: 160px;
+  animation-name: taste-ob-film-laptop;
+}
+
+@keyframes taste-ob-film-laptop {
+  0%,
+  34% {
+    opacity: 0;
+    translate: 760px -40px;
+    rotate: 30deg;
+  }
+
+  38% {
+    opacity: 1;
+    translate: -24px 0;
+    rotate: -6deg;
+  }
+
+  41%,
+  57% {
+    opacity: 1;
+    translate: 0 0;
+    rotate: 0deg;
+    scale: 1;
+  }
+
+  63%,
+  100% {
+    opacity: 0;
+    translate: 60px -60px;
+    scale: 6;
+  }
+}
+
+.taste-ob-film-cup {
+  left: 680px;
+  top: 380px;
+  width: 120px;
+  height: 120px;
+  animation-name: taste-ob-film-cup;
+}
+
+@keyframes taste-ob-film-cup {
+  0%,
+  62% {
+    opacity: 0;
+    translate: 0 360px;
+  }
+
+  66% {
+    opacity: 1;
+    translate: 0 -16px;
+  }
+
+  68%,
+  82% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+
+  88%,
+  100% {
+    opacity: 0;
+    scale: 4;
+  }
+}
+
+.taste-ob-film-star {
+  left: 450px;
+  top: 300px;
+  width: 80px;
+  height: 80px;
+  animation-name: taste-ob-film-star;
+}
+
+@keyframes taste-ob-film-star {
+  0%,
+  64% {
+    opacity: 0;
+    scale: 0;
+    rotate: -90deg;
+  }
+
+  68% {
+    opacity: 1;
+    scale: 1.25;
+    rotate: 10deg;
+  }
+
+  70%,
+  84% {
+    opacity: 1;
+    scale: 1;
+    rotate: 0deg;
+  }
+
+  88%,
+  100% {
+    opacity: 0;
+    scale: 3;
+  }
+}
+
+/* ---------- The hello ---------- */
+.taste-ob-intro-wordmark {
+  animation: taste-ob-fade 0.6s ease calc(var(--hello) + 0.2s) both;
 }
 
 .taste-ob-intro-pointing {
@@ -229,14 +555,34 @@
   width: 576px;
   height: 384px;
   animation:
-    taste-ob-pop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) 2.8s both,
-    taste-ob-bob 4s ease-in-out 3.4s infinite;
+    taste-ob-pop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) var(--hello) both,
+    taste-ob-bob 4s ease-in-out calc(var(--hello) + 0.6s) infinite;
 }
 
 @keyframes taste-ob-pop {
   from {
     opacity: 0;
     scale: 0.86;
+  }
+}
+
+/* Props burst out from behind Kopi, overshoot, then drift. */
+.taste-ob-burst {
+  position: absolute;
+  object-fit: contain;
+  animation:
+    taste-ob-burst 0.7s cubic-bezier(0.25, 1.6, 0.45, 1)
+      calc(var(--hello) + 0.1s + var(--burst) * 0.07s) both,
+    taste-ob-bob 4.5s ease-in-out calc(var(--hello) + 1s + var(--burst) * 0.3s)
+      infinite;
+}
+
+@keyframes taste-ob-burst {
+  from {
+    opacity: 0;
+    translate: var(--from-x) var(--from-y);
+    scale: 0.2;
+    rotate: -30deg;
   }
 }
 
@@ -256,7 +602,7 @@
   display: inline-block;
   margin: 0 7px;
   animation: taste-ob-word 0.55s cubic-bezier(0.3, 1.5, 0.5, 1)
-    calc(2.1s + var(--word) * 0.13s) both;
+    calc(var(--hello) + 0.4s + var(--word) * 0.12s) both;
 }
 
 @keyframes taste-ob-word {
@@ -264,6 +610,7 @@
     opacity: 0;
     translate: 0 34px;
     rotate: -6deg;
+    scale: 1.6;
   }
 }
 
@@ -275,7 +622,7 @@
   color: var(--ob-soft);
   font: 400 13.2px/16.8px var(--taste-font);
   text-align: center;
-  animation: taste-ob-fade 0.6s ease 2.9s both;
+  animation: taste-ob-fade 0.6s ease calc(var(--hello) + 1.1s) both;
 }
 
 @keyframes taste-ob-fade {
@@ -289,7 +636,8 @@
   left: 546px;
   top: 462px;
   rotate: -1.43deg;
-  animation: taste-ob-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1) 3.3s both;
+  animation: taste-ob-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1)
+    calc(var(--hello) + 1.4s) both;
 }
 
 .taste-ob-intro-go .taste-jelly-face {
@@ -302,13 +650,11 @@
   height: 32px;
 }
 
+/* Skipped: jump to the end of every animation and stop the drifting. */
 .taste-ob-intro[data-skipped] * {
   animation-delay: 0s !important;
   animation-duration: 0.01s !important;
-}
-
-.taste-ob-intro[data-skipped] .taste-ob-intro-pointing {
-  animation: taste-ob-bob 4s ease-in-out infinite !important;
+  animation-iteration-count: 1 !important;
 }
 
 /* ---------- A brain for Kopi ---------- */
@@ -552,6 +898,7 @@
 
 .taste-ob-drop {
   position: absolute;
+  z-index: 2;
   left: 452px;
   top: 230px;
   width: 312px;
@@ -626,14 +973,51 @@
 
 .taste-ob-cv-skip {
   position: absolute;
-  left: 50%;
+  z-index: 2;
+  /* Centred under the drop card, not the page. */
+  left: 608px;
   top: 564px;
   translate: -50% 0;
+}
+
+/* The whole page takes a drop; while a file is over it, it says so. */
+.taste-ob-dropzone {
+  position: absolute;
+  inset: 96px 24px 24px;
+  border: 3px dashed #225fd9;
+  border-radius: 40px;
+  background: #51a6fa1f;
+  opacity: 0;
+  scale: 1.02;
+  transition:
+    opacity 0.2s ease,
+    scale 0.25s ease;
+  pointer-events: none;
+}
+
+.taste-ob-cv[data-dragging] .taste-ob-dropzone {
+  opacity: 1;
+  scale: 1;
+}
+
+.taste-ob-cv[data-dragging] .taste-ob-drop {
+  scale: 1.04;
+  transition: scale 0.2s ease;
+}
+
+.taste-ob-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  color: var(--ob-soft);
+  font: 400 12.5px var(--taste-font);
+  text-align: center;
 }
 
 /* ---------- Role and place ---------- */
 .taste-ob-input {
   position: absolute;
+  z-index: 3;
   left: 314px;
   top: 286px;
   width: 588px;
@@ -706,6 +1090,42 @@
   filter: saturate(0.5);
 }
 
+.taste-ob-suggestions {
+  position: absolute;
+  left: 13px;
+  top: 88px;
+  width: 490px;
+  margin: 0;
+  padding: 6px;
+  border: 2px solid #ffffffbd;
+  border-radius: 22px;
+  background: linear-gradient(#fbfcff, #eef2fd);
+  box-shadow: 0 12px 28px #42679b40;
+  list-style: none;
+  animation: taste-ob-pop 0.2s ease-out;
+}
+
+.taste-ob-suggestions li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  color: var(--ob-text);
+  font: 600 15px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-ob-suggestions li[aria-selected='true'] {
+  background: #51a6fa26;
+}
+
+.taste-ob-suggestions span {
+  color: var(--ob-soft);
+  font: 400 12px var(--taste-font);
+}
+
 .taste-ob-input svg {
   width: 32px;
   height: 32px;
@@ -713,15 +1133,19 @@
 
 .taste-ob-ideas {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 160px;
+  right: 160px;
   top: 392px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
 }
 
 .taste-ob-ideas button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 50px;
   padding: 0 20px;
   border: 2px solid transparent;
@@ -734,6 +1158,11 @@
   cursor: pointer;
 }
 
+.taste-ob-ideas svg {
+  width: 14px;
+  height: 14px;
+}
+
 .taste-ob-ideas button[aria-pressed='true'] {
   border-color: #eff7ffd9;
   background: linear-gradient(#51a6fa, #225fd9);
@@ -743,38 +1172,42 @@
 .taste-ob-answer > .taste-ob-link {
   position: absolute;
   left: 50%;
-  top: 460px;
+  top: 520px;
   translate: -50% 0;
 }
 
-/* ---------- Level badges: a pile of stickers ---------- */
+/* ---------- Level badges: stickers in a row; pick several ---------- */
 .taste-ob-badges {
   position: absolute;
-  left: 214px;
-  right: 214px;
-  top: 270px;
+  left: 0;
+  right: 0;
+  top: 300px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
   align-items: center;
-  gap: 2px 0;
 }
 
 .taste-ob-badge {
   position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 -2px;
-  padding: 14px 26px;
+  margin: 0 -3px;
+  padding: 0;
   border: 0;
-  font: 400 26px var(--pixel, 'Taste Pixelify Sans');
-  white-space: nowrap;
+  background: none;
   cursor: pointer;
   filter: drop-shadow(0 3px 2px #0000001f);
-  transition:
-    scale 0.2s cubic-bezier(0.3, 1.6, 0.5, 1),
-    opacity 0.2s ease;
+  transition: scale 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.taste-ob-badge-shape {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 20px;
+  font:
+    400 21px 'Taste Pixelify Sans',
+    var(--taste-font);
+  white-space: nowrap;
 }
 
 .taste-ob-badge:nth-child(3n + 1) {
@@ -789,24 +1222,27 @@
   rotate: -2deg;
 }
 
-.taste-ob-badges:has([aria-checked='true'])
-  .taste-ob-badge:not([aria-checked='true']) {
-  opacity: 0.55;
+.taste-ob-badge:hover {
+  z-index: 2;
+  scale: 1.08;
 }
 
-.taste-ob-badge:hover,
-.taste-ob-badge[aria-checked='true'] {
-  z-index: 2;
-  scale: 1.12;
+/* Selected: a dark outline traced round whatever shape the sticker is. */
+.taste-ob-badge[aria-pressed='true'] {
+  z-index: 1;
+  scale: 1.1;
+  filter: drop-shadow(3px 0 0 var(--ob-ink)) drop-shadow(-3px 0 0 var(--ob-ink))
+    drop-shadow(0 3px 0 var(--ob-ink)) drop-shadow(0 -3px 0 var(--ob-ink))
+    drop-shadow(0 6px 6px #0000002e);
 }
 
 .taste-ob-badge svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
-.taste-ob-badge-burst {
-  padding: 36px 34px;
+.taste-ob-badge-burst .taste-ob-badge-shape {
+  padding: 26px 26px;
   background: #c9b6ff;
   color: #1b1f5a;
   clip-path: polygon(
@@ -837,32 +1273,36 @@
   );
 }
 
-.taste-ob-badge-pink {
+.taste-ob-badge-pink .taste-ob-badge-shape {
   border-radius: 999px;
   background: linear-gradient(#ffe2ef, #ffcde3);
   color: #e2368f;
 }
 
-.taste-ob-badge-blue {
+.taste-ob-badge-blue .taste-ob-badge-shape {
   border-radius: 10px;
   background: linear-gradient(#3d6bff, #2147e6);
   color: white;
 }
 
-.taste-ob-badge-cloud {
-  padding: 22px 32px;
+.taste-ob-badge-cloud .taste-ob-badge-shape {
+  padding: 20px 26px;
   border-radius: 40px;
   background: #fff3a6;
   color: #1b2a5a;
   -webkit-mask:
-    radial-gradient(14px at 50% 14px, #000 98%, #0000) 0 0 / 28px 100% repeat-x,
-    radial-gradient(14px at 50% calc(100% - 14px), #000 98%, #0000) 0 0 / 28px
+    radial-gradient(12px at 50% 12px, #000 98%, #0000) 0 0 / 24px 100% repeat-x,
+    radial-gradient(12px at 50% calc(100% - 12px), #000 98%, #0000) 0 0 / 24px
       100% repeat-x,
-    linear-gradient(#000 0 0) 0 12px / 100% calc(100% - 24px) no-repeat;
+    linear-gradient(#000 0 0) 0 10px / 100% calc(100% - 20px) no-repeat;
+}
+
+.taste-ob-level .taste-ob-hint {
+  top: 410px;
 }
 
 .taste-ob-level .taste-ob-actions {
-  top: 520px;
+  top: 470px;
 }
 
 /* ---------- Name: a little ID card filled in by hand ---------- */
@@ -943,8 +1383,12 @@
   color: #17111a40;
 }
 
+.taste-ob-name-note {
+  top: 482px;
+}
+
 .taste-ob-name .taste-ob-actions {
-  top: 500px;
+  top: 520px;
 }
 
 /* ---------- Pick your sidekick ---------- */

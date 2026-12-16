@@ -49,7 +49,11 @@ export type Document = z.infer<typeof documentSchema>;
 // --- documents.import -------------------------------------------------------
 
 export const documentsImportInputSchema = z
-  .object({ category: documentCategorySchema })
+  .object({
+    category: documentCategorySchema,
+    /** From a file dropped on the window; without it the picker opens. */
+    dropToken: z.string().uuid().optional(),
+  })
   .strict();
 export type DocumentsImportInput = z.infer<typeof documentsImportInputSchema>;
 

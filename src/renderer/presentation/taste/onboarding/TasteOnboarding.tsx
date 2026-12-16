@@ -1,9 +1,11 @@
 import { ArrowUpRight, Check, Copy, FileText } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import type { DocumentsImportOutput } from '../../../../shared/contracts/documents';
 import {
   completeOnboarding,
   createTarget,
   importDocument,
+  importDroppedDocument,
   listTargets,
   startCvImport,
   updateProfile,
@@ -17,6 +19,7 @@ import kopiFront from './assets/kopi-front.png';
 import kopiPointingSmall from './assets/kopi-pointing-small.png';
 import wordmark from './assets/kopi-wordmark.png';
 import { connectBrain, machineHints, type BrainState } from './brain';
+import { matchPlaces, type Place } from './places';
 import { Intro } from './Intro';
 import '../fonts.css';
 import '../TasteShell.css';
@@ -44,7 +47,7 @@ const ROLE_IDEAS = [
   'Software engineer',
   'Marketing intern',
 ];
-const PLACE_IDEAS = ['London', 'Manchester', 'Remote', 'Anywhere in the UK'];
+const PLACE_IDEAS = ['London', 'Manchester', 'Remote', 'United Kingdom'];
 const LEVELS = [
   'Internship',
   'Grad scheme',
@@ -58,9 +61,9 @@ const LEVELS = [
 const LEVEL_SHAPES = ['burst', 'pink', 'blue', 'cloud'] as const;
 
 export type Answers = {
-  role: string;
-  location: string;
-  level: string;
+  roles: string[];
+  locations: string[];
+  levels: string[];
   name: string;
   character: CharacterId;
 };
@@ -262,17 +265,26 @@ function BrainStep({ onNext }: { onNext: () => void }) {
   );
 }
 
-/** Pass the CV: it's read in the background while setup carries on. */
+/**
+ * Pass the CV: drop it anywhere on the page or pick it. It's read in the
+ * background while setup carries on.
+ */
 function CvStep({ onNext }: { onNext: () => void }) {
   const [file, setFile] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const depth = useRef(0);
 
-  const add = async () => {
+  const take = async (pick: () => Promise<DocumentsImportOutput | null>) => {
     setBusy(true);
     setNote(null);
     try {
-      const result = await importDocument('cv');
+      const result = await pick();
+      if (!result) {
+        setNote('That didn’t look like a file. Try a PDF or Word doc.');
+        return;
+      }
       if (result.cancelled) return;
 
       setFile(result.item.originalName);
@@ -284,19 +296,47 @@ function CvStep({ onNext }: { onNext: () => void }) {
           'Saved it! I couldn’t start reading it yet; you can from Profile.',
         );
       }
-    } catch {
-      setNote('That file didn’t come through. Try another?');
+    } catch (error) {
+      setNote(
+        error instanceof Error && error.message
+          ? error.message
+          : 'That file didn’t come through. Try another?',
+      );
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <div className="taste-ob-step taste-ob-cv">
+    <div
+      className="taste-ob-step taste-ob-cv"
+      data-dragging={dragging || undefined}
+      onDragEnter={(event) => {
+        event.preventDefault();
+        depth.current += 1;
+        setDragging(true);
+      }}
+      onDragOver={(event) => event.preventDefault()}
+      onDragLeave={() => {
+        depth.current = Math.max(0, depth.current - 1);
+        if (!depth.current) setDragging(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        depth.current = 0;
+        setDragging(false);
+        const dropped = event.dataTransfer.files[0];
+        if (dropped && !busy)
+          void take(() => importDroppedDocument('cv', dropped));
+      }}
+    >
       <Heading eyebrow="NICE. NOW, YOUR STORY." title="Pass me your CV." />
       <img className="taste-ob-cv-kopi" src={kopiPointingSmall} alt="" />
       <Bubble className="taste-ob-cv-bubble">
-        {note ?? 'Give us an idea of what you’ve been up to'}
+        {note ??
+          (dragging
+            ? 'Ooh, yes. Drop it anywhere!'
+            : 'Give us an idea of what you’ve been up to')}
       </Bubble>
 
       <section
@@ -307,9 +347,9 @@ function CvStep({ onNext }: { onNext: () => void }) {
         <span className="taste-ob-drop-paper" aria-hidden="true">
           {file ? <FileText /> : 'CV'}
         </span>
-        <h2>{file ?? 'Drop your CV here'}</h2>
+        <h2>{file ?? (dragging ? 'Let go to add it' : 'Drop your CV here')}</h2>
         <p className="taste-ob-eyebrow">
-          {file ? 'READING IN THE BACKGROUND' : 'PDF, WORD OR TEXT'}
+          {file ? 'READING IN THE BACKGROUND' : 'PDF OR WORD'}
         </p>
         {file ? (
           <JellyButton size="sm" onClick={onNext}>
@@ -317,8 +357,12 @@ function CvStep({ onNext }: { onNext: () => void }) {
             <ArrowUpRight aria-hidden="true" />
           </JellyButton>
         ) : (
-          <JellyButton size="sm" disabled={busy} onClick={() => void add()}>
-            {busy ? 'Opening…' : 'Add your file'}
+          <JellyButton
+            size="sm"
+            disabled={busy}
+            onClick={() => void take(() => importDocument('cv'))}
+          >
+            {busy ? 'Adding…' : 'Add your file'}
           </JellyButton>
         )}
       </section>
@@ -332,20 +376,25 @@ function CvStep({ onNext }: { onNext: () => void }) {
           No CV yet? We can start from scratch.
         </button>
       )}
+      <div className="taste-ob-dropzone" aria-hidden="true" />
     </div>
   );
 }
 
-/** A big glassy input with suggestion chips, for role and place. */
-function AnswerStep({
+/**
+ * Pick as many as you like: type and press Enter to add your own, or tap
+ * the suggestions. With `suggest`, a dropdown offers matches as you type.
+ */
+function PickManyStep({
   eyebrow,
   title,
   placeholder,
   ideas,
-  value,
+  values,
   tone,
   bubble,
   skipLabel,
+  suggest,
   onChange,
   onNext,
 }: {
@@ -353,15 +402,47 @@ function AnswerStep({
   title: string;
   placeholder: string;
   ideas: string[];
-  value: string;
+  values: string[];
   tone: 'coral' | 'green';
   bubble: string;
   skipLabel: string;
-  onChange: (value: string) => void;
-  onNext: (value: string) => void;
+  suggest?: (query: string) => Place[];
+  onChange: (values: string[]) => void;
+  onNext: (values: string[]) => void;
 }) {
+  const [text, setText] = useState('');
+  const [highlight, setHighlight] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
+
+  const has = (value: string) =>
+    values.some((item) => item.toLowerCase() === value.toLowerCase());
+  const add = (value: string) => {
+    const clean = value.trim();
+    if (!clean) return values;
+    const next = has(clean) ? values : [...values, clean];
+    onChange(next);
+    setText('');
+    setHighlight(0);
+    return next;
+  };
+  const toggle = (value: string) =>
+    onChange(
+      has(value)
+        ? values.filter((item) => item.toLowerCase() !== value.toLowerCase())
+        : [...values, value],
+    );
+
+  const matches = suggest
+    ? suggest(text).filter((place) => !has(place.name))
+    : [];
+  const chips = [
+    ...ideas,
+    ...values.filter(
+      (value) =>
+        !ideas.some((idea) => idea.toLowerCase() === value.toLowerCase()),
+    ),
+  ];
 
   return (
     <div className="taste-ob-step taste-ob-answer">
@@ -371,39 +452,91 @@ function AnswerStep({
         data-tone={tone}
         onSubmit={(event) => {
           event.preventDefault();
-          if (value.trim()) onNext(value.trim());
+          const typed = matches[highlight]?.name ?? text;
+          const next = typed.trim() ? add(typed) : values;
+          if (next.length) onNext(next);
         }}
       >
         <input
           ref={input}
-          value={value}
-          placeholder={placeholder}
+          value={text}
+          placeholder={values.length ? 'Add another…' : placeholder}
           maxLength={120}
           aria-label={title}
-          onChange={(event) => onChange(event.target.value)}
+          role={suggest ? 'combobox' : undefined}
+          aria-expanded={suggest ? matches.length > 0 : undefined}
+          aria-controls={suggest ? 'taste-ob-suggestions' : undefined}
+          onChange={(event) => {
+            setText(event.target.value);
+            setHighlight(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' && matches.length) {
+              event.preventDefault();
+              setHighlight((highlight + 1) % matches.length);
+            }
+            if (event.key === 'ArrowUp' && matches.length) {
+              event.preventDefault();
+              setHighlight((highlight - 1 + matches.length) % matches.length);
+            }
+            // Enter adds what's typed (or the highlighted place); the arrow
+            // button moves on.
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              add(matches[highlight]?.name ?? text);
+            }
+          }}
         />
-        <button type="submit" aria-label="Continue" disabled={!value.trim()}>
+        <button
+          type="submit"
+          aria-label="Continue"
+          disabled={!values.length && !text.trim()}
+        >
           <ArrowUpRight aria-hidden="true" />
         </button>
+        {matches.length > 0 && (
+          <ul
+            id="taste-ob-suggestions"
+            className="taste-ob-suggestions"
+            role="listbox"
+          >
+            {matches.map((place, index) => (
+              <li
+                key={place.name}
+                role="option"
+                aria-selected={index === highlight}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  add(place.name);
+                }}
+                onMouseEnter={() => setHighlight(index)}
+              >
+                <strong>{place.name}</strong>
+                <span>{place.kind}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </form>
       <div className="taste-ob-ideas">
-        {ideas.map((idea) => (
+        {chips.map((chip) => (
           <button
-            key={idea}
+            key={chip}
             type="button"
-            aria-pressed={value === idea}
-            onClick={() => onChange(idea)}
+            aria-pressed={has(chip)}
+            onClick={() => toggle(chip)}
           >
-            {idea.toUpperCase()}
+            {has(chip) && <Check aria-hidden="true" />}
+            {chip.toUpperCase()}
           </button>
         ))}
       </div>
       <button
         type="button"
         className="taste-ob-link"
-        onClick={() => onNext('')}
+        onClick={() => onNext(values)}
       >
-        {skipLabel}
+        {values.length ? 'That’s all' : skipLabel}
       </button>
       <img className="taste-ob-corner-kopi" src={kopiFront} alt="" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
@@ -414,12 +547,12 @@ function AnswerStep({
 }
 
 function LevelStep({
-  value,
+  values,
   onChange,
   onNext,
 }: {
-  value: string;
-  onChange: (value: string) => void;
+  values: string[];
+  onChange: (values: string[]) => void;
   onNext: () => void;
 }) {
   return (
@@ -428,24 +561,34 @@ function LevelStep({
         eyebrow="YOUR DIRECTION · LEVEL"
         title="What level are we aiming for?"
       />
-      <div className="taste-ob-badges" role="radiogroup" aria-label="Level">
+      <div className="taste-ob-badges" role="group" aria-label="Levels">
         {LEVELS.map((level, index) => (
           <button
             key={level}
             type="button"
-            role="radio"
-            aria-checked={value === level}
+            aria-pressed={values.includes(level)}
             className={`taste-ob-badge taste-ob-badge-${LEVEL_SHAPES[index % LEVEL_SHAPES.length]}`}
-            onClick={() => onChange(level)}
+            onClick={() =>
+              onChange(
+                values.includes(level)
+                  ? values.filter((item) => item !== level)
+                  : LEVELS.filter(
+                      (item) => item === level || values.includes(item),
+                    ),
+              )
+            }
           >
-            {value === level && <Check aria-hidden="true" />}
-            <span>{level}</span>
+            <span className="taste-ob-badge-shape">
+              {values.includes(level) && <Check aria-hidden="true" />}
+              {level}
+            </span>
           </button>
         ))}
       </div>
+      <p className="taste-ob-hint">Pick as many as fit.</p>
       <div className="taste-ob-actions">
-        <JellyButton disabled={!value} onClick={onNext}>
-          That’s the one
+        <JellyButton disabled={!values.length} onClick={onNext}>
+          That’s me
           <ArrowUpRight aria-hidden="true" />
         </JellyButton>
         <button type="button" className="taste-ob-link" onClick={onNext}>
@@ -494,6 +637,9 @@ function NameStep({
           </label>
         </div>
       </form>
+      <p className="taste-ob-hint taste-ob-name-note">
+        We won’t use this on your CV. It’s just so we know what to call you.
+      </p>
       <div className="taste-ob-actions">
         <JellyButton disabled={!value.trim()} onClick={onNext}>
           That’s me
@@ -563,34 +709,59 @@ function CharacterStep({
   );
 }
 
-/** Saves what was gathered and points the first search at it. */
-async function saveAnswers(answers: Answers) {
-  if (answers.name.trim())
-    await updateProfile({ displayName: answers.name.trim() });
-
-  const role = answers.role.trim();
-  if (role) {
-    const existing = await listTargets();
-    const known = existing.some(
-      (target) => target.roleTitle.toLowerCase() === role.toLowerCase(),
-    );
-    if (!known)
-      await createTarget({
-        roleTitle: role,
-        targetLevel: answers.level || null,
-        location: answers.location.trim() || null,
-        active: true,
-      });
-  }
+/**
+ * Saves what was gathered and points the first search at it. Each part is
+ * tried on its own, so one problem doesn't lose the rest; what failed is
+ * reported.
+ */
+export async function saveAnswers(answers: Answers): Promise<string[]> {
+  const problems: string[] = [];
+  const attempt = async (what: string, work: () => Promise<unknown>) => {
+    try {
+      await work();
+    } catch (error) {
+      const detail =
+        error instanceof Error && error.message ? ` (${error.message})` : '';
+      problems.push(`${what}${detail}`);
+    }
+  };
 
   saveCharacter(answers.character);
 
-  const searchId = await aimSearch({
-    role: role || null,
-    level: answers.level || null,
-    location: answers.location.trim() || null,
+  const name = answers.name.trim();
+  if (name)
+    await attempt('your name', () => updateProfile({ displayName: name }));
+
+  const level = answers.levels.join(', ') || null;
+  const location = answers.locations.join(', ').slice(0, 200) || null;
+  if (answers.roles.length)
+    await attempt('your roles', async () => {
+      const existing = await listTargets();
+      for (const role of answers.roles) {
+        const known = existing.some(
+          (target) => target.roleTitle.toLowerCase() === role.toLowerCase(),
+        );
+        if (!known)
+          await createTarget({
+            roleTitle: role,
+            targetLevel: level,
+            location,
+            active: true,
+          });
+      }
+    });
+
+  // The search takes one level and place for now: the first picked.
+  await attempt('your job search', async () => {
+    const searchId = await aimSearch({
+      roles: answers.roles,
+      level: answers.levels[0] ?? null,
+      location: answers.locations[0] ?? null,
+    });
+    if (searchId) void startSearch(searchId).catch(() => undefined);
   });
-  if (searchId) void startSearch(searchId).catch(() => undefined);
+
+  return problems;
 }
 
 /**
@@ -607,9 +778,9 @@ export function TasteOnboarding({
 }) {
   const [step, setStep] = useState<Step>('intro');
   const [answers, setAnswers] = useState<Answers>({
-    role: '',
-    location: '',
-    level: '',
+    roles: [],
+    locations: [],
+    levels: [],
     name: '',
     character: 'kopi',
   });
@@ -626,11 +797,19 @@ export function TasteOnboarding({
     setBusy(true);
     setProblem(null);
     try {
-      await saveAnswers(answers);
+      const problems = await saveAnswers(answers);
+      if (problems.length) {
+        setProblem(`Couldn’t save ${problems.join(' or ')}. Try again?`);
+        return;
+      }
       if (!replay) await completeOnboarding();
       onComplete();
-    } catch {
-      setProblem('Something didn’t save. Try again?');
+    } catch (error) {
+      setProblem(
+        `Couldn’t finish setting up${
+          error instanceof Error && error.message ? ` (${error.message})` : ''
+        }. Try again?`,
+      );
     } finally {
       setBusy(false);
     }
@@ -651,43 +830,44 @@ export function TasteOnboarding({
           {step === 'brain' && <BrainStep onNext={next} />}
           {step === 'cv' && <CvStep onNext={next} />}
           {step === 'role' && (
-            <AnswerStep
-              eyebrow="YOUR DIRECTION · ROLE"
+            <PickManyStep
+              eyebrow="YOUR DIRECTION · ROLES"
               title="Where are we heading?"
               placeholder="Product designer"
               ideas={ROLE_IDEAS}
-              value={answers.role}
+              values={answers.roles}
               tone="coral"
-              bubble="A dream role. A maybe. Either works."
+              bubble="A dream role. A maybe. Pick a few!"
               skipLabel="Still figuring it out"
-              onChange={(role) => set({ role })}
-              onNext={(role) => {
-                set({ role });
+              onChange={(roles) => set({ roles })}
+              onNext={(roles) => {
+                set({ roles });
                 next();
               }}
             />
           )}
           {step === 'location' && (
-            <AnswerStep
-              eyebrow="YOUR DIRECTION · PLACE"
+            <PickManyStep
+              eyebrow="YOUR DIRECTION · PLACES"
               title="Where should we look?"
-              placeholder="London"
+              placeholder="Type a city or country"
               ideas={PLACE_IDEAS}
-              value={answers.location}
+              values={answers.locations}
               tone="green"
               bubble="Close to home or far away? I’ll pack a bag."
               skipLabel="Anywhere’s fine"
-              onChange={(location) => set({ location })}
-              onNext={(location) => {
-                set({ location });
+              suggest={matchPlaces}
+              onChange={(locations) => set({ locations })}
+              onNext={(locations) => {
+                set({ locations });
                 next();
               }}
             />
           )}
           {step === 'level' && (
             <LevelStep
-              value={answers.level}
-              onChange={(level) => set({ level })}
+              values={answers.levels}
+              onChange={(levels) => set({ levels })}
               onNext={next}
             />
           )}
@@ -708,17 +888,6 @@ export function TasteOnboarding({
             />
           )}
         </div>
-        {step !== 'intro' && (
-          <ol className="taste-ob-progress" aria-label="Progress">
-            {STEPS.slice(1).map((item, position) => (
-              <li
-                key={item}
-                aria-current={item === step ? 'step' : undefined}
-                data-done={position + 1 < index || undefined}
-              />
-            ))}
-          </ol>
-        )}
       </Stage>
       {step !== 'intro' && (
         <nav className="taste-nav" aria-label="Pages">

@@ -23,6 +23,7 @@ let telemetry: TelemetryService;
 let pickResult: string | null;
 let openResult: string;
 let openedPaths: string[];
+let drops: Map<string, string>;
 
 beforeEach(() => {
   workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-docs-'));
@@ -35,6 +36,7 @@ beforeEach(() => {
   pickResult = null;
   openResult = '';
   openedPaths = [];
+  drops = new Map();
   dispatcher = buildDispatcher();
 });
 
@@ -52,6 +54,11 @@ function buildDispatcher(): Dispatcher {
     storage: { db: storage.db, fileStore: storage.fileStore },
     documentsPlatform: {
       pickFile: async () => pickResult,
+      takeDroppedFile: (token: string) => {
+        const dropped = drops.get(token) ?? null;
+        drops.delete(token);
+        return dropped;
+      },
       openPath: async (absolutePath: string) => {
         openedPaths.push(absolutePath);
         return openResult;
@@ -105,6 +112,26 @@ interface ImportData {
 }
 
 describe('documents import lifecycle', () => {
+  it('imports a dropped file once by its token, without the picker', async () => {
+    const token = crypto.randomUUID();
+    drops.set(token, writePdfFixture('dropped.pdf'));
+    pickResult = writeDocxFixture();
+
+    const result = ok(
+      await send<ImportData>('import', { category: 'cv', dropToken: token }),
+    );
+    expect(result.item?.originalName).toBe('dropped.pdf');
+
+    const again = await send('import', { category: 'cv', dropToken: token });
+    expect(!again.ok && again.error.code).toBe('NOT_FOUND');
+
+    const notUuid = await send('import', {
+      category: 'cv',
+      dropToken: '/etc/passwd',
+    });
+    expect(!notUuid.ok && notUuid.error.code).toBe('INVALID_INPUT');
+  });
+
   it('imports a PDF, stores it with a checksum and lists it (no internal path)', async () => {
     const fixture = writePdfFixture();
     pickResult = fixture;

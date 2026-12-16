@@ -126,6 +126,7 @@ describe('Taste onboarding', () => {
     await act(async () =>
       root.render(<TasteOnboarding onComplete={onComplete} />),
     );
+    expect(container.textContent).toContain('lecture halls');
     expect(container.textContent).toContain('Oh,hey.Youmadeit.');
     await click(button('LETGOOO'));
 
@@ -149,21 +150,43 @@ describe('Taste onboarding', () => {
     expect(container.textContent).toContain('Pass me your CV.');
     await click(button('No CV yet? We can start from scratch.'));
 
-    // Role and place.
+    // Roles: pick a suggestion and type your own.
     expect(container.textContent).toContain('Where are we heading?');
     await click(button('PRODUCT DESIGNER'));
-    await click(
-      container.querySelector<HTMLButtonElement>('[aria-label="Continue"]')!,
-    );
-    expect(container.textContent).toContain('Where should we look?');
-    await type(container.querySelector('input')!, 'Bristol');
+    const roleInput = container.querySelector('input')!;
+    await type(roleInput, 'UX researcher');
+    await act(async () => {
+      roleInput.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    expect(button('UX RESEARCHER').getAttribute('aria-pressed')).toBe('true');
     await click(
       container.querySelector<HTMLButtonElement>('[aria-label="Continue"]')!,
     );
 
-    // Level, name, sidekick.
+    // Places: the dropdown offers matches as you type.
+    expect(container.textContent).toContain('Where should we look?');
+    await type(container.querySelector('input')!, 'Bri');
+    const option = Array.from(
+      container.querySelectorAll<HTMLElement>('[role="option"]'),
+    ).find((item) => item.textContent?.startsWith('Bristol'))!;
+    await act(async () => {
+      option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    await click(button('REMOTE'));
+    await click(
+      container.querySelector<HTMLButtonElement>('[aria-label="Continue"]')!,
+    );
+
+    // Levels (several), name, sidekick.
     await click(button('Senior'));
-    await click(button('That’s the one'));
+    await click(button('Junior'));
+    expect(
+      container.querySelectorAll('.taste-ob-badge[aria-pressed="true"]'),
+    ).toHaveLength(2);
+    await click(button('That’s me'));
+    expect(container.textContent).toContain('We won’t use this on your CV');
     await type(container.querySelector('input')!, 'Cil');
     expect(container.textContent).toContain('Nice to meet you, Cil.');
     await click(button('That’s me'));
@@ -178,18 +201,22 @@ describe('Taste onboarding', () => {
     expect(calls('profile.update')[0].payload).toEqual({
       patch: { displayName: 'Cil' },
     });
-    expect(calls('targets.create')[0].payload).toEqual({
-      roleTitle: 'Product designer',
-      targetLevel: 'Senior',
-      location: 'Bristol',
+    const target = (roleTitle: string) => ({
+      roleTitle,
+      targetLevel: 'Junior, Senior',
+      location: 'Bristol, Remote',
       active: true,
     });
+    expect(calls('targets.create').map((call) => call.payload)).toEqual([
+      target('Product designer'),
+      target('UX researcher'),
+    ]);
     const search = calls('savedSearches.create')[0].payload as {
       config: { intent: Record<string, unknown> };
     };
     expect(search.config.intent).toMatchObject({
-      targetRoles: ['Product designer'],
-      seniority: 'Senior',
+      targetRoles: ['Product designer', 'UX researcher'],
+      seniority: 'Junior',
       location: 'Bristol',
     });
     expect(calls('onboarding.complete')).toHaveLength(1);
@@ -227,5 +254,52 @@ describe('Taste onboarding', () => {
     expect(container.textContent).toContain('I can’t find Ollama yet');
     await click(button('Skip for now — I’ll set it up later'));
     expect(container.textContent).toContain('Pass me your CV.');
+  });
+});
+
+describe('Taste search setup', () => {
+  it('updates a search saved with limits this version no longer allows', async () => {
+    const { aimSearch } =
+      await import('../src/renderer/presentation/taste/searchSetup');
+    const { newJobDiscoveryConfiguration } =
+      await import('../src/shared/contracts/job-discovery');
+    const old = newJobDiscoveryConfiguration();
+    const stale = {
+      ...old,
+      name: 'Design',
+      intent: { ...old.intent, targetRoles: ['Senior product designer'] },
+      run: { ...old.run, maxNewCandidates: 999 },
+    };
+    backend.mockImplementation(
+      async ({ action, payload }: { action: string; payload: unknown }) => {
+        if (action === 'savedSearches.list')
+          return {
+            ok: true,
+            data: { items: [{ id: id(8), config: stale }], nextCursor: null },
+          };
+        if (action === 'savedSearches.update')
+          return {
+            ok: true,
+            data: { item: { id: id(8), ...(payload as object) } },
+          };
+        return {
+          ok: false,
+          error: { code: 'NOT_FOUND', message: 'x', correlationId: id(99) },
+        };
+      },
+    );
+
+    await aimSearch({ roles: ['Product designer'], level: 'Senior' });
+    const sent = calls('savedSearches.update')[0].payload as {
+      config: {
+        run: { maxNewCandidates: number };
+        intent: { targetRoles: string[] };
+      };
+    };
+    expect(sent.config.run.maxNewCandidates).toBe(old.run.maxNewCandidates);
+    expect(sent.config.intent.targetRoles).toEqual([
+      'Product designer',
+      'Senior product designer',
+    ]);
   });
 });

@@ -459,7 +459,7 @@ function Targets({
       setFresh(target.id);
       setAdding(false);
       window.setTimeout(() => setFresh(null), SPARKLE_MS);
-      void aimSearch({ role: roleTitle })
+      void aimSearch({ roles: [roleTitle] })
         .then((searchId) => (searchId ? startSearch(searchId) : undefined))
         .catch(() => undefined);
     } catch {

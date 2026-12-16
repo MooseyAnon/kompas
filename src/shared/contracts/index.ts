@@ -24,6 +24,12 @@ export * from './storage-maintenance';
  */
 export interface CareerBridge {
   request<T = unknown>(input: RequestInput): Promise<ResponseEnvelope<T>>;
+  /**
+   * Hands a file the person dropped on the window to the main process and
+   * returns a single-use token for `documents.import`. The path itself
+   * never reaches the renderer. Null when the drop isn't a file on disk.
+   */
+  dropFile(file: File): Promise<string | null>;
 }
 
 declare global {

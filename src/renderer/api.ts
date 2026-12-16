@@ -823,8 +823,21 @@ function documents<T>(action: string, payload: unknown): Promise<T> {
 
 export async function importDocument(
   category: DocumentCategory,
+  dropToken?: string,
 ): Promise<DocumentsImportOutput> {
-  return documents<DocumentsImportOutput>('import', { category });
+  return documents<DocumentsImportOutput>(
+    'import',
+    dropToken ? { category, dropToken } : { category },
+  );
+}
+
+/** Imports a file dropped on the window (null when it isn't a file). */
+export async function importDroppedDocument(
+  category: DocumentCategory,
+  file: File,
+): Promise<DocumentsImportOutput | null> {
+  const token = await window.career.dropFile(file);
+  return token ? importDocument(category, token) : null;
 }
 
 export async function listDocuments(): Promise<Document[]> {

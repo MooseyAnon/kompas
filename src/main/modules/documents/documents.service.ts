@@ -28,6 +28,9 @@ import {
 /** Opens a native file picker; resolves to an absolute path or null (cancelled). */
 export type FilePicker = () => Promise<string | null>;
 
+/** Gives up the path of a file dropped on the window, once; null if unknown. */
+export type DropTaker = (token: string) => string | null;
+
 /** Opens a managed file by absolute path; resolves to '' on success or an error string. */
 export type PathOpener = (absolutePath: string) => Promise<string>;
 
@@ -36,6 +39,7 @@ export interface DocumentsServiceDeps {
   fileStore: FileStore;
   pickFile: FilePicker;
   openPath: PathOpener;
+  takeDroppedFile?: DropTaker;
   telemetry?: TelemetryService;
 }
 
@@ -75,6 +79,7 @@ export class DocumentsService {
   private readonly repository: DocumentsRepository;
   private readonly fileStore: FileStore;
   private readonly pickFile: FilePicker;
+  private readonly takeDroppedFile?: DropTaker;
   private readonly openPath: PathOpener;
   private readonly telemetry?: TelemetryService;
 
@@ -82,15 +87,23 @@ export class DocumentsService {
     this.repository = deps.repository;
     this.fileStore = deps.fileStore;
     this.pickFile = deps.pickFile;
+    this.takeDroppedFile = deps.takeDroppedFile;
     this.openPath = deps.openPath;
     this.telemetry = deps.telemetry;
   }
 
-  /** Pick, validate, store and record a new document; cancellation is not an error. */
-  async import(category: DocumentCategory): Promise<DocumentsImportOutput> {
+  /**
+   * Pick (or take a dropped file), validate, store and record a new
+   * document; cancellation is not an error. A drop token is redeemed once,
+   * in the main process; the renderer never sees or sends a path.
+   */
+  async import(
+    category: DocumentCategory,
+    dropToken?: string,
+  ): Promise<DocumentsImportOutput> {
     const startedAt = new Date().toISOString();
 
-    const source = await this.pickFile();
+    const source = dropToken ? this.takeDrop(dropToken) : await this.pickFile();
     if (!source) {
       this.record('import', 'cancelled', startedAt, { category });
       return { cancelled: true };
@@ -120,6 +133,17 @@ export class DocumentsService {
     });
 
     return { cancelled: false, item: toPublicDocument(record) };
+  }
+
+  private takeDrop(token: string): string {
+    const source = this.takeDroppedFile?.(token);
+    if (!source)
+      throw new AppError(
+        'NOT_FOUND',
+        'That file couldn’t be read. Try dropping it again.',
+      );
+
+    return source;
   }
 
   list(): Document[] {

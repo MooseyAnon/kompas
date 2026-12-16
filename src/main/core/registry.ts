@@ -78,6 +78,9 @@ export interface StorageHandles {
 export interface DocumentsPlatform {
   pickFile: FilePicker;
 
+  /** Redeems a drop token from the preload for the dropped file's path. */
+  takeDroppedFile?: (token: string) => string | null;
+
   openPath: PathOpener;
 }
 
@@ -281,6 +284,7 @@ function registerDocumentModules(
     repository: new DocumentsRepository(storage.db),
     fileStore: storage.fileStore,
     pickFile: documentsPlatform.pickFile,
+    takeDroppedFile: documentsPlatform.takeDroppedFile,
     openPath: documentsPlatform.openPath,
     telemetry,
   });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Stage } from '../Stage';
 import { CaughtUp } from './CaughtUp';
 import { RevealScreen } from './RevealScreen';
@@ -11,14 +11,40 @@ import './JobDiscovery.css';
 /** Job discovery in the Taste theme: reveal, swipe, then all caught up. */
 export function JobDiscovery() {
   const deck = useDiscoveryDeck();
-  const search = useRoleSearch(() => void deck.reload());
+  // Opened the roles that were ready before the search finished.
+  const [browsing, setBrowsing] = useState(false);
+  // The search finished while a card was open: reload once the deck ends.
+  const reloadWhenDone = useRef(false);
+  const swiping = deck.phase === 'deck';
 
-  if (search.state.phase === 'starting' || search.state.phase === 'searching')
+  const search = useRoleSearch(() => {
+    if (swiping) reloadWhenDone.current = true;
+    else void deck.reload();
+  });
+  const searching =
+    search.state.phase === 'starting' || search.state.phase === 'searching';
+
+  useEffect(() => {
+    if (deck.phase !== 'done') return;
+
+    if (reloadWhenDone.current) {
+      reloadWhenDone.current = false;
+      void deck.reload();
+    }
+    // Seen everything that was ready: back to the search while it runs.
+    setBrowsing(false);
+  }, [deck.phase, deck.reload]);
+
+  if (searching && !browsing)
     return (
       <Searching
         progress={
           search.state.phase === 'searching' ? search.state.progress : null
         }
+        onShowReady={() => {
+          setBrowsing(true);
+          void deck.reload();
+        }}
       />
     );
 

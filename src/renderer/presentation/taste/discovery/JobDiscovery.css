@@ -797,25 +797,105 @@
 
 /* ---------- Searching ---------- */
 
-.taste-searching-fan {
+/* Three copies of the balloon cards: two slide out to either side and
+   tuck back in behind, in turn, like a deck being sorted. */
+.taste-shuffle {
   position: absolute;
   left: 694px;
   top: 360px;
   width: 340px;
   height: 311px;
-  animation: taste-shuffle 1.6s ease-in-out infinite alternate;
 }
 
-@keyframes taste-shuffle {
-  from {
-    rotate: -6deg;
+.taste-shuffle-card {
+  position: absolute;
+  inset: 0;
+  width: 340px;
+  height: 311px;
+}
+
+.taste-shuffle-left {
+  animation: taste-shuffle-left 2.4s ease-in-out infinite;
+}
+
+.taste-shuffle-right {
+  animation: taste-shuffle-right 2.4s ease-in-out infinite;
+}
+
+.taste-shuffle-front {
+  animation: taste-shuffle-front 2.4s ease-in-out infinite;
+}
+
+@keyframes taste-shuffle-left {
+  0%,
+  100% {
     translate: 0 0;
+    rotate: 0deg;
+    z-index: 1;
   }
 
-  to {
-    rotate: 6deg;
-    translate: 0 -12px;
+  25% {
+    translate: -230px 18px;
+    rotate: -14deg;
+    z-index: 3;
   }
+
+  50% {
+    translate: 0 0;
+    rotate: 0deg;
+    z-index: 3;
+  }
+}
+
+@keyframes taste-shuffle-right {
+  0%,
+  50% {
+    translate: 0 0;
+    rotate: 0deg;
+    z-index: 1;
+  }
+
+  75% {
+    translate: 230px 18px;
+    rotate: 14deg;
+    z-index: 3;
+  }
+
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+    z-index: 3;
+  }
+}
+
+@keyframes taste-shuffle-front {
+  0%,
+  100% {
+    translate: 0 0;
+    z-index: 2;
+  }
+
+  25%,
+  75% {
+    translate: 0 -10px;
+  }
+}
+
+.taste-show-ready {
+  position: absolute;
+  left: 50%;
+  top: 800px;
+  translate: -50% 0;
+  border: 2px solid #85ccffc7;
+  border-radius: 999px;
+  padding: 16px 32px;
+  background: linear-gradient(#1a9bfd, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -3px 8px #0562da75,
+    inset 0 3px 9px #b7e5ffdb;
+  color: white;
+  font: 600 26px var(--taste-font);
+  cursor: pointer;
 }
 
 .taste-searching-text {
@@ -831,7 +911,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .taste-searching-fan {
+  .taste-shuffle-card {
     animation: none;
   }
 }

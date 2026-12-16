@@ -341,6 +341,13 @@ describe('Taste search', () => {
     expect(container.textContent).toContain('1 of 3 roles read so far…');
 
     records = [summary(1, 0.5)];
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent === 'See the 1 ready so far')!
+        .click(),
+    );
+    expect(container.textContent).toContain('We’ve picked +1 job for you');
+
     runSettled = true;
     await act(async () => {
       vi.advanceTimersByTime(2600);

@@ -1,8 +1,13 @@
 import React from 'react';
 import type { DiscoveryWorkflowState } from '../../../../shared/contracts/job-discovery';
 import cardFan from '../assets/card-fan.png';
+import discoBall from '../assets/disco-ball.png';
+import gradCap from '../assets/grad-cap.png';
 import highlighter from '../assets/highlighter.png';
+import kopiCup from '../assets/kopi-cup.png';
 import laptop from '../assets/laptop.png';
+import pen from '../assets/pen.png';
+import starCharm from '../assets/star-charm.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 
@@ -17,21 +22,40 @@ function progressLine(progress: DiscoveryWorkflowState | null): string {
   return `${jdReady} of ${admitted} roles read so far…`;
 }
 
-/** While a search runs: the card fan shuffles until roles are ready. */
+/**
+ * While a search runs: the balloon cards shuffle as if being sorted and
+ * the desk objects drift around the sky. Roles that are already read can
+ * be opened without waiting for the rest.
+ */
 export function Searching({
   progress,
+  onShowReady,
 }: {
   progress: DiscoveryWorkflowState | null;
+  onShowReady: () => void;
 }) {
+  const ready = progress?.counts.jdReady ?? 0;
+
   return (
     <Stage label="Finding roles">
       <Float
-        src={highlighter}
-        left={0}
-        top={143}
-        width={397}
-        height={394}
+        src={gradCap}
+        left={134}
+        top={-30}
+        width={245}
+        height={234}
         duration={8}
+        drift={90}
+      />
+      <Float
+        src={discoBall}
+        left={1180}
+        top={-60}
+        width={260}
+        height={248}
+        duration={10}
+        delay={2}
+        drift={80}
       />
       <Float
         src={laptop}
@@ -41,19 +65,83 @@ export function Searching({
         height={226}
         duration={9}
         delay={1}
+        drift={70}
+      />
+      <Float
+        src={highlighter}
+        left={0}
+        top={143}
+        width={397}
+        height={394}
+        duration={8}
+        delay={0.5}
+        drift={110}
+      />
+      <Float
+        src={kopiCup}
+        left={1500}
+        top={430}
+        width={176}
+        height={199}
+        duration={7}
+        delay={1.2}
+        drift={100}
+      />
+      <Float
+        src={pen}
+        left={1341}
+        top={746}
+        width={387}
+        height={371}
+        duration={9}
+        delay={2.5}
+        drift={90}
+      />
+      <Float
+        src={starCharm}
+        left={210}
+        top={760}
+        width={125}
+        height={174}
+        duration={6}
+        delay={1.8}
+        drift={120}
       />
 
       <div className="taste-content">
         <h1 className="taste-reveal-title">Finding roles for you</h1>
-        <img
-          className="taste-searching-fan"
-          src={cardFan}
-          alt=""
-          aria-hidden="true"
-        />
+
+        <div className="taste-shuffle" aria-hidden="true">
+          <img
+            className="taste-shuffle-card taste-shuffle-left"
+            src={cardFan}
+            alt=""
+          />
+          <img
+            className="taste-shuffle-card taste-shuffle-right"
+            src={cardFan}
+            alt=""
+          />
+          <img
+            className="taste-shuffle-card taste-shuffle-front"
+            src={cardFan}
+            alt=""
+          />
+        </div>
+
         <p className="taste-searching-text" role="status">
           {progressLine(progress)}
         </p>
+
+        {ready > 0 && (
+          <button
+            type="button"
+            className="taste-show-ready"
+            onClick={onShowReady}
+          >
+            See the {ready} ready so far
+          </button>
+        )}
       </div>
     </Stage>
   );

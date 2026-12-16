@@ -152,10 +152,10 @@ function BrainStep({ onNext }: { onNext: () => void }) {
         get Ollama set up.
       </>
     ),
-    checking: 'Hmm, let me look…',
-    'no-ollama': 'I can’t find Ollama yet. Is it installed and open?',
-    'no-model': 'Ollama’s here! Now grab the model with the last command.',
-    ready: 'Brain connected. I feel smarter already.',
+    checking: 'Hmm, lemme look… 👀',
+    'no-ollama': 'Can’t find Ollama yet 🥲 Is it installed and open?',
+    'no-model': 'Ollama’s here! Now grab the model with the last command 🧠',
+    ready: 'Brain connected. I feel smarter already 🤓',
   }[state];
 
   return (
@@ -198,7 +198,10 @@ function BrainStep({ onNext }: { onNext: () => void }) {
         <h2>
           <span aria-hidden="true">🦙</span> A brain for Kopi.
         </h2>
-        <p>Install Ollama so Kopi can run an AI model on your computer.</p>
+        <p>
+          Install Ollama so Kopi gets a brain that lives on your computer. No
+          cloud, no snooping 🤫
+        </p>
         <div
           className="taste-ob-segmented"
           role="radiogroup"
@@ -257,7 +260,7 @@ function BrainStep({ onNext }: { onNext: () => void }) {
         </JellyButton>
         {(state === 'no-ollama' || state === 'no-model') && (
           <button type="button" className="taste-ob-link" onClick={onNext}>
-            Skip for now — I’ll set it up later
+            Skip for now, I’ll do it later
           </button>
         )}
       </div>
@@ -282,7 +285,7 @@ function CvStep({ onNext }: { onNext: () => void }) {
     try {
       const result = await pick();
       if (!result) {
-        setNote('That didn’t look like a file. Try a PDF or Word doc.');
+        setNote('Hmm, that’s not a file I can read 😵‍💫 Try a PDF or Word doc?');
         return;
       }
       if (result.cancelled) return;
@@ -290,17 +293,17 @@ function CvStep({ onNext }: { onNext: () => void }) {
       setFile(result.item.originalName);
       try {
         await startCvImport(result.item.id);
-        setNote('Ooh. I’ll read this while we keep going.');
+        setNote('Ooh, juicy. I’ll read this while we keep going 📖');
       } catch {
         setNote(
-          'Saved it! I couldn’t start reading it yet; you can from Profile.',
+          'Saved it! I can’t read it just yet, so you can kick it off from Profile 🫡',
         );
       }
     } catch (error) {
       setNote(
         error instanceof Error && error.message
           ? error.message
-          : 'That file didn’t come through. Try another?',
+          : 'That one didn’t come through 😬 Try another?',
       );
     } finally {
       setBusy(false);
@@ -335,7 +338,7 @@ function CvStep({ onNext }: { onNext: () => void }) {
       <Bubble className="taste-ob-cv-bubble">
         {note ??
           (dragging
-            ? 'Ooh, yes. Drop it anywhere!'
+            ? 'Ooh yes, drop it anywhere! 🙌'
             : 'Give us an idea of what you’ve been up to')}
       </Bubble>
 
@@ -354,7 +357,6 @@ function CvStep({ onNext }: { onNext: () => void }) {
         {file ? (
           <JellyButton size="sm" onClick={onNext}>
             Next
-            <ArrowUpRight aria-hidden="true" />
           </JellyButton>
         ) : (
           <JellyButton
@@ -536,7 +538,7 @@ function PickManyStep({
         className="taste-ob-link"
         onClick={() => onNext(values)}
       >
-        {values.length ? 'That’s all' : skipLabel}
+        {values.length ? 'That’s it for now' : skipLabel}
       </button>
       <img className="taste-ob-corner-kopi" src={kopiFront} alt="" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
@@ -585,19 +587,17 @@ function LevelStep({
           </button>
         ))}
       </div>
-      <p className="taste-ob-hint">Pick as many as fit.</p>
       <div className="taste-ob-actions">
         <JellyButton disabled={!values.length} onClick={onNext}>
           That’s me
-          <ArrowUpRight aria-hidden="true" />
         </JellyButton>
         <button type="button" className="taste-ob-link" onClick={onNext}>
-          Not sure yet
+          No clue yet 🤷
         </button>
       </div>
       <img className="taste-ob-corner-kopi" src={kopiFront} alt="" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
-        No wrong answers. Well, a few.
+        No wrong answers. Well… a few 😅
       </Bubble>
     </div>
   );
@@ -638,19 +638,19 @@ function NameStep({
         </div>
       </form>
       <p className="taste-ob-hint taste-ob-name-note">
-        We won’t use this on your CV. It’s just so we know what to call you.
+        Pst… we won’t use this on your CV. It’s just so we know what to call you
+        😗
       </p>
       <div className="taste-ob-actions">
         <JellyButton disabled={!value.trim()} onClick={onNext}>
           That’s me
-          <ArrowUpRight aria-hidden="true" />
         </JellyButton>
       </div>
       <img className="taste-ob-corner-kopi" src={kopiFront} alt="" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         {value.trim()
-          ? `Nice to meet you, ${value.trim()}.`
-          : 'I’m Kopi, by the way.'}
+          ? `Nice to meet you, ${value.trim()}! 🫶`
+          : 'I’m Kopi, btw 👋'}
       </Bubble>
     </div>
   );
@@ -799,7 +799,9 @@ export function TasteOnboarding({
     try {
       const problems = await saveAnswers(answers);
       if (problems.length) {
-        setProblem(`Couldn’t save ${problems.join(' or ')}. Try again?`);
+        setProblem(
+          `Oops, couldn’t save ${problems.join(' or ')} 😭 Try again?`,
+        );
         return;
       }
       if (!replay) await completeOnboarding();
@@ -837,7 +839,7 @@ export function TasteOnboarding({
               ideas={ROLE_IDEAS}
               values={answers.roles}
               tone="coral"
-              bubble="A dream role. A maybe. Pick a few!"
+              bubble="Dream role? Maybe role? Pick a few, no pressure 💅"
               skipLabel="Still figuring it out"
               onChange={(roles) => set({ roles })}
               onNext={(roles) => {
@@ -854,7 +856,7 @@ export function TasteOnboarding({
               ideas={PLACE_IDEAS}
               values={answers.locations}
               tone="green"
-              bubble="Close to home or far away? I’ll pack a bag."
+              bubble="Close to home or far away? I’ll pack a bag 🧳"
               skipLabel="Anywhere’s fine"
               suggest={matchPlaces}
               onChange={(locations) => set({ locations })}

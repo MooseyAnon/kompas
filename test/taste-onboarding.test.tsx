@@ -126,7 +126,7 @@ describe('Taste onboarding', () => {
     await act(async () =>
       root.render(<TasteOnboarding onComplete={onComplete} />),
     );
-    expect(container.textContent).toContain('lecture halls');
+    expect(container.textContent).toContain('lecture halls 📚');
     expect(container.textContent).toContain('Oh,hey.Youmadeit.');
     await click(button('LETGOOO'));
 
@@ -186,9 +186,9 @@ describe('Taste onboarding', () => {
       container.querySelectorAll('.taste-ob-badge[aria-pressed="true"]'),
     ).toHaveLength(2);
     await click(button('That’s me'));
-    expect(container.textContent).toContain('We won’t use this on your CV');
+    expect(container.textContent).toContain('we won’t use this on your CV');
     await type(container.querySelector('input')!, 'Cil');
-    expect(container.textContent).toContain('Nice to meet you, Cil.');
+    expect(container.textContent).toContain('Nice to meet you, Cil! 🫶');
     await click(button('That’s me'));
     expect(container.textContent).toContain('Pick your sidekick.');
     await click(
@@ -251,8 +251,8 @@ describe('Taste onboarding', () => {
     );
     await click(button('LETGOOO'));
     await click(button('DONEEEE'));
-    expect(container.textContent).toContain('I can’t find Ollama yet');
-    await click(button('Skip for now — I’ll set it up later'));
+    expect(container.textContent).toContain('Can’t find Ollama yet');
+    await click(button('Skip for now, I’ll do it later'));
     expect(container.textContent).toContain('Pass me your CV.');
   });
 });

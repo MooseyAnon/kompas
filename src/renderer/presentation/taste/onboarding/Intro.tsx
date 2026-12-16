@@ -15,7 +15,11 @@ import wordmark from './assets/kopi-wordmark.png';
 const HEADLINE = ['Oh,', 'hey.', 'You', 'made', 'it.'];
 
 /** Kopi grows up: lecture halls, then interviews, then the first big job. */
-const CHAPTERS = ['lecture halls', 'first interviews', 'your first big role'];
+const CHAPTERS = [
+  'lecture halls 📚',
+  'first interviews 😬',
+  'your first big role 💼',
+];
 
 /** What bursts out around Kopi at the end, and where it lands. */
 const BURST = [
@@ -94,7 +98,7 @@ export function Intro({ onBegin }: { onBegin: () => void }) {
           </span>
         ))}
       </h1>
-      <p className="taste-ob-intro-sub">Let’s figure out your next move.</p>
+      <p className="taste-ob-intro-sub">Let’s figure out your next move ✨</p>
 
       <JellyButton
         size="lg"

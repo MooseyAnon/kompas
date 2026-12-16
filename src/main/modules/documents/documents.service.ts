@@ -65,7 +65,9 @@ interface StoredFile {
 
 /**
  * In-process `documents` domain service. It owns the import lifecycle: a native
- * picker (owned by the main process — never a renderer-supplied path), file
+ * picker or a dropped file (both owned by the main process — never a
+ * renderer-supplied path; a drop arrives as a single-use token that the main
+ * process redeems, see core/dropped-files.ts), file
  * type/size validation (extension plus magic bytes), a safe streamed copy into
  * the managed store, checksum/metadata persistence, orphan cleanup on failure,
  * and opening/removing managed files by id. It also offers trusted in-process

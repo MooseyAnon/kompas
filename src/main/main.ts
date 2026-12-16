@@ -48,6 +48,7 @@ import { TelemetryService } from './modules/telemetry/telemetry.service';
 import { createDefaultWebService } from './modules/web/composition';
 import { createDiscoveryDependencies } from './discovery-dependencies';
 import { windowChromeFor } from './window-chrome';
+import { DroppedFiles } from './core/dropped-files';
 import {
   buildFailure,
   coerceCorrelationId,
@@ -71,19 +72,10 @@ if (started) {
 
 const REQUEST_CHANNEL = 'career:request';
 const DROP_CHANNEL = 'career:drop';
-/** A dropped file must be imported soon after it was dropped. */
-const DROP_TTL_MS = 60_000;
 
-/** Files dropped on the window, by single-use token. */
-const droppedFiles = new Map<string, { path: string; at: number }>();
-
-function takeDroppedFile(token: string): string | null {
-  const drop = droppedFiles.get(token);
-  droppedFiles.delete(token);
-  if (!drop || Date.now() - drop.at > DROP_TTL_MS) return null;
-
-  return fs.existsSync(drop.path) ? drop.path : null;
-}
+/** Files dropped on the window, by single-use token (see DroppedFiles). */
+const droppedFiles = new DroppedFiles();
+const takeDroppedFile = (token: string) => droppedFiles.take(token);
 const RESET_DRAIN_TIMEOUT_MS = 15_000;
 const RESET_DRAIN_POLL_INTERVAL_MS = 100;
 const RESET_RESTART_DELAY_MS = 150;
@@ -337,15 +329,7 @@ function registerIpc(): void {
           allowedUrlPrefixes: allowedUrlPrefixes(),
         },
       );
-    if (!authorised || typeof raw !== 'string' || !path.isAbsolute(raw))
-      return null;
-
-    for (const [token, drop] of droppedFiles)
-      if (Date.now() - drop.at > DROP_TTL_MS) droppedFiles.delete(token);
-
-    const token = crypto.randomUUID();
-    droppedFiles.set(token, { path: raw, at: Date.now() });
-    return token;
+    return authorised ? droppedFiles.offer(raw) : null;
   });
 
   ipcMain.handle(REQUEST_CHANNEL, async (event, raw) => {

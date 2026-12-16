@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from 'react';
-import { controlWindow } from '../../api';
+import React, { useState } from 'react';
 import { JobDiscovery } from './discovery/JobDiscovery';
 import { TasteMenu, TasteNav } from './nav/TasteNav';
 import { Profile } from './profile/Profile';
@@ -25,14 +24,6 @@ export function TasteShell() {
     );
   const back = () => setPages((stack) => stack.slice(0, -1));
 
-  // Taste draws its own traffic lights, so the native ones step aside.
-  useEffect(() => {
-    void controlWindow('hide-native-buttons').catch(() => undefined);
-    return () => {
-      void controlWindow('show-native-buttons').catch(() => undefined);
-    };
-  }, []);
-
   return (
     <div className="taste-shell" data-testid="taste-shell">
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
@@ -44,11 +35,13 @@ export function TasteShell() {
           <Profile />
         </div>
       )}
-      <TasteNav onBack={pages.length > 1 ? back : null} />
-      <TasteMenu
-        profileOpen={page === 'profile'}
+      <TasteNav
+        page={page}
+        onBack={pages.length > 1 ? back : null}
+        onHome={() => setPages(['discovery'])}
         onProfile={() => open('profile')}
       />
+      <TasteMenu />
     </div>
   );
 }

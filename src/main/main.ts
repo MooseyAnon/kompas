@@ -48,7 +48,6 @@ import { TelemetryService } from './modules/telemetry/telemetry.service';
 import { createDefaultWebService } from './modules/web/composition';
 import { createDiscoveryDependencies } from './discovery-dependencies';
 import { windowChromeFor } from './window-chrome';
-import type { WindowAction } from '../shared/contracts';
 import {
   buildFailure,
   coerceCorrelationId,
@@ -562,21 +561,6 @@ function createInferenceService(
   return { service, devActions };
 }
 
-/** The Taste theme's own traffic lights act on the main window. */
-function controlMainWindow(action: WindowAction): { fullScreen: boolean } {
-  const window = mainWindow;
-  if (!window) return { fullScreen: false };
-
-  if (action === 'minimize') window.minimize();
-  if (action === 'toggle-full-screen')
-    window.setFullScreen(!window.isFullScreen());
-  if (action === 'close') window.close();
-  if (process.platform === 'darwin' && action.endsWith('native-buttons'))
-    window.setWindowButtonVisibility(action === 'show-native-buttons');
-
-  return { fullScreen: window.isFullScreen() };
-}
-
 function createMainDispatcher(
   telemetry: TelemetryService,
   dataDir: string,
@@ -606,7 +590,6 @@ function createMainDispatcher(
   return createAppDispatcher({
     getAppVersion: () => app.getVersion(),
     isStorageReady: () => storageReady,
-    windowControls: controlMainWindow,
     telemetry,
     storage,
     documentsPlatform,

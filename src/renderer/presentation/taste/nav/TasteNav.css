@@ -1,9 +1,10 @@
-/* Taste's traffic lights, in place of the native ones (hidden in Taste). */
+/* Taste's page buttons, just right of the window's own traffic lights
+   (which sit in the top-left 76px on macOS), so the two never overlap. */
 .taste-nav {
   position: absolute;
   z-index: 30;
-  top: 14px;
-  left: 14px;
+  top: 12px;
+  left: 84px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -19,11 +20,17 @@
   transition: scale 0.15s ease;
 }
 
-.taste-nav button:hover {
+.taste-nav button:disabled {
+  cursor: default;
+  filter: saturate(0.45);
+  opacity: 0.6;
+}
+
+.taste-nav button:not(:disabled):hover {
   scale: 1.08;
 }
 
-.taste-nav button:active {
+.taste-nav button:not(:disabled):active {
   scale: 0.94;
 }
 
@@ -31,7 +38,7 @@
 .taste-nav-back {
   width: 26px;
   height: 46px;
-  margin: -14px 0 0 2px;
+  margin: 0 0 0 2px;
   border-radius: 999px;
   rotate: 42deg;
   background: linear-gradient(160deg, #ffbd45, #f5a02a);
@@ -41,27 +48,18 @@
     0 3px 6px #3b2a6440;
 }
 
+/* A back chevron, upright inside the leaning bean. */
 .taste-nav-back span {
-  width: 13px;
-  height: 4px;
-  border-radius: 2px;
-  rotate: -42deg;
-  background: #8a5a10;
-  opacity: 0.85;
-}
-
-/* On a sub-page the dash becomes a back arrow's stem and head. */
-.taste-nav-back[data-back='true'] span {
-  width: 10px;
-  height: 10px;
-  border-radius: 0;
-  background: none;
+  width: 9px;
+  height: 9px;
+  margin-left: 3px;
   border-left: 3.5px solid #8a5a10;
   border-bottom: 3.5px solid #8a5a10;
+  border-radius: 1px;
   rotate: 3deg;
 }
 
-.taste-nav-full {
+.taste-nav-home {
   width: 44px;
   height: 44px;
   margin-top: 10px;
@@ -73,16 +71,17 @@
     0 3px 6px #1d3b6440;
 }
 
-.taste-nav-full svg {
-  width: 20px;
-  height: 20px;
-  fill: #1c5a2c;
+.taste-nav-home svg {
+  width: 22px;
+  height: 22px;
+  color: #1c5a2c;
+  stroke-width: 2.6;
 }
 
-.taste-nav-close {
-  width: 24px;
-  height: 24px;
-  margin-top: 10px;
+.taste-nav-profile {
+  width: 32px;
+  height: 32px;
+  margin-top: 16px;
   border-radius: 50%;
   background: linear-gradient(#ff5d5d, #ef4747);
   box-shadow:
@@ -91,13 +90,17 @@
     0 2px 5px #3b2a6440;
 }
 
-.taste-nav-close svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: #7a1c1c;
-  stroke-width: 3.6;
-  stroke-linecap: round;
+.taste-nav-profile svg {
+  width: 18px;
+  height: 18px;
+  color: #7a1c1c;
+  stroke-width: 2.8;
+}
+
+/* The page you're on gets a soft white ring. */
+.taste-nav button[aria-current='page'] {
+  outline: 2.5px solid #ffffffcc;
+  outline-offset: 2px;
 }
 
 .taste-menu {

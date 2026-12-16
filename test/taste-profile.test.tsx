@@ -136,7 +136,6 @@ describe('Taste profile page and navigation', () => {
       list: { items: [] },
       'opportunities.list': { items: [], nextCursor: null },
       'runs.list': { items: [], nextCursor: null },
-      'window.control': { fullScreen: false },
     };
     backend = vi.fn(
       async ({ module, action }: { module: string; action: string }) => {
@@ -171,18 +170,15 @@ describe('Taste profile page and navigation', () => {
     vi.unstubAllGlobals();
   });
 
-  it('opens Profile from the menu and goes back with the yellow button', async () => {
+  it('opens Profile with red, comes back with yellow and home with green', async () => {
     await act(async () => root.render(<TasteShell />));
-    const actions = () => backend.mock.calls.map(([input]) => input.action);
-    expect(actions()).toContain('window.control');
-
     const back = () =>
       container.querySelector<HTMLButtonElement>('.taste-nav-back')!;
-    expect(back().getAttribute('aria-label')).toBe('Minimise');
+    expect(back().disabled).toBe(true);
 
     await act(async () =>
-      Array.from(container.querySelectorAll('button'))
-        .find((b) => b.textContent === 'Profile')!
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Profile"]')!
         .click(),
     );
     const text = container.textContent ?? '';
@@ -193,10 +189,23 @@ describe('Taste profile page and navigation', () => {
     expect(text).toContain('PROTOTYPING');
     expect(text).toContain('Plaid');
     expect(text).toContain('0 files');
-    expect(back().getAttribute('aria-label')).toBe('Back');
+    expect(back().disabled).toBe(false);
 
     await act(async () => back().click());
     expect(container.textContent).not.toContain('JELLYBELLY123');
-    expect(back().getAttribute('aria-label')).toBe('Minimise');
+    expect(back().disabled).toBe(true);
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Profile"]')!
+        .click(),
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Home"]')!
+        .click(),
+    );
+    expect(container.textContent).not.toContain('JELLYBELLY123');
+    expect(back().disabled).toBe(true);
   });
 });

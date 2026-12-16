@@ -95,7 +95,6 @@ import type {
   SttProvider,
   SttTranscript,
   SystemPingOutput,
-  WindowAction,
   Target,
   TargetPatch,
   TargetsCreateInput,
@@ -616,18 +615,6 @@ export async function systemPing(): Promise<SystemPingOutput> {
     version: SYSTEM_API_VERSION,
     action: 'ping',
     payload: {},
-  });
-}
-
-/** The Taste theme's traffic lights: minimise, full screen, close. */
-export function controlWindow(
-  action: WindowAction,
-): Promise<{ fullScreen: boolean }> {
-  return call({
-    module: SYSTEM_MODULE_ID,
-    version: SYSTEM_API_VERSION,
-    action: 'window.control',
-    payload: { action },
   });
 }
 

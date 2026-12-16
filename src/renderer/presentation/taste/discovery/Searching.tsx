@@ -43,16 +43,18 @@ export function Searching({
         delay={1}
       />
 
-      <h1 className="taste-reveal-title">Finding roles for you</h1>
-      <img
-        className="taste-searching-fan"
-        src={cardFan}
-        alt=""
-        aria-hidden="true"
-      />
-      <p className="taste-searching-text" role="status">
-        {progressLine(progress)}
-      </p>
+      <div className="taste-content">
+        <h1 className="taste-reveal-title">Finding roles for you</h1>
+        <img
+          className="taste-searching-fan"
+          src={cardFan}
+          alt=""
+          aria-hidden="true"
+        />
+        <p className="taste-searching-text" role="status">
+          {progressLine(progress)}
+        </p>
+      </div>
     </Stage>
   );
 }

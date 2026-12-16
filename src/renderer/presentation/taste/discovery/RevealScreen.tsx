@@ -82,36 +82,38 @@ export function RevealScreen({
         delay={2.5}
       />
 
-      <h1 className="taste-reveal-title">
-        We’ve picked <span>+{count}</span> {count === 1 ? 'job' : 'jobs'} for
-        you
-      </h1>
+      <div className="taste-content">
+        <h1 className="taste-reveal-title">
+          We’ve picked <span>+{count}</span> {count === 1 ? 'job' : 'jobs'} for
+          you
+        </h1>
 
-      {STACK.map((spot) => (
-        <img
-          key={spot.left}
-          className="taste-stack-card"
-          src={stackCard}
-          alt=""
-          aria-hidden="true"
-          style={{ left: spot.left, top: spot.top }}
-        />
-      ))}
+        {STACK.map((spot) => (
+          <img
+            key={spot.left}
+            className="taste-stack-card"
+            src={stackCard}
+            alt=""
+            aria-hidden="true"
+            style={{ left: spot.left, top: spot.top }}
+          />
+        ))}
 
-      <div className="taste-reveal-card" aria-hidden="true">
-        <div className="taste-role-glass" />
+        <div className="taste-reveal-card" aria-hidden="true">
+          <div className="taste-role-glass" />
+        </div>
+
+        <button
+          type="button"
+          className="taste-reveal-button"
+          onClick={onReveal}
+          data-testid="taste-reveal"
+        >
+          <img className="taste-reveal-panel" src={revealPanel} alt="" />
+          <img className="taste-reveal-fan" src={cardFan} alt="" />
+          <span>Click to reveal</span>
+        </button>
       </div>
-
-      <button
-        type="button"
-        className="taste-reveal-button"
-        onClick={onReveal}
-        data-testid="taste-reveal"
-      >
-        <img className="taste-reveal-panel" src={revealPanel} alt="" />
-        <img className="taste-reveal-fan" src={cardFan} alt="" />
-        <span>Click to reveal</span>
-      </button>
     </Stage>
   );
 }

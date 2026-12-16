@@ -45,6 +45,8 @@ export function useDiscoveryDeck() {
   const [details, setDetails] = useState<Record<string, OpportunityDetail>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [failures, setFailures] = useState<Record<string, string>>({});
+  const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
   const requested = useRef(new Set<string>());
 
   const load = useCallback(async () => {
@@ -78,13 +80,67 @@ export function useDiscoveryDeck() {
       void getReviewOpportunity(role.opportunityId).then(
         (detail) =>
           setDetails((known) => ({ ...known, [detail.opportunityId]: detail })),
-        () => requested.current.delete(role.opportunityId),
+        (error: unknown) => {
+          requested.current.delete(role.opportunityId);
+          setFailures((known) => ({
+            ...known,
+            [role.opportunityId]:
+              error instanceof Error ? error.message : String(error),
+          }));
+        },
       );
     }
   }, [state.roles, state.index]);
 
   const current = state.roles[state.index] ?? null;
   const detail = current ? (details[current.opportunityId] ?? null) : null;
+  const failure = current ? (failures[current.opportunityId] ?? null) : null;
+  const saved = current ? savedIds.has(current.opportunityId) : false;
+
+  /** Asks for a role's details again after they failed to load. */
+  const retry = useCallback(() => {
+    if (!current) return;
+
+    setFailures(({ [current.opportunityId]: _failed, ...rest }) => rest);
+    setState((deck) => ({ ...deck, roles: [...deck.roles] }));
+  }, [current]);
+
+  /** Moves past a role without recording a decision. */
+  const skip = useCallback(
+    () =>
+      setState((deck) => {
+        const index = deck.index + 1;
+        return {
+          ...deck,
+          index,
+          phase: index >= deck.roles.length ? 'done' : 'deck',
+        };
+      }),
+    [],
+  );
+
+  /** The bookmark: saves the role to your saved roles, or unsaves it. */
+  const toggleSaved = useCallback(async () => {
+    if (!current || busy) return;
+
+    const id = current.opportunityId;
+    const next = !savedIds.has(id);
+    setBusy(true);
+    setNotice(null);
+    try {
+      await decideReviewOpportunity(id, next ? 'saved' : 'new');
+      setSavedIds((known) => {
+        const updated = new Set(known);
+        if (next) updated.add(id);
+        else updated.delete(id);
+        return updated;
+      });
+    } catch {
+      setNotice('That role wasn’t saved. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, [current, busy, savedIds]);
 
   const reveal = useCallback(
     () => setState((deck) => ({ ...deck, phase: 'deck' })),
@@ -98,7 +154,10 @@ export function useDiscoveryDeck() {
       setBusy(true);
       setNotice(null);
       try {
-        await decideReviewOpportunity(current.opportunityId, decision);
+        const alreadySaved =
+          decision === 'saved' && savedIds.has(current.opportunityId);
+        if (!alreadySaved)
+          await decideReviewOpportunity(current.opportunityId, decision);
         setState((deck) => {
           const index = deck.index + 1;
           return {
@@ -113,7 +172,7 @@ export function useDiscoveryDeck() {
         setBusy(false);
       }
     },
-    [current, busy],
+    [current, busy, savedIds],
   );
 
   return {
@@ -122,11 +181,17 @@ export function useDiscoveryDeck() {
     position: state.index,
     current,
     detail,
+    failure,
+    saved,
     upcoming: state.roles.slice(state.index + 1, state.index + 4),
     busy,
     notice,
     reveal,
     decide,
+    retry,
+    skip,
+    toggleSaved,
+    setNotice,
     reload: load,
   };
 }

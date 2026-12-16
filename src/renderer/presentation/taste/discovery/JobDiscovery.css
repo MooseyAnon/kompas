@@ -33,13 +33,22 @@
   cursor: pointer;
 }
 
+/* Everything except the sky and floating objects sits 15% smaller than
+   the Figma frame, leaving more sky around it. */
+.taste-content {
+  position: absolute;
+  inset: 0;
+  transform: scale(0.85);
+  transform-origin: 50% 46%;
+}
+
 /* ---------- Header: company and role title ---------- */
 
 .taste-role-header {
   position: absolute;
   left: 0;
   right: 0;
-  top: 111px;
+  top: 128px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -55,25 +64,25 @@
 .taste-company-mark {
   display: grid;
   place-content: center;
-  width: 79px;
-  height: 64px;
-  border-radius: 13px;
+  width: 66px;
+  height: 54px;
+  border-radius: 12px;
   background: linear-gradient(#e0bafa, #d5adf2);
   color: #1c1385;
-  font: 900 40px var(--taste-font);
+  font: 900 34px var(--taste-font);
 }
 
 .taste-company-name {
-  font: 800 29px var(--taste-font);
-  letter-spacing: -1.12px;
+  font: 800 25px var(--taste-font);
+  letter-spacing: -1px;
   color: #090a0c;
 }
 
 .taste-role-title {
   max-width: 1500px;
-  margin: -11px 0 0;
+  margin: -4px 0 0;
   overflow: hidden;
-  font: 800 77px var(--taste-font);
+  font: 800 64px var(--taste-font);
   letter-spacing: -1.8px;
   color: #09090b;
   text-overflow: ellipsis;
@@ -155,14 +164,49 @@
   pointer-events: none;
 }
 
+.taste-role-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 240px;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
 .taste-role-loading p {
-  position: absolute;
-  inset: 0 0 auto;
-  top: 260px;
+  position: relative;
   margin: 0;
-  text-align: center;
   font: 600 32px var(--taste-font);
   color: var(--taste-ink-soft);
+}
+
+.taste-role-loading small {
+  position: relative;
+  max-width: 800px;
+  font: 400 20px var(--taste-font);
+  color: var(--taste-ink-soft);
+  text-align: center;
+}
+
+.taste-role-loading-actions {
+  position: relative;
+  display: flex;
+  gap: 12px;
+}
+
+.taste-role-loading-actions button {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 24px;
+  background: var(--taste-blue);
+  color: white;
+  font: 600 22px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-role-loading-actions button + button {
+  background: white;
+  color: var(--taste-ink);
 }
 
 .taste-match {

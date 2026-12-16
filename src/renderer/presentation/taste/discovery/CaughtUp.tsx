@@ -67,36 +67,38 @@ export function CaughtUp({
         delay={0.7}
       />
 
-      <h1 className="taste-caught-up-title">
-        <span className="taste-visually-hidden">All caught up.</span>
-        {LETTERS.map((letter) => (
-          <img
-            key={letter.src}
-            src={letter.src}
-            alt=""
-            aria-hidden="true"
-            style={{
-              left: letter.left,
-              top: letter.top,
-              width: letter.width,
-              height: letter.height,
-            }}
-          />
-        ))}
-      </h1>
+      <div className="taste-content">
+        <h1 className="taste-caught-up-title">
+          <span className="taste-visually-hidden">All caught up.</span>
+          {LETTERS.map((letter) => (
+            <img
+              key={letter.src}
+              src={letter.src}
+              alt=""
+              aria-hidden="true"
+              style={{
+                left: letter.left,
+                top: letter.top,
+                width: letter.width,
+                height: letter.height,
+              }}
+            />
+          ))}
+        </h1>
 
-      <img
-        className="taste-caught-up-mascot"
-        src={appleMascot}
-        alt=""
-        aria-hidden="true"
-      />
+        <img
+          className="taste-caught-up-mascot"
+          src={appleMascot}
+          alt=""
+          aria-hidden="true"
+        />
 
-      <p className="taste-caught-up-text">
-        You’ve seen all of today’s new roles.
-        <br />
-        Take a break, and come back tomorrow
-      </p>
+        <p className="taste-caught-up-text">
+          You’ve seen all of today’s new roles.
+          <br />
+          Take a break, and come back tomorrow
+        </p>
+      </div>
 
       <button type="button" className="taste-check-again" onClick={onFindRoles}>
         Find new roles

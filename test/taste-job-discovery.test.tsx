@@ -93,6 +93,7 @@ let records: OpportunitySummary[];
 let backend: ReturnType<typeof vi.fn>;
 let listFails: boolean;
 let runSettled: boolean;
+let detailFails: boolean;
 
 const decisions = () =>
   backend.mock.calls
@@ -117,6 +118,7 @@ beforeEach(() => {
 
   listFails = false;
   runSettled = false;
+  detailFails = false;
   records = [
     summary(1, 0.5),
     summary(2, 0.88),
@@ -177,6 +179,15 @@ beforeEach(() => {
         };
       }
       if (action === 'opportunities.get') {
+        if (detailFails)
+          return {
+            ok: false,
+            error: {
+              code: 'INTERNAL',
+              message: 'Detail broke',
+              correlationId: id(99),
+            },
+          };
         const item = records.find(
           (r) => r.opportunityId === payload.opportunityId,
         )!;
@@ -263,12 +274,54 @@ describe('Taste job discovery', () => {
 
     listFails = false;
     runSettled = false;
+    detailFails = false;
     await act(async () =>
       Array.from(container.querySelectorAll('button'))
         .find((b) => b.textContent === 'Try again')!
         .click(),
     );
     expect(container.textContent).toContain('We’ve picked +2 jobs for you');
+  });
+});
+
+describe('Taste saving and failures', () => {
+  it('saves with the bookmark without moving on, and doesn’t save twice', async () => {
+    await render();
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!
+        .click(),
+    );
+
+    const save = () =>
+      container.querySelector<HTMLButtonElement>('.taste-save')!;
+    await act(async () => save().click());
+    expect(save().getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
+
+    await press('ArrowRight');
+    expect(decisions()).toEqual([[id(2), 'saved']]);
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+  });
+
+  it('explains a role that can’t be opened and lets you skip it', async () => {
+    detailFails = true;
+    await render();
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!
+        .click(),
+    );
+    expect(container.textContent).toContain('This role couldn’t be opened.');
+    expect(container.textContent).toContain('Detail broke');
+
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent === 'Skip it')!
+        .click(),
+    );
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+    expect(decisions()).toEqual([]);
   });
 });
 

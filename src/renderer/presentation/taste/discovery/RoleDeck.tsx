@@ -3,6 +3,7 @@ import type {
   OpportunityDetail,
   OpportunitySummary,
 } from '../../../../shared/contracts/job-discovery';
+import bookmarkFilled from '../assets/bookmark-filled.svg';
 import bookmark from '../assets/bookmark.svg';
 import highlighter from '../assets/highlighter.png';
 import laptop from '../assets/laptop.png';
@@ -85,16 +86,28 @@ export function RoleDeck({
   current,
   detail,
   upcoming,
+  failure,
+  saved,
   busy,
   notice,
   onDecide,
+  onToggleSaved,
+  onGenerateCv,
+  onRetry,
+  onSkip,
 }: {
   current: OpportunitySummary;
   detail: OpportunityDetail | null;
   upcoming: OpportunitySummary[];
+  failure: string | null;
+  saved: boolean;
   busy: boolean;
   notice: string | null;
   onDecide: (decision: Decision) => void;
+  onToggleSaved: () => void;
+  onGenerateCv: () => void;
+  onRetry: () => void;
+  onSkip: () => void;
 }) {
   const [fullRole, setFullRole] = useState(false);
   const swipe = useSwipe(onDecide, busy || !detail);
@@ -147,60 +160,81 @@ export function RoleDeck({
         <h1 className="taste-role-title">{current.title}</h1>
       </header>
 
-      {WAITING_CARDS.slice(0, Math.max(upcoming.length, 1)).map((spot) => (
-        <img
-          key={spot.left}
-          className="taste-waiting-card"
-          src={waitingCard}
-          alt=""
-          aria-hidden="true"
-          style={{ left: spot.left, top: spot.top }}
-        />
-      ))}
+      <div className="taste-content">
+        {WAITING_CARDS.slice(0, Math.max(upcoming.length, 1)).map((spot) => (
+          <img
+            key={spot.left}
+            className="taste-waiting-card"
+            src={waitingCard}
+            alt=""
+            aria-hidden="true"
+            style={{ left: spot.left, top: spot.top }}
+          />
+        ))}
 
-      <div
-        className="taste-card-slot"
-        style={cardStyle}
-        data-testid="taste-role-card"
-        {...swipe.handlers}
-      >
-        {card ? (
-          <RoleCardView card={card} onViewFull={() => setFullRole(true)} />
-        ) : (
-          <div className="taste-role-card taste-role-loading" role="status">
-            <div className="taste-role-glass" aria-hidden="true" />
-            <p>Reading this role…</p>
-          </div>
-        )}
-      </div>
+        <div
+          className="taste-card-slot"
+          style={cardStyle}
+          data-testid="taste-role-card"
+          {...swipe.handlers}
+        >
+          {card ? (
+            <RoleCardView card={card} onViewFull={() => setFullRole(true)} />
+          ) : failure ? (
+            <div className="taste-role-card taste-role-loading" role="alert">
+              <div className="taste-role-glass" aria-hidden="true" />
+              <p>This role couldn’t be opened.</p>
+              <small>{failure}</small>
+              <div className="taste-role-loading-actions">
+                <button type="button" onClick={onRetry}>
+                  Try again
+                </button>
+                <button type="button" onClick={onSkip}>
+                  Skip it
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="taste-role-card taste-role-loading" role="status">
+              <div className="taste-role-glass" aria-hidden="true" />
+              <p>Reading this role…</p>
+            </div>
+          )}
+        </div>
 
-      <div className="taste-action-rail">
-        <button
-          type="button"
-          className="taste-generate"
-          disabled
-          title="CV generation is coming soon"
-        >
-          <img src={sparkle} alt="" aria-hidden="true" />
-          Generate CV
-        </button>
-        <button
-          type="button"
-          className="taste-save"
-          aria-label="Save this role"
-          disabled={busy || !detail}
-          onClick={() => swipe.fling('saved')}
-        >
-          <img src={bookmark} alt="" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="taste-visually-hidden"
-          disabled={busy || !detail}
-          onClick={() => swipe.fling('dismissed')}
-        >
-          Pass on this role
-        </button>
+        <div className="taste-action-rail">
+          <button
+            type="button"
+            className="taste-generate"
+            disabled={!detail}
+            onClick={onGenerateCv}
+          >
+            <img src={sparkle} alt="" aria-hidden="true" />
+            Generate CV
+          </button>
+          <button
+            type="button"
+            className="taste-save"
+            aria-label={saved ? 'Saved to your roles' : 'Save this role'}
+            aria-pressed={saved}
+            disabled={busy || !detail}
+            onClick={onToggleSaved}
+          >
+            <img
+              src={saved ? bookmarkFilled : bookmark}
+              alt=""
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            className="taste-visually-hidden"
+            disabled={busy || !detail}
+            onClick={() => swipe.fling('dismissed')}
+          >
+            Pass on this role
+          </button>
+        </div>
       </div>
 
       {notice && (

@@ -906,7 +906,7 @@
   flex-direction: column;
   align-items: center;
   gap: 18px;
-  width: 620px;
+  width: 720px;
   padding: 40px 48px 36px;
   border: 3px solid #fbffff;
   border-radius: 48px;
@@ -993,6 +993,7 @@
 
 .taste-swipe-hint-labels p {
   margin: 0;
+  white-space: nowrap;
   font: 400 26px var(--taste-font);
   color: var(--taste-ink);
 }

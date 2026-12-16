@@ -7,7 +7,7 @@ import bookmarkFilled from '../assets/bookmark-filled.svg';
 import bookmark from '../assets/bookmark.svg';
 import highlighter from '../assets/highlighter.png';
 import laptop from '../assets/laptop.png';
-import sparkle from '../assets/sparkle.svg';
+import folder from '../assets/folder.svg';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 import { FullRole } from './FullRole';
@@ -19,13 +19,37 @@ import type { Decision } from './useDiscoveryDeck';
 /** How far a card must be dragged before letting go counts as a swipe. */
 const SWIPE_DISTANCE = 160;
 /** How long the card takes to fly off before the next one arrives. */
-const FLY_OFF_MS = 320;
+const FLY_OFF_MS = 450;
+/** Far enough that the card leaves even the widest window. */
+const FLY_DISTANCE = 2600;
+/** How long "Generating" shows before the card is filed away. */
+const GENERATING_MS = 2200;
+/** How long the card takes to shrink into the folder. */
+const FILING_MS = 700;
 
 /** Cards waiting behind the current one: each a step right and down. */
 const MAX_WAITING = 8;
 /** How far right the whole stack reaches, in design pixels. */
 const WAITING_SPREAD = 520;
 const WAITING_DROP = 12;
+/** Each card further back tilts a little more, fanning out. */
+const WAITING_TILT = 1.6;
+
+/** Two stars that twinkle in turn while a CV is generating. */
+function Sparkles() {
+  return (
+    <svg className="taste-sparkles" viewBox="0 0 32 32" aria-hidden="true">
+      <path
+        className="taste-sparkle-big"
+        d="M13 3c.8 5.6 3.4 8.2 9 9-5.6.8-8.2 3.4-9 9-.8-5.6-3.4-8.2-9-9 5.6-.8 8.2-3.4 9-9z"
+      />
+      <path
+        className="taste-sparkle-small"
+        d="M24 18c.4 2.8 1.7 4.1 4.5 4.5-2.8.4-4.1 1.7-4.5 4.5-.4-2.8-1.7-4.1-4.5-4.5 2.8-.4 4.1-1.7 4.5-4.5z"
+      />
+    </svg>
+  );
+}
 
 function CompanyMark({ name }: { name: string | null }) {
   const initial = name?.trim().charAt(0).toUpperCase() || '•';
@@ -94,6 +118,7 @@ export function RoleDeck({
   onDecide,
   onToggleSaved,
   onGenerateCv,
+  filedCount,
   onRetry,
   onSkip,
 }: {
@@ -107,6 +132,7 @@ export function RoleDeck({
   onDecide: (decision: Decision) => void;
   onToggleSaved: () => void;
   onGenerateCv: () => void;
+  filedCount: number;
   onRetry: () => void;
   onSkip: () => void;
 }) {
@@ -116,12 +142,23 @@ export function RoleDeck({
     markSwipeHintSeen();
     setHint(false);
   };
-  const swipe = useSwipe(onDecide, busy || !detail);
+  const [cv, setCv] = useState<'idle' | 'generating' | 'filing'>('idle');
+  const swipe = useSwipe(onDecide, busy || !detail || cv !== 'idle');
+
+  // "Generating", then the card shrinks into the folder top left.
+  const generateCv = () => {
+    if (cv !== 'idle') return;
+    if (hint) dismissHint();
+
+    setCv('generating');
+    window.setTimeout(() => setCv('filing'), GENERATING_MS);
+    window.setTimeout(onGenerateCv, GENERATING_MS + FILING_MS);
+  };
   const card = detail ? roleCardOf(detail) : null;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (fullRole || busy || !detail) return;
+      if (fullRole || busy || !detail || cv !== 'idle') return;
       if (hint) dismissHint();
       if (event.key === 'ArrowRight') swipe.fling('saved');
       if (event.key === 'ArrowLeft') swipe.fling('dismissed');
@@ -130,7 +167,7 @@ export function RoleDeck({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fullRole, busy, detail, swipe, hint]);
+  }, [fullRole, busy, detail, swipe, hint, cv]);
 
   // One glass card behind for each role still to come, spread to the right.
   const waitingCount = Math.min(Math.max(remaining, 1), MAX_WAITING);
@@ -141,11 +178,12 @@ export function RoleDeck({
       <button
         type="button"
         className="taste-generate"
-        disabled={!detail}
-        onClick={onGenerateCv}
+        data-state={cv}
+        disabled={!detail || cv !== 'idle'}
+        onClick={generateCv}
       >
-        <img src={sparkle} alt="" aria-hidden="true" />
-        Generate CV
+        <Sparkles />
+        {cv === 'idle' ? 'Generate CV' : 'Generating…'}
       </button>
       <button
         type="button"
@@ -174,13 +212,15 @@ export function RoleDeck({
 
   const drift = swipe.leaving
     ? swipe.leaving === 'saved'
-      ? 1400
-      : -1400
+      ? FLY_DISTANCE
+      : -FLY_DISTANCE
     : swipe.offset;
   const cardStyle = {
     transform: `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
     transition:
-      swipe.offset && !swipe.leaving ? 'none' : `transform ${FLY_OFF_MS}ms`,
+      swipe.offset && !swipe.leaving
+        ? 'none'
+        : `transform ${FLY_OFF_MS}ms cubic-bezier(0.5, 0, 0.75, 0.3)`,
   };
 
   return (
@@ -203,6 +243,15 @@ export function RoleDeck({
         delay={1.5}
       />
 
+      <div className="taste-folder" data-filing={cv === 'filing'}>
+        <img src={folder} alt="" aria-hidden="true" />
+        <span>
+          {filedCount > 0
+            ? `${filedCount} CV${filedCount === 1 ? '' : 's'}`
+            : 'Your CVs'}
+        </span>
+      </div>
+
       <header className="taste-role-header">
         <CompanyMark name={current.company} />
         <h1 className="taste-role-title">{current.title}</h1>
@@ -219,6 +268,7 @@ export function RoleDeck({
             aria-hidden="true"
             style={{
               translate: `${depth * waitingStep}px ${depth * WAITING_DROP}px`,
+              rotate: `${-1.16 + depth * WAITING_TILT}deg`,
               opacity: 1 - (depth / (waitingCount + 1)) * 0.6,
             }}
           />
@@ -226,6 +276,8 @@ export function RoleDeck({
 
         <div
           className="taste-card-slot"
+          data-demo={hint && card ? 'swipe' : undefined}
+          data-cv={cv}
           style={cardStyle}
           data-testid="taste-role-card"
           {...swipe.handlers}

@@ -98,11 +98,8 @@ export function JobDiscovery() {
       notice={deck.notice}
       onDecide={(decision) => void deck.decide(decision)}
       onToggleSaved={() => void deck.toggleSaved()}
-      onGenerateCv={() =>
-        deck.setNotice(
-          'CV generation isn’t built into Kompas yet. Your role is still here when it is.',
-        )
-      }
+      onGenerateCv={() => void deck.fileRole()}
+      filedCount={deck.filedCount}
       onRetry={deck.retry}
       onSkip={deck.skip}
     />

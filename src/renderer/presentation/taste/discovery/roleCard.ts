@@ -30,7 +30,6 @@ const MAX_DOING = 4;
 const MAX_LEARNING = 3;
 const MAX_LOOKING_FOR = 4;
 const MAX_SUMMARY_CHARS = 220;
-const MAX_STICKER_CHARS = 28;
 
 /** "Research - interview users" → lead "Research", rest "interview users". */
 const LEAD_SEPARATOR = /\s+[-–—]\s+|:\s+/;
@@ -82,10 +81,7 @@ export function summaryOf(postingText: string | null): string | null {
 }
 
 function sticker(text: string): string {
-  const clean = text.trim().replace(/\.$/, '');
-  if (clean.length <= MAX_STICKER_CHARS) return clean;
-
-  return `${clean.slice(0, MAX_STICKER_CHARS - 1).trimEnd()}…`;
+  return text.trim().replace(/\.$/, '');
 }
 
 function tagsOf(role: OpportunityDetail): RoleTag[] {

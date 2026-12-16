@@ -1,6 +1,8 @@
 import React from 'react';
 import type { DiscoveryWorkflowState } from '../../../../shared/contracts/job-discovery';
-import balloonCard from '../assets/balloon-card.png';
+import balloonCode from '../assets/balloon-code.png';
+import balloonPenNib from '../assets/balloon-pen-nib.png';
+import balloonTestTube from '../assets/balloon-test-tube.png';
 import discoBall from '../assets/disco-ball.png';
 import gradCap from '../assets/grad-cap.png';
 import highlighter from '../assets/highlighter.png';
@@ -10,6 +12,9 @@ import pen from '../assets/pen.png';
 import starCharm from '../assets/star-charm.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
+
+/** The three balloon cards that deal round while searching. */
+const BALLOONS = [balloonTestTube, balloonCode, balloonPenNib];
 
 function progressLine(progress: DiscoveryWorkflowState | null): string {
   if (!progress) return 'Starting your search…';
@@ -113,11 +118,11 @@ export function Searching({
         <h1 className="taste-reveal-title">Finding roles for you</h1>
 
         <div className="taste-shuffle" aria-hidden="true">
-          {[0, 1, 2].map((card) => (
+          {BALLOONS.map((src, card) => (
             <img
-              key={card}
+              key={src}
               className="taste-shuffle-card"
-              src={balloonCard}
+              src={src}
               alt=""
               style={{ animationDelay: `${-card * 1.2}s` }}
             />

@@ -47,6 +47,7 @@ export function useDiscoveryDeck() {
   const [notice, setNotice] = useState<string | null>(null);
   const [failures, setFailures] = useState<Record<string, string>>({});
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [filedCount, setFiledCount] = useState(0);
   const requested = useRef(new Set<string>());
 
   const load = useCallback(async () => {
@@ -175,8 +176,23 @@ export function useDiscoveryDeck() {
     [current, busy, savedIds],
   );
 
+  /**
+   * After "Generate CV": the role is saved and filed into the CV folder,
+   * then the deck moves on. CV writing itself isn't built yet, so the
+   * folder only holds the saved role for now.
+   */
+  const fileRole = useCallback(async () => {
+    await decide('saved');
+    setFiledCount((count) => count + 1);
+    setNotice(
+      'CV writing isn’t connected yet, so this role is saved in your folder for now.',
+    );
+  }, [decide]);
+
   return {
     phase: state.phase,
+    filedCount,
+    fileRole,
     total: state.roles.length,
     position: state.index,
     current,

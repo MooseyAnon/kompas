@@ -230,7 +230,7 @@ async function press(key: string) {
     window.dispatchEvent(new KeyboardEvent('keydown', { key }));
   });
   await act(async () => {
-    vi.advanceTimersByTime(400);
+    vi.advanceTimersByTime(500);
   });
 }
 
@@ -305,6 +305,25 @@ describe('Taste saving and failures', () => {
     await press('ArrowRight');
     expect(decisions()).toEqual([[id(2), 'saved']]);
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+  });
+
+  it('generates, files the card into the CV folder and moves on', async () => {
+    await render();
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('[data-testid="taste-reveal"]')!.click(),
+    );
+    const generate = () =>
+      container.querySelector<HTMLButtonElement>('.taste-generate')!;
+    await act(async () => generate().click());
+    expect(generate().textContent).toContain('Generating…');
+
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(decisions()).toEqual([[id(2), 'saved']]);
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+    expect(container.textContent).toContain('1 CV');
+    expect(container.textContent).toContain('CV writing isn’t connected yet');
   });
 
   it('explains a role that can’t be opened and lets you skip it', async () => {

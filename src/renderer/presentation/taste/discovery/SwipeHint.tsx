@@ -1,3 +1,4 @@
+import { Pointer } from 'lucide-react';
 import React from 'react';
 
 const STORAGE_KEY = 'kompas.taste.swipeHintSeen';
@@ -19,32 +20,20 @@ export function markSwipeHintSeen(): void {
 }
 
 /**
- * First-time coach mark over the role card: a finger drags the card one
- * way and the other while the two directions are labelled.
+ * First-time hint: a hand drags the real card left and right (the card's
+ * own demo animation runs in step), with a short label above it. Any
+ * swipe, key or click on "Got it" puts it away for good.
  */
 export function SwipeHint({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <div className="taste-swipe-hint" role="dialog" aria-label="How to swipe">
-      <div className="taste-swipe-hint-panel">
-        <div className="taste-swipe-hint-demo" aria-hidden="true">
-          <span className="taste-swipe-hint-card" />
-          <span className="taste-swipe-hint-finger" />
-        </div>
-        <div className="taste-swipe-hint-labels">
-          <p>
-            <strong>← Swipe left</strong> to skip
-          </p>
-          <p>
-            <strong>Swipe right →</strong> to save
-          </p>
-        </div>
-        <p className="taste-swipe-hint-keys">
-          Or use the arrow keys. Tap the bookmark to save without moving on.
-        </p>
+    <div className="taste-swipe-hint">
+      <p className="taste-swipe-hint-label" role="status">
+        <strong>Swipe left</strong> to skip · <strong>right</strong> to save
         <button type="button" onClick={onDismiss}>
           Got it
         </button>
-      </div>
+      </p>
+      <Pointer className="taste-swipe-hint-hand" aria-hidden="true" />
     </div>
   );
 }

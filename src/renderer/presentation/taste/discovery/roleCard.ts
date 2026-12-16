@@ -38,6 +38,10 @@ const MAX_LEAD_WORDS = 4;
 
 const SENTENCE_END = /(?<=[.!?])\s+/;
 
+/** Website menus and buttons captured with the posting, not about the role. */
+const PAGE_CHROME =
+  /skip to (main )?content|sign in|log in|create (a )?free account|cookie|home \/|\bjobs \/|apply now/i;
+
 export function roleLine(text: string): RoleLine {
   const clean = text.trim();
   const separator = LEAD_SEPARATOR.exec(clean);
@@ -61,7 +65,8 @@ export function summaryOf(postingText: string | null): string | null {
     .replace(/\s+/g, ' ')
     .trim()
     .split(SENTENCE_END)
-    .filter((sentence) => sentence.split(' ').length >= 6);
+    .filter((sentence) => sentence.split(' ').length >= 6)
+    .filter((sentence) => !PAGE_CHROME.test(sentence));
 
   let summary = '';
   for (const sentence of sentences) {

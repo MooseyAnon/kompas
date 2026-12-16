@@ -375,6 +375,11 @@ describe('Taste role card content', () => {
       summaryOf('Join a small product team and ship one feature. Apply now.'),
     ).toBe('Join a small product team and ship one feature.');
     expect(summaryOf(null)).toBeNull();
+    expect(
+      summaryOf(
+        'Skip to main content Jobs Sign in Create free account Home / Jobs / London. Design and ship features in the Emma app with engineers.',
+      ),
+    ).toBe('Design and ship features in the Emma app with engineers.');
   });
 
   it('reads tags, sections and match from the extraction', () => {

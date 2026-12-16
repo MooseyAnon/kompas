@@ -213,10 +213,14 @@
   position: absolute;
   left: 806px;
   top: -32px;
-  display: grid;
-  place-content: center;
-  width: 196px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-width: 196px;
   height: 55px;
+  box-sizing: border-box;
+  padding: 0 20px;
   margin: 0;
   border: 1.5px solid #f6fffcad;
   border-radius: 27.5px;
@@ -416,15 +420,19 @@
 /* ---------- "What they're looking for" stickers ---------- */
 
 .taste-stickers {
-  position: relative;
-  height: 180px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 6px;
+  max-height: 190px;
   margin: 0;
-  padding: 0;
+  padding: 10px 24px;
+  overflow: hidden;
   list-style: none;
 }
 
 .taste-sticker {
-  position: absolute;
   max-width: 300px;
   overflow: hidden;
   padding: 10px 22px;
@@ -439,8 +447,6 @@
 }
 
 .taste-sticker-burst {
-  left: 70px;
-  top: 40px;
   rotate: -8deg;
   border-radius: 14px;
   background: #c9b6ff;
@@ -448,16 +454,12 @@
 }
 
 .taste-sticker-pink {
-  left: 240px;
-  top: 8px;
   rotate: -5deg;
   background: linear-gradient(#ffe2ef, #ffcde3);
   color: #e2368f;
 }
 
 .taste-sticker-blue {
-  left: 230px;
-  top: 58px;
   rotate: -3deg;
   border-radius: 10px;
   background: linear-gradient(#3d6bff, #2147e6);
@@ -465,8 +467,6 @@
 }
 
 .taste-sticker-yellow {
-  left: 170px;
-  top: 110px;
   rotate: -2deg;
   background: linear-gradient(#fff6b8, #ffeb8a);
   color: #1b2a5a;

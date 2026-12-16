@@ -32,10 +32,16 @@ export interface EmailConnection {
  * idempotent, clean partial setup, and never damage another registration.
  * All methods must cooperate with cancellation, including setup rollback.
  *
- * List/search are non-recursive, inbox-scoped when folderId is absent, and
- * newest-first. All explicit constraints are ANDed or fail with a common error.
- * Cursors bind operation, account, filters and limit; reject stale/mismatched
- * continuations. IDs are account-scoped opaque references. Read never marks
+ * List/search are non-recursive and inbox-scoped when folderId is absent.
+ * Ordering is provider/connector-defined, with no chronological or relevance
+ * guarantee. All explicit constraints are ANDed or fail with a common error.
+ * The provider is authoritative for textual matching; enforce exact received
+ * timestamp bounds separately when needed. Exhaustion is relative to provider
+ * results and capabilities; known incomplete results must fail explicitly.
+ * Limit is a maximum; partial or empty pages may have a continuation. Only a
+ * null cursor indicates exhaustion. Cursors may expire and aren't a mailbox
+ * snapshot. Bind operation, account, filters and limit, and reject stale or
+ * mismatched continuations. IDs are account-scoped opaque references. Read never marks
  * mail read. No connector method may log content, credentials or raw errors.
  */
 export interface EmailConnector {

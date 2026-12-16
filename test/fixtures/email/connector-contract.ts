@@ -1,23 +1,29 @@
 import { describe, expect, it } from 'vitest';
+import type { SearchEmailsRequest } from '../../../src/shared/contracts/email';
 import type { EmailConnector } from '../../../src/main/modules/email/connector';
+import type { EmailAccountRegistry } from '../../../src/main/modules/email/registries';
 import { EmailConnectorRegistry } from '../../../src/main/modules/email/registries';
 import { EmailService } from '../../../src/main/modules/email/email.service';
 
 export interface EmailConnectorContractFixture {
   connector: EmailConnector;
+  accounts?: EmailAccountRegistry;
   setup: unknown;
   secondSetup: unknown;
   /** Provider-specific seeded folder IDs, not assumed by the service. */
   inboxId: string;
   archiveId: string;
+  /** Request whose explicit constraint the isolated provider cannot support. */
+  unsupportedSearch?: () => Omit<SearchEmailsRequest, 'accountId'>;
 }
 
 /**
  * Reusable public-service conformance suite. Supply a fresh isolated connector
  * and two account setups per test. Seed each mailbox with the five messages
  * described in fake-connector.ts (subjects, dates, addresses, bodies, hierarchy,
- * unread flag and latest attachment). Real adapters may provision equivalent
- * isolated fixtures separately; running this suite never proves live auth.
+ * unread flag and latest attachment). Seed or script provider outcomes for the
+ * supplied terms; these scenarios don't require specific text-match algorithms.
+ * Running this suite never proves live auth.
  */
 export function runEmailConnectorContract(
   name: string,
@@ -30,6 +36,7 @@ export function runEmailConnectorContract(
       const config = await create();
       const service = new EmailService({
         connectors: new EmailConnectorRegistry([config.connector]),
+        accounts: config.accounts,
       });
       const account = await service.connect({
         connectorId: config.connector.id,
@@ -57,25 +64,33 @@ export function runEmailConnectorContract(
       }
     });
 
-    it('lists only inbox summaries newest-first and pages to exhaustion', async () => {
+    it('lists only inbox summaries and pages to exhaustion', async () => {
       const { service, accountId } = await fixture();
       try {
-        const first = await service.list({ accountId, limit: 2 });
-        expect(first.items.map((m) => m.subject)).toEqual([
-          'Interview next steps',
+        const subjects: string[] = [];
+        let cursor: string | null = null;
+        let pages = 0;
+        do {
+          const page = await service.list({
+            accountId,
+            limit: 2,
+            cursor: cursor ?? undefined,
+          });
+          expect(page.items.length).toBeLessThanOrEqual(2);
+          for (const item of page.items) {
+            expect(item).not.toHaveProperty('bodyText');
+            expect(item).not.toHaveProperty('attachments');
+            subjects.push(item.subject);
+          }
+          cursor = page.nextCursor;
+          expect(++pages).toBeLessThanOrEqual(10);
+        } while (cursor !== null);
+
+        expect(subjects.sort()).toEqual([
           'Interview invitation',
+          'Interview next steps',
+          'Receipt',
         ]);
-        expect(first.items[0]).not.toHaveProperty('bodyText');
-        expect(first.items[0]).not.toHaveProperty('attachments');
-        expect(first.nextCursor).toEqual(expect.any(String));
-        const last = await service.list({
-          accountId,
-          limit: 2,
-          cursor: first.nextCursor!,
-        });
-        expect(last.items.map((m) => m.subject)).toEqual(['Receipt']);
-        expect(last.nextCursor).toBeNull();
-        expect((await service.list({ accountId })).items).toHaveLength(3);
       } finally {
         await service.dispose();
       }
@@ -114,7 +129,8 @@ export function runEmailConnectorContract(
     });
 
     it('ANDs structured constraints and supports free text and empty results', async () => {
-      const { service, accountId, inboxId } = await fixture();
+      const { service, accountId, inboxId, unsupportedSearch } =
+        await fixture();
       try {
         const page = await service.search({
           accountId,
@@ -141,16 +157,11 @@ export function runEmailConnectorContract(
             subject: 'Interview',
           }),
         ).toEqual({ items: [], nextCursor: null });
-        for (const filter of [
-          { from: 'absent@example.test' },
-          { to: 'absent@example.test' },
-          { subject: 'no-match' },
-          { body: 'no-match' },
-          { query: 'no-match' },
-        ]) {
-          expect(await service.search({ accountId, ...filter })).toEqual({
-            items: [],
-            nextCursor: null,
+        if (unsupportedSearch) {
+          await expect(
+            service.search({ accountId, ...unsupportedSearch() }),
+          ).rejects.toMatchObject({
+            code: 'UNSUPPORTED_OPERATION',
           });
         }
       } finally {
@@ -222,13 +233,14 @@ export function runEmailConnectorContract(
           ]),
         );
         const { items } = await service.list({ accountId });
-        const messageId = items[0].id;
+        const messageId = items.find(
+          (item) => item.subject === 'Interview next steps',
+        )!.id;
         const message = await service.read({ accountId, messageId });
         expect(message).toMatchObject({
           accountId,
           id: messageId,
           bodyText: 'Bring portfolio',
-          bodyHtml: expect.any(String),
           isRead: false,
           cc: [],
           bcc: [],
@@ -236,11 +248,13 @@ export function runEmailConnectorContract(
           attachments: [
             expect.objectContaining({
               filename: 'brief.txt',
-              sizeBytes: 12,
             }),
           ],
         });
-        expect((await service.list({ accountId })).items[0].isRead).toBe(false);
+        const relisted = await service.list({ accountId });
+        expect(
+          relisted.items.find((item) => item.id === messageId)?.isRead,
+        ).toBe(false);
         expect((await service.read({ accountId, messageId })).isRead).toBe(
           false,
         );

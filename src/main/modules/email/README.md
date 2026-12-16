@@ -30,10 +30,14 @@ budget, independent of the cancelled caller. Trusted composition can override
 these budgets. There are no automatic retries.
 
 Every account-scoped call requires exactly one account ID. List/search default
-to semantic inbox, page size 50 (maximum 100). A continuation repeats the same
-operation, account, filters and page size. The service normalises timestamps to
-UTC and checks response shape, identity, size and newest-first ordering. It never
-interprets IDs/cursors, invents folder IDs or translates provider queries.
+to semantic inbox and a page limit of 50 (maximum 100). The limit is an upper
+bound: pages can be partial or empty and still have a continuation. Use only
+`nextCursor === null` to determine exhaustion. A continuation repeats the same
+operation, account, filters and limit. Cursors are opaque, can expire and do not
+guarantee a snapshot of a mutable mailbox. Ordering is provider/connector-defined,
+with no chronological or relevance guarantee. The service normalises timestamps
+to UTC and checks response shape, identity and size. It never interprets
+IDs/cursors, invents folder IDs or translates provider queries.
 Connectors must enforce every explicit constraint and cursor binding or return
 `UNSUPPORTED_OPERATION`/another appropriate `EmailError`.
 
@@ -70,8 +74,8 @@ terminate third-party code. A timed-out cleanup may need connector-owned recover
 The default registry is **memory-only**. Durable composition can inject
 `new SqliteEmailAccountRegistry(storage.db)` from `sqlite-account-registry.ts`
 after the normal database migrations. Shutdown must call `dispose`, not disconnect.
-Real providers, application composition/shutdown wiring and authorised UI/IPC
-consumers are future integrations.
+Application composition/shutdown wiring and authorised UI/IPC consumers are
+future integrations. The importable Gmail connector is described below.
 
 ## Durable accounts and connector recovery
 
@@ -98,7 +102,8 @@ Reopening restores stable identity, last-known status and usability only, withou
 network/authentication calls or a new connected status. The connector must restore
 its own private context using those stable IDs and the secure-storage module.
 Missing credentials/connectors must produce a safe error for the selected ID;
-never substitute another account. No connector restoration is implemented here.
+never substitute another account. Gmail's connector-specific restoration is
+described below.
 
 Registration failure still invokes bounded `abortConnect`; a failed atomic add
 does not require a registry removal first. If connect commits metadata but exceeds
@@ -113,11 +118,11 @@ after credentials were already deleted. If saving the final failure status also
 fails, the earlier non-usable state remains durable with its prior cached status.
 Status-write failures are safely translated and never report successful tests.
 
-### Provisional-secret reconciliation for the next connector stage
+### Provisional-secret reconciliation
 
-There is intentionally no generic secret enumeration. In 2.2 the connector should
-maintain an encrypted, connector-owned pending-setup index under a **known key**
-in its own namespace. Serialize index changes inside the connector:
+There is intentionally no generic secret enumeration. Connectors maintain an
+encrypted, connector-owned pending-setup index under a **known key** in their own
+namespace. Serialize index changes inside the connector:
 
 1. Journal the provisional account ID before writing its credential record.
 2. `connect` may write the secret under that ID; `abortConnect` idempotently
@@ -133,12 +138,11 @@ in its own namespace. Serialize index changes inside the connector:
    index while their credentials remain. Interrupted disconnects are represented
    by non-usable registry rows and must remain available for explicit retry.
 
-This is a provisional connector-owned journal design, demonstrated with synthetic
-secrets in `test/email-account-registry.test.ts`; provider-specific implementation
-belongs to 2.2. No provider cleanup, new registry interface, automatic startup
-reconciliation or production reset wiring is added here. In 2.3, coordinate reset
-with secure-storage deletion explicitly: the current reset inventory does not
-include `secure-storage/` and must not be assumed to remove it.
+This connector-owned journal design is demonstrated with synthetic secrets in
+`test/email-account-registry.test.ts` and implemented by the Gmail connector.
+No new registry interface or production reset wiring is added here. In 2.3,
+coordinate reset with secure-storage deletion explicitly. The reset inventory
+does not include `secure-storage/` and must not be assumed to remove it.
 
 Errors are reconstructed as fixed-message `EmailError` instances with a common
 category, retryability and optional numeric retry delay. No raw cause is retained.
@@ -157,3 +161,12 @@ reusable public-service conformance suite. Supply a fresh connector, two isolate
 account setups, provider folder IDs and the documented synthetic seed data. The
 two fake instances demonstrate provider-independent registration and routing.
 These offline tests do not establish real mailbox/authentication support.
+
+## Gmail IMAP
+
+The importable `gmail-imap/gmail-imap.ts` connector uses durable encrypted
+credentials and the injected account registry. Await `GmailImapConnector.open`
+before constructing the service. See `gmail-imap/README.md` for setup, recovery,
+read-only protocol enforcement, query bounds and identities; `gmail-imap/SMOKE.md`
+provides the explicitly owner-gated live acceptance procedure. Production
+composition, settings and IPC remain subsequent integration work.

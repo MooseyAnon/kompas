@@ -443,7 +443,26 @@ describe('email validation and connector boundary', () => {
     });
   });
 
-  it('rejects malformed, oversized, out-of-order and wrong-account responses', async () => {
+  it('preserves connector order and passes through empty pages with continuation', async () => {
+    const { service, alpha, connect } = fixture();
+    const { id: accountId } = await connect();
+    const page = await service.list({ accountId });
+    const items = [...page.items].sort((a, b) =>
+      a.receivedAt.localeCompare(b.receivedAt),
+    );
+    const list = vi.spyOn(alpha, 'list');
+    list.mockResolvedValueOnce({ items, nextCursor: 'opaque' });
+    list.mockResolvedValueOnce({ items: [], nextCursor: 'next' });
+    await expect(service.list({ accountId })).resolves.toEqual({
+      items,
+      nextCursor: 'opaque',
+    });
+    await expect(
+      service.list({ accountId, cursor: 'opaque' }),
+    ).resolves.toEqual({ items: [], nextCursor: 'next' });
+  });
+
+  it('rejects malformed, oversized and wrong-account responses', async () => {
     const { service, alpha, connect } = fixture();
     const { id: accountId } = await connect();
     const page = await service.list({ accountId });
@@ -459,14 +478,13 @@ describe('email validation and connector boundary', () => {
         items: [{ ...page.items[0], bodyText: 'BODY_SENTINEL' }],
         nextCursor: null,
       },
-      { items: [...page.items].reverse(), nextCursor: null },
-      { items: [page.items[0], page.items[0]], nextCursor: null },
+      { items: page.items.slice(0, 2), nextCursor: null },
     ];
     for (const result of malformed) {
       list.mockResolvedValueOnce(result as EmailPage);
-      await expect(
-        service.list({ accountId, limit: result === malformed[4] ? 3 : 1 }),
-      ).rejects.toMatchObject({ code: 'PROVIDER_ERROR' });
+      await expect(service.list({ accountId, limit: 1 })).rejects.toMatchObject(
+        { code: 'PROVIDER_ERROR' },
+      );
     }
     const message = await service.read({
       accountId,

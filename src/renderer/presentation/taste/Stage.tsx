@@ -14,6 +14,8 @@ export function Stage({
   label,
   docked,
   corner,
+  width = STAGE_WIDTH,
+  height = STAGE_HEIGHT,
 }: {
   children: React.ReactNode;
   label?: string;
@@ -21,6 +23,9 @@ export function Stage({
   docked?: React.ReactNode;
   /** Kept to the window's bottom-left corner, at stage scale. */
   corner?: React.ReactNode;
+  /** The frame's design size, when it isn't the 16" MacBook frame. */
+  width?: number;
+  height?: number;
 }) {
   const frame = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
@@ -30,17 +35,17 @@ export function Stage({
     if (!element) return;
 
     const measure = () => {
-      const { width, height } = element.getBoundingClientRect();
-      if (!width || !height) return;
+      const box = element.getBoundingClientRect();
+      if (!box.width || !box.height) return;
 
-      setScale(Math.min(width / STAGE_WIDTH, height / STAGE_HEIGHT));
+      setScale(Math.min(box.width / width, box.height / height));
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [width, height]);
 
   return (
     <div
@@ -52,8 +57,8 @@ export function Stage({
         className="taste-stage"
         aria-label={label}
         style={{
-          width: STAGE_WIDTH,
-          height: STAGE_HEIGHT,
+          width,
+          height,
           transform: `translate(-50%, -50%) scale(${scale})`,
         }}
       >

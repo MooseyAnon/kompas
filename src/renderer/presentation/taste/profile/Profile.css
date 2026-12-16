@@ -133,6 +133,110 @@
   font-size: 15px;
 }
 
+/* No applications yet: the dial turns yellow and an angry face shakes.
+   Hover it and it boils over. */
+.taste-angry {
+  position: absolute;
+  left: 258px;
+  top: 98px;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: help;
+}
+
+.taste-angry-face {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 5px 6px #8a3a0055);
+  animation: taste-angry-shake 0.5s ease-in-out infinite;
+}
+
+.taste-angry[data-hot] .taste-angry-face {
+  animation-duration: 0.18s;
+}
+
+@keyframes taste-angry-shake {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+
+  20% {
+    translate: -3px 1px;
+    rotate: -6deg;
+  }
+
+  40% {
+    translate: 3px -1px;
+    rotate: 5deg;
+  }
+
+  60% {
+    translate: -2px 0;
+    rotate: -4deg;
+  }
+
+  80% {
+    translate: 2px 1px;
+    rotate: 3deg;
+  }
+}
+
+.taste-angry-boom {
+  position: absolute;
+  left: -14px;
+  top: -92px;
+  width: 124px;
+  height: 104px;
+  opacity: 0;
+  scale: 0.2;
+  transition:
+    opacity 0.12s ease,
+    scale 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+  pointer-events: none;
+}
+
+.taste-angry-bubble {
+  position: absolute;
+  left: 104px;
+  top: -64px;
+  padding: 10px 16px;
+  border-radius: 22px 22px 22px 6px;
+  background: #fbf8ef;
+  box-shadow: 0 8px 18px #42679b33;
+  color: #19283e;
+  font: 400 24px var(--pixel);
+  white-space: nowrap;
+  opacity: 0;
+  translate: -10px 10px;
+  transition:
+    opacity 0.15s ease 0.08s,
+    translate 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) 0.08s;
+  pointer-events: none;
+}
+
+.taste-angry[data-hot] .taste-angry-boom {
+  opacity: 1;
+  scale: 1;
+  animation: taste-boom-pulse 0.4s ease-in-out 0.25s infinite alternate;
+}
+
+.taste-angry[data-hot] .taste-angry-bubble {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@keyframes taste-boom-pulse {
+  to {
+    scale: 1.08;
+    rotate: 6deg;
+  }
+}
+
 /* ---------- Garden ---------- */
 .taste-garden {
   position: absolute;
@@ -227,6 +331,13 @@
   height: 4px;
   border-radius: 50%;
   background: #2f6b2a;
+}
+
+.taste-garden-skull {
+  font-size: calc(var(--cell) * 0.62);
+  font-weight: 400;
+  line-height: 1;
+  opacity: 0.85;
 }
 
 .taste-garden-grid li[data-future='true'] span {
@@ -360,61 +471,58 @@
 
 .taste-id-portrait {
   position: absolute;
-  left: 158.8px;
-  top: 64.7px;
-  width: 156.5px;
-  height: 157.6px;
+  left: 168.8px;
+  top: 58px;
+  width: 136.5px;
+  height: 137.6px;
+  object-fit: contain;
+}
+
+.taste-id-portrait[data-pixelated] {
   image-rendering: pixelated;
 }
 
-.taste-id-name {
+/* Name and dream job, filled in by hand on dotted lines. */
+.taste-id-fields {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 222.4px;
-  color: #130e14;
-  font: 400 40px var(--pixel);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: clip;
+  left: 34px;
+  right: 34px;
+  top: 214px;
+  margin: 0;
+  text-align: left;
 }
 
-.taste-id-pencil {
-  display: inline-block;
-  width: 24.7px;
-  height: 9.4px;
-  margin-left: 4px;
-  border-radius: 1.2px;
-  background: #18141a;
-  rotate: -47deg;
-  vertical-align: 0.9em;
-}
-
-.taste-id-dream {
-  position: absolute;
-  left: 50%;
-  top: 267px;
-  translate: -50% 0;
+.taste-id-fields div {
   display: flex;
-  gap: 9.4px;
-  align-items: center;
-  max-width: 440px;
-  padding: 4.7px 14.1px;
-  border-radius: 12.9px;
-  background: #ffe7f2;
-  white-space: nowrap;
+  align-items: baseline;
+  gap: 14px;
+  height: 46px;
+  border-bottom: 2px dashed #b9879f;
 }
 
-.taste-id-dream span:first-child {
-  color: #782044;
-  font: 400 15.3px var(--pixel);
+.taste-id-fields dt {
+  flex: none;
+  width: 94px;
+  color: #5a2a40;
+  font: 400 13px var(--mono);
+  letter-spacing: 0.5px;
 }
 
-.taste-id-dream span:last-child {
+.taste-id-fields dd {
+  min-width: 0;
+  margin: 0;
   overflow: hidden;
-  color: #1f1121;
-  font: 400 17.6px var(--mono);
+  color: #17111a;
+  font:
+    400 34px/46px 'Taste Handwriting',
+    cursive;
+  white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.taste-id-fields h1 {
+  margin: 0;
+  font: inherit;
 }
 
 /* "Applied 130 Roles": a green pill sticker, tilted. */
@@ -556,6 +664,89 @@
 
 .taste-targets-list li[data-main='true'] {
   background: #7278ef;
+}
+
+.taste-targets-list li[data-fresh] {
+  animation: taste-target-rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2);
+}
+
+@keyframes taste-target-rise {
+  from {
+    translate: 0 40px;
+    opacity: 0;
+  }
+}
+
+.taste-targets-add input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid #d6ffa9;
+  outline: none;
+  background: none;
+  color: #fffbe0;
+  font: inherit;
+  caret-color: #d6ffa9;
+}
+
+.taste-targets-add input::placeholder {
+  color: #fff6;
+}
+
+.taste-targets-sparkles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 34.1px;
+  pointer-events: none;
+}
+
+.taste-targets-sparkles span {
+  position: absolute;
+  left: var(--x);
+  top: -20px;
+  color: #fff27a;
+  font-size: 22px;
+  text-shadow: 0 0 8px #fff8;
+  animation: taste-sprinkle 1.3s ease-in var(--delay) 2 both;
+}
+
+@keyframes taste-sprinkle {
+  0% {
+    translate: 0 0;
+    rotate: 0deg;
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  100% {
+    translate: 14px 270px;
+    rotate: 200deg;
+    opacity: 0;
+  }
+}
+
+.taste-targets-sparkles p,
+.taste-targets-problem {
+  position: absolute;
+  right: 26px;
+  bottom: 12px;
+  margin: 0;
+  color: #fff;
+  font: 400 15px var(--pixel);
+}
+
+.taste-targets-sparkles p {
+  animation: taste-searching-blink 0.8s steps(2) infinite;
+}
+
+@keyframes taste-searching-blink {
+  50% {
+    opacity: 0.4;
+  }
 }
 
 .taste-targets-list button {

@@ -1,3 +1,5 @@
+import { Search } from 'lucide-react';
+import { JellyButton } from '../JellyButton';
 import React from 'react';
 import appleMascot from '../assets/apple-mascot.png';
 import discoBall from '../assets/disco-ball.png';
@@ -100,9 +102,14 @@ export function CaughtUp({
         </p>
       </div>
 
-      <button type="button" className="taste-check-again" onClick={onFindRoles}>
+      <JellyButton
+        size="lg"
+        className="taste-check-again"
+        onClick={onFindRoles}
+      >
+        <Search aria-hidden="true" />
         Find new roles
-      </button>
+      </JellyButton>
       {problem && (
         <p className="taste-caught-up-problem" role="alert">
           {problem}

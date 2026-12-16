@@ -58,3 +58,16 @@ export function takeClassicStart(): ClassicPage | null {
   classicStart = null;
   return start;
 }
+
+const REPLAY_EVENT = 'kompas:taste-onboarding';
+
+/** Runs Taste onboarding again (in Taste) for someone already set up. */
+export function replayOnboarding(): void {
+  saveTheme('taste');
+  window.dispatchEvent(new Event(REPLAY_EVENT));
+}
+
+export function onReplayOnboarding(listener: () => void) {
+  window.addEventListener(REPLAY_EVENT, listener);
+  return () => window.removeEventListener(REPLAY_EVENT, listener);
+}

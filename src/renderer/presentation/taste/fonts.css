@@ -79,3 +79,12 @@
   font-weight: 900;
   font-display: block;
 }
+
+/* Handwriting, as if filled in by pen on the ID card. */
+@font-face {
+  font-family: 'Taste Handwriting';
+  src: url('./fonts/covered-by-your-grace-latin-400-normal.woff2')
+    format('woff2');
+  font-weight: 400;
+  font-display: block;
+}

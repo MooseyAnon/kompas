@@ -1,10 +1,12 @@
 import { ChevronDown, ChevronUp, Pencil, Settings } from 'lucide-react';
+import { createTarget } from '../../../api';
+import { characterImage, readCharacter } from '../character';
+import { aimSearch, startSearch } from '../searchSetup';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Stage } from '../Stage';
 import { openClassic } from '../theme';
 import avatar from './assets/avatar.png';
 import box from './assets/box.png';
-import bunny from './assets/bunny.png';
 import coral from './assets/coral.png';
 import dots from './assets/dots.png';
 import folderBackSheet from './assets/folder-back-sheet.png';
@@ -85,6 +87,8 @@ const BADGE_COLOURS = [
   '#3d63ff',
   '#ff8a3d',
 ];
+/** How long the stars sprinkle after a role is added. */
+const SPARKLE_MS = 2600;
 const STICKER_ICONS = [heart, raisedHand, heart, null, dots, null, raisedHand];
 
 function readGoal(): number {
@@ -117,8 +121,74 @@ function polar(cx: number, cy: number, r: number, degrees: number) {
 }
 
 /** The monthly timer: sent so far against the goal, as a yellow wedge. */
+/** An angry little face that shakes until the first application goes out. */
+function AngryFace() {
+  const [hot, setHot] = useState(false);
+
+  return (
+    <button
+      type="button"
+      className="taste-angry"
+      data-hot={hot || undefined}
+      aria-label="Nothing sent yet this month. Get applying!"
+      onMouseEnter={() => setHot(true)}
+      onMouseLeave={() => setHot(false)}
+      onFocus={() => setHot(true)}
+      onBlur={() => setHot(false)}
+    >
+      <svg
+        className="taste-angry-boom"
+        viewBox="0 0 120 100"
+        aria-hidden="true"
+      >
+        <path
+          d="M60 4l9 22 20-14-3 24 26-4-17 19 21 13-26 4 8 24-21-13-9 22-8-22-22 12 8-23-26-3 21-14-17-19 26 5-3-24 20 14z"
+          fill="#ff5b2e"
+        />
+        <path
+          d="M60 24l6 14 13-8-2 15 16-2-11 12 13 8-16 3 5 15-13-8-6 14-5-14-14 8 5-15-16-3 13-9-11-12 16 3-2-15 13 9z"
+          fill="#ffd23f"
+        />
+      </svg>
+      <span className="taste-angry-bubble" aria-hidden="true">
+        Get applying!
+      </span>
+      <svg
+        className="taste-angry-face"
+        viewBox="0 0 100 100"
+        aria-hidden="true"
+      >
+        <defs>
+          <radialGradient id="taste-angry-skin" cx="40%" cy="32%" r="70%">
+            <stop offset="0" stopColor="#ffb14a" />
+            <stop offset="0.6" stopColor="#ff7a2f" />
+            <stop offset="1" stopColor="#e5482a" />
+          </radialGradient>
+        </defs>
+        <circle cx="50" cy="50" r="47" fill="url(#taste-angry-skin)" />
+        <path
+          d="M22 33l22 9M78 33l-22 9"
+          stroke="#3a1206"
+          strokeWidth="6.5"
+          strokeLinecap="round"
+        />
+        <ellipse cx="35" cy="51" rx="5.5" ry="7" fill="#3a1206" />
+        <ellipse cx="65" cy="51" rx="5.5" ry="7" fill="#3a1206" />
+        <path
+          d="M32 77c9-10 27-10 36 0"
+          fill="none"
+          stroke="#3a1206"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 function RoutineTimer({ sent, now }: { sent: number; now: Date }) {
   const [goal, setGoal] = useState(readGoal);
+  const idle = sent === 0;
   const [editing, setEditing] = useState(false);
   const share = Math.min(sent / goal, 1);
   const cx = 247.6;
@@ -133,7 +203,11 @@ function RoutineTimer({ sent, now }: { sent: number; now: Date }) {
         } 1 ${ex} ${ey}Z`;
 
   return (
-    <section className="taste-timer" aria-label="Applications this month">
+    <section
+      className="taste-timer"
+      data-idle={idle || undefined}
+      aria-label="Applications this month"
+    >
       <svg viewBox="0 0 495 479" aria-hidden="true">
         <defs>
           <clipPath id="taste-timer-face">
@@ -149,7 +223,13 @@ function RoutineTimer({ sent, now }: { sent: number; now: Date }) {
           fill="#ffe400"
         />
         <g clipPath="url(#taste-timer-face)">
-          <rect x="0" y="0" width="495" height="479" fill="#0799f1" />
+          <rect
+            x="0"
+            y="0"
+            width="495"
+            height="479"
+            fill={idle ? '#ffd21f' : '#0799f1'}
+          />
           {share > 0 && <path d={wedge} fill="#ffe400" />}
           {Array.from({ length: 20 }, (_, index) => {
             const [x1, y1] = polar(cx, cy, 70, index * 18 + 9);
@@ -161,15 +241,19 @@ function RoutineTimer({ sent, now }: { sent: number; now: Date }) {
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke="#ffffff"
-                strokeOpacity="0.28"
+                stroke={idle ? '#8a6a00' : '#ffffff'}
+                strokeOpacity={idle ? 0.22 : 0.28}
                 strokeWidth="1.2"
               />
             );
           })}
         </g>
-        <circle cx="306" cy="146" r="54" fill="#0799f1" />
-        <circle cx="306" cy="146" r="45.3" fill="#2c2c2c" />
+        {!idle && (
+          <>
+            <circle cx="306" cy="146" r="54" fill="#0799f1" />
+            <circle cx="306" cy="146" r="45.3" fill="#2c2c2c" />
+          </>
+        )}
         <rect
           x="101"
           y="193"
@@ -190,10 +274,14 @@ function RoutineTimer({ sent, now }: { sent: number; now: Date }) {
       </svg>
 
       <p className="taste-timer-label">THIS MONTH</p>
-      <p className="taste-timer-togo">
-        <strong>{Math.max(goal - sent, 0)}</strong>
-        <span>to go</span>
-      </p>
+      {idle ? (
+        <AngryFace />
+      ) : (
+        <p className="taste-timer-togo">
+          <strong>{Math.max(goal - sent, 0)}</strong>
+          <span>to go</span>
+        </p>
+      )}
       <div className="taste-timer-count">
         {editing ? (
           <label>
@@ -249,7 +337,9 @@ function Garden({ data, now }: { data: ProfileData; now: Date }) {
   return (
     <section className="taste-garden" aria-label="Garden progress">
       <h2>{garden.month}</h2>
-      <p className="taste-garden-mood">{gardenMood(garden.activeDays)}</p>
+      {garden.activeDays > 0 && (
+        <p className="taste-garden-mood">{gardenMood(garden.activeDays)}</p>
+      )}
       <img className="taste-garden-coral" src={coral} alt="" />
       <p className="taste-garden-foot">
         {garden.activeDays} DAY{garden.activeDays === 1 ? '' : 'S'} IN BLOOM
@@ -272,6 +362,10 @@ function Garden({ data, now }: { data: ProfileData; now: Date }) {
             >
               {day.sent > 0 ? (
                 <img src={flowers[day.day % flowers.length]} alt="" />
+              ) : day.day < garden.today ? (
+                <b className="taste-garden-skull" aria-hidden="true">
+                  💀
+                </b>
               ) : (
                 <span aria-hidden="true" />
               )}
@@ -289,7 +383,8 @@ function Garden({ data, now }: { data: ProfileData; now: Date }) {
 function IdCard({ data, now }: { data: ProfileData; now: Date }) {
   const { profile, targets, applications } = data;
   const name = profile.displayName.trim() || 'You';
-  const dreamJob = targets[0]?.roleTitle ?? profile.currentRole ?? 'Not set';
+  const dreamJob = targets[0]?.roleTitle ?? profile.currentRole ?? '—';
+  const character = characterImage(readCharacter());
 
   return (
     <section className="taste-id" aria-label="Profile ID">
@@ -302,15 +397,24 @@ function IdCard({ data, now }: { data: ProfileData; now: Date }) {
         <span className="taste-id-slot" aria-hidden="true" />
         <div className="taste-id-face">
           <p className="taste-id-since">since {shortDate(profile.createdAt)}</p>
-          <img className="taste-id-portrait" src={bunny} alt="" />
-          <h1 className="taste-id-name">
-            {name.toUpperCase()}
-            <span className="taste-id-pencil" aria-hidden="true" />
-          </h1>
-          <p className="taste-id-dream">
-            <span>DREAM JOB / AIMING FOR:</span>
-            <span>{dreamJob}</span>
-          </p>
+          <img
+            className="taste-id-portrait"
+            src={character.image}
+            data-pixelated={character.pixelated || undefined}
+            alt=""
+          />
+          <dl className="taste-id-fields">
+            <div>
+              <dt>NAME</dt>
+              <dd>
+                <h1>{name}</h1>
+              </dd>
+            </div>
+            <div>
+              <dt>DREAM JOB</dt>
+              <dd>{dreamJob}</dd>
+            </div>
+          </dl>
           <p className="taste-id-applied">
             <span>Applied</span>
             <strong>{applications.length}</strong>
@@ -327,7 +431,44 @@ function IdCard({ data, now }: { data: ProfileData; now: Date }) {
 }
 
 /** The roles they're aiming for. */
-function Targets({ data }: { data: ProfileData }) {
+function Targets({
+  data,
+  onAdded,
+}: {
+  data: ProfileData;
+  onAdded: () => Promise<void>;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
+
+  // A new role slides in, then stars sprinkle while the search starts.
+  const add = async (title: string) => {
+    const roleTitle = title.trim();
+    if (!roleTitle) {
+      setAdding(false);
+      return;
+    }
+
+    setSaving(true);
+    setProblem(null);
+    try {
+      const target = await createTarget({ roleTitle, active: true });
+      await onAdded();
+      setFresh(target.id);
+      setAdding(false);
+      window.setTimeout(() => setFresh(null), SPARKLE_MS);
+      void aimSearch({ role: roleTitle })
+        .then((searchId) => (searchId ? startSearch(searchId) : undefined))
+        .catch(() => undefined);
+    } catch {
+      setProblem('That role couldn’t be added.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <section className="taste-targets" aria-label="What you’re looking for">
       <img className="taste-targets-avatar" src={avatar} alt="" />
@@ -338,16 +479,61 @@ function Targets({ data }: { data: ProfileData }) {
       </p>
       <ul className="taste-targets-list">
         {data.targets.map((target, index) => (
-          <li key={target.id} data-main={index === 0 ? 'true' : undefined}>
+          <li
+            key={target.id}
+            data-main={index === 0 ? 'true' : undefined}
+            data-fresh={fresh === target.id || undefined}
+          >
             {target.roleTitle}
           </li>
         ))}
-        <li>
-          <button type="button" onClick={() => openClassic('profile')}>
-            + ADD NEW
-          </button>
+        <li className="taste-targets-add">
+          {adding ? (
+            <input
+              aria-label="Role you’re looking for"
+              placeholder="Type a role…"
+              maxLength={120}
+              autoFocus
+              disabled={saving}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void add(event.currentTarget.value);
+                if (event.key === 'Escape') setAdding(false);
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.value.trim()) setAdding(false);
+              }}
+            />
+          ) : (
+            <button type="button" onClick={() => setAdding(true)}>
+              + ADD NEW
+            </button>
+          )}
         </li>
       </ul>
+      {fresh && (
+        <div className="taste-targets-sparkles" role="status">
+          {Array.from({ length: 14 }, (_, index) => (
+            <span
+              key={index}
+              aria-hidden="true"
+              style={
+                {
+                  '--x': `${(index * 37) % 100}%`,
+                  '--delay': `${(index % 7) * 0.12}s`,
+                } as React.CSSProperties
+              }
+            >
+              ✦
+            </span>
+          ))}
+          <p>Searching for roles…</p>
+        </div>
+      )}
+      {problem && (
+        <p className="taste-targets-problem" role="alert">
+          {problem}
+        </p>
+      )}
       <div className="taste-targets-controls">
         <button
           type="button"
@@ -514,7 +700,7 @@ export function Profile() {
           <RoutineTimer sent={sent} now={now} />
           <Garden data={data} now={now} />
           <IdCard data={data} now={now} />
-          <Targets data={data} />
+          <Targets data={data} onAdded={reload} />
           <StampLog data={data} now={now} />
           <Files count={data.fileCount} />
           <Skills skills={data.skills} />

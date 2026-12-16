@@ -6,7 +6,9 @@ import { ErrorBoundary } from './app/ErrorBoundary';
 import { Notifications } from './app/Notifications';
 import { Shell } from './presentation/Shell';
 import { TasteShell } from './presentation/taste/TasteShell';
+import { TasteOnboarding } from './presentation/taste/onboarding/TasteOnboarding';
 import {
+  onReplayOnboarding,
   onThemeChange,
   readTheme,
   type ThemeName,
@@ -32,6 +34,8 @@ export function App() {
 
   const [theme, setTheme] = useState<ThemeName>(readTheme);
   useEffect(() => onThemeChange(setTheme), []);
+  const [replay, setReplay] = useState(false);
+  useEffect(() => onReplayOnboarding(() => setReplay(true)), []);
 
   return (
     <ErrorBoundary>
@@ -43,11 +47,22 @@ export function App() {
             <Button onClick={() => void load()}>Try again</Button>
           </div>
         )}
-        {status === 'incomplete' && (
-          <Onboarding onComplete={() => setStatus('complete')} />
-        )}
+        {status === 'incomplete' &&
+          (theme === 'taste' ? (
+            <TasteOnboarding onComplete={() => setStatus('complete')} />
+          ) : (
+            <Onboarding onComplete={() => setStatus('complete')} />
+          ))}
         {status === 'complete' &&
-          (theme === 'taste' ? <TasteShell /> : <Shell />)}
+          (theme === 'taste' ? (
+            replay ? (
+              <TasteOnboarding replay onComplete={() => setReplay(false)} />
+            ) : (
+              <TasteShell />
+            )
+          ) : (
+            <Shell />
+          ))}
       </Notifications>
     </ErrorBoundary>
   );

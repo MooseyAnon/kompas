@@ -182,17 +182,20 @@ describe('Taste profile page and navigation', () => {
         .click(),
     );
     const text = container.textContent ?? '';
-    expect(text).toContain('JELLYBELLY123');
+    expect(text).toContain('Jellybelly123');
     expect(text).toContain('Junior Product designer');
     expect(text).toContain('42Days with us');
     expect(text).toContain('Applied2Roles');
     expect(text).toContain('PROTOTYPING');
     expect(text).toContain('Plaid');
+    expect(text).toContain('NAMEJellybelly123');
+    expect(text).toContain('DREAM JOBJunior Product designer');
+    expect(container.querySelector('.taste-angry')).toBeNull();
     expect(text).toContain('0 files');
     expect(back().disabled).toBe(false);
 
     await act(async () => back().click());
-    expect(container.textContent).not.toContain('JELLYBELLY123');
+    expect(container.textContent).not.toContain('Jellybelly123');
     expect(back().disabled).toBe(true);
 
     await act(async () =>
@@ -205,7 +208,142 @@ describe('Taste profile page and navigation', () => {
         .querySelector<HTMLButtonElement>('[aria-label="Home"]')!
         .click(),
     );
-    expect(container.textContent).not.toContain('JELLYBELLY123');
+    expect(container.textContent).not.toContain('Jellybelly123');
     expect(back().disabled).toBe(true);
+  });
+});
+
+describe('Taste profile with nothing sent yet', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+  let backend: ReturnType<typeof vi.fn>;
+  let targets: { id: string; roleTitle: string }[];
+  const created = new Date(2026, 0, 1).toISOString();
+
+  beforeEach(() => {
+    (
+      globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    targets = [];
+    const target = (n: number, roleTitle: string) => ({
+      id: id(n),
+      profileId: id(1),
+      roleTitle,
+      targetLevel: null,
+      sector: null,
+      location: null,
+      active: true,
+      createdAt: created,
+      updatedAt: created,
+    });
+    backend = vi.fn(
+      async ({
+        module,
+        action,
+        payload,
+      }: {
+        module: string;
+        action: string;
+        payload: Record<string, unknown>;
+      }) => {
+        const ok = (data: unknown) => ({ ok: true, data });
+        if (action === 'profile.get')
+          return ok({
+            profile: {
+              id: id(1),
+              displayName: '',
+              currentStage: null,
+              currentRole: null,
+              location: null,
+              summary: null,
+              createdAt: created,
+              updatedAt: created,
+            },
+          });
+        if (action === 'targets.list')
+          return ok({
+            items: targets.map((item) => ({
+              ...target(0, item.roleTitle),
+              id: item.id,
+            })),
+          });
+        if (action === 'targets.create') {
+          targets.push({ id: id(20), roleTitle: String(payload.roleTitle) });
+          return ok({ item: target(20, String(payload.roleTitle)) });
+        }
+        if (action === 'skills.list') return ok({ names: [] });
+        if (module === 'applications' || action === 'list')
+          return ok({ items: [], nextCursor: null });
+        if (action === 'savedSearches.list')
+          return ok({ items: [], nextCursor: null });
+        return {
+          ok: false,
+          error: { code: 'NOT_FOUND', message: 'x', correlationId: id(99) },
+        };
+      },
+    );
+    vi.stubGlobal('career', { request: backend });
+    window.localStorage.clear();
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows an angry face, skulls on missed days, and adds a role inline', async () => {
+    const { Profile } =
+      await import('../src/renderer/presentation/taste/profile/Profile');
+    await act(async () => root.render(<Profile />));
+
+    const angry = container.querySelector<HTMLButtonElement>('.taste-angry')!;
+    expect(angry.getAttribute('aria-label')).toContain('Get applying!');
+    await act(async () => {
+      angry.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    });
+    expect(angry.hasAttribute('data-hot')).toBe(true);
+    expect(container.textContent).not.toContain('PLANT YOUR FIRST FLOWER');
+    expect(container.textContent).toContain('NAMEYou');
+
+    const today = new Date().getDate();
+    expect(container.querySelectorAll('.taste-garden-skull')).toHaveLength(
+      today - 1,
+    );
+
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent === '+ ADD NEW')!
+        .click(),
+    );
+    const input = container.querySelector<HTMLInputElement>(
+      '.taste-targets-add input',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )!.set!.call(input, 'UX researcher');
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    const actions = backend.mock.calls.map(([input]) => input.action);
+    expect(actions).toContain('targets.create');
+    expect(container.textContent).toContain('UX researcher');
+    expect(container.textContent).toContain('Searching for roles…');
+    expect(container.querySelector('[data-fresh]')?.textContent).toBe(
+      'UX researcher',
+    );
   });
 });

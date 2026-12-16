@@ -13,7 +13,7 @@ import { getInferenceHardware, systemPing } from '../../../api';
 import { Button } from '../../../presentation/components/Button';
 import { Card } from '../../../presentation/components/Card';
 import { Disclosure } from '../../../presentation/components/Disclosure';
-import { saveTheme } from '../../../presentation/taste/theme';
+import { replayOnboarding, saveTheme } from '../../../presentation/taste/theme';
 import { errorText } from '../shared';
 import './SystemSettings.css';
 
@@ -155,17 +155,23 @@ export function SystemSettings({
         <div>
           <h3>Taste look (preview)</h3>
           <p>
-            Try the new look. Job discovery is ready first; switch back any time
-            from its Classic view button.
+            Try the new look: job discovery, Profile and onboarding. Switch back
+            any time from its Classic view button. Replaying onboarding saves
+            your answers to your profile and search.
           </p>
         </div>
-        <Button
-          variant="secondary"
-          data-testid="system-try-taste"
-          onClick={() => saveTheme('taste')}
-        >
-          Try Taste
-        </Button>
+        <div className="system-taste-actions">
+          <Button
+            variant="secondary"
+            data-testid="system-try-taste"
+            onClick={() => saveTheme('taste')}
+          >
+            Try Taste
+          </Button>
+          <Button variant="ghost" onClick={replayOnboarding}>
+            Replay onboarding
+          </Button>
+        </div>
       </Card>
       {load.state === 'loading' && (
         <p role="status">Reading system information…</p>

@@ -24,13 +24,6 @@
 .taste-status button,
 .taste-check-again {
   justify-self: center;
-  border: 0;
-  border-radius: 999px;
-  padding: 14px 28px;
-  background: var(--taste-blue);
-  color: white;
-  font: 600 22px var(--taste-font);
-  cursor: pointer;
 }
 
 /* Everything except the sky and floating objects sits 15% smaller than

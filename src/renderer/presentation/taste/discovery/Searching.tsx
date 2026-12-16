@@ -1,6 +1,6 @@
 import React from 'react';
 import type { DiscoveryWorkflowState } from '../../../../shared/contracts/job-discovery';
-import cardFan from '../assets/card-fan.png';
+import balloonCard from '../assets/balloon-card.png';
 import discoBall from '../assets/disco-ball.png';
 import gradCap from '../assets/grad-cap.png';
 import highlighter from '../assets/highlighter.png';
@@ -23,7 +23,8 @@ function progressLine(progress: DiscoveryWorkflowState | null): string {
 }
 
 /**
- * While a search runs: the balloon cards shuffle as if being sorted and
+ * While a search runs: three balloon cards deal round in turn, as if being
+ * sorted, and
  * the desk objects drift around the sky. Roles that are already read can
  * be opened without waiting for the rest.
  */
@@ -112,21 +113,15 @@ export function Searching({
         <h1 className="taste-reveal-title">Finding roles for you</h1>
 
         <div className="taste-shuffle" aria-hidden="true">
-          <img
-            className="taste-shuffle-card taste-shuffle-left"
-            src={cardFan}
-            alt=""
-          />
-          <img
-            className="taste-shuffle-card taste-shuffle-right"
-            src={cardFan}
-            alt=""
-          />
-          <img
-            className="taste-shuffle-card taste-shuffle-front"
-            src={cardFan}
-            alt=""
-          />
+          {[0, 1, 2].map((card) => (
+            <img
+              key={card}
+              className="taste-shuffle-card"
+              src={balloonCard}
+              alt=""
+              style={{ animationDelay: `${-card * 1.2}s` }}
+            />
+          ))}
         </div>
 
         <p className="taste-searching-text" role="status">

@@ -91,7 +91,7 @@ export function JobDiscovery() {
       key={deck.current.opportunityId}
       current={deck.current}
       detail={deck.detail}
-      upcoming={deck.upcoming}
+      remaining={deck.total - deck.position - 1}
       failure={deck.failure}
       saved={deck.saved}
       busy={deck.busy}

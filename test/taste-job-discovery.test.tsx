@@ -208,6 +208,7 @@ beforeEach(() => {
   );
   vi.stubGlobal('career', { request: backend });
 
+  window.localStorage.clear();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -244,12 +245,14 @@ describe('Taste job discovery', () => {
         .click(),
     );
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
+    expect(container.textContent).toContain('Swipe left');
     expect(container.textContent).toContain('88% match');
     expect(container.textContent).toContain('£26k');
     expect(container.textContent).toContain('Figma basics');
 
     await press('ArrowRight');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+    expect(container.textContent).not.toContain('Swipe left');
 
     await press('ArrowLeft');
     expect(decisions()).toEqual([

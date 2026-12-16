@@ -12,6 +12,7 @@ import { Float } from '../Float';
 import { Stage } from '../Stage';
 import { FullRole } from './FullRole';
 import { RoleCardView } from './RoleCardView';
+import { SwipeHint, markSwipeHintSeen, swipeHintSeen } from './SwipeHint';
 import { roleCardOf } from './roleCard';
 import type { Decision } from './useDiscoveryDeck';
 
@@ -21,8 +22,10 @@ const SWIPE_DISTANCE = 160;
 const FLY_OFF_MS = 320;
 
 /** Cards waiting behind the current one: each a step right and down. */
-const WAITING_STEP = { x: 52, y: 16 };
-const MAX_WAITING = 3;
+const MAX_WAITING = 8;
+/** How far right the whole stack reaches, in design pixels. */
+const WAITING_SPREAD = 520;
+const WAITING_DROP = 12;
 
 function CompanyMark({ name }: { name: string | null }) {
   const initial = name?.trim().charAt(0).toUpperCase() || '•';
@@ -53,7 +56,9 @@ function useSwipe(onSwipe: (decision: Decision) => void, disabled: boolean) {
 
   const handlers = {
     onPointerDown: (event: React.PointerEvent) => {
-      if (disabled || (event.target as HTMLElement).closest('button')) return;
+      const target = event.target as HTMLElement;
+      const onTextOrButton = target.closest('button, p, li, h3, .taste-tag');
+      if (disabled || onTextOrButton) return;
       start.current = event.clientX;
       event.currentTarget.setPointerCapture(event.pointerId);
     },
@@ -81,7 +86,7 @@ function useSwipe(onSwipe: (decision: Decision) => void, disabled: boolean) {
 export function RoleDeck({
   current,
   detail,
-  upcoming,
+  remaining,
   failure,
   saved,
   busy,
@@ -94,7 +99,7 @@ export function RoleDeck({
 }: {
   current: OpportunitySummary;
   detail: OpportunityDetail | null;
-  upcoming: OpportunitySummary[];
+  remaining: number;
   failure: string | null;
   saved: boolean;
   busy: boolean;
@@ -106,19 +111,30 @@ export function RoleDeck({
   onSkip: () => void;
 }) {
   const [fullRole, setFullRole] = useState(false);
+  const [hint, setHint] = useState(() => !swipeHintSeen());
+  const dismissHint = () => {
+    markSwipeHintSeen();
+    setHint(false);
+  };
   const swipe = useSwipe(onDecide, busy || !detail);
   const card = detail ? roleCardOf(detail) : null;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (fullRole || busy || !detail) return;
+      if (hint) dismissHint();
       if (event.key === 'ArrowRight') swipe.fling('saved');
       if (event.key === 'ArrowLeft') swipe.fling('dismissed');
     };
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fullRole, busy, detail, swipe]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fullRole, busy, detail, swipe, hint]);
+
+  // One glass card behind for each role still to come, spread to the right.
+  const waitingCount = Math.min(Math.max(remaining, 1), MAX_WAITING);
+  const waitingStep = Math.min(90, WAITING_SPREAD / waitingCount);
 
   const actionRail = (
     <div className="taste-action-rail">
@@ -194,16 +210,16 @@ export function RoleDeck({
 
       <div className="taste-content">
         {Array.from(
-          { length: Math.min(Math.max(upcoming.length, 1), MAX_WAITING) },
-          (_, index) => MAX_WAITING - index,
+          { length: waitingCount },
+          (_, index) => waitingCount - index,
         ).map((depth) => (
           <div
             key={depth}
             className="taste-waiting-card"
             aria-hidden="true"
             style={{
-              translate: `${depth * WAITING_STEP.x}px ${depth * WAITING_STEP.y}px`,
-              opacity: 1 - depth * 0.12,
+              translate: `${depth * waitingStep}px ${depth * WAITING_DROP}px`,
+              opacity: 1 - (depth / (waitingCount + 1)) * 0.6,
             }}
           />
         ))}
@@ -244,6 +260,8 @@ export function RoleDeck({
           {notice}
         </p>
       )}
+
+      {hint && card && <SwipeHint onDismiss={dismissHint} />}
 
       {fullRole && detail && (
         <FullRole role={detail} onClose={() => setFullRole(false)} />

@@ -149,6 +149,16 @@
   user-select: none;
 }
 
+/* The listing's words can be selected and copied; dragging starts on the
+   glass around them. */
+.taste-role-card p,
+.taste-role-card li,
+.taste-role-card h3,
+.taste-tag {
+  user-select: text;
+  cursor: text;
+}
+
 .taste-role-glass {
   position: absolute;
   inset: 14px;
@@ -260,9 +270,9 @@
 
 .taste-role-intro {
   position: absolute;
-  left: 32px;
+  left: 64px;
   top: 73px;
-  width: 1006px;
+  width: 960px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -340,21 +350,21 @@
 }
 
 .taste-role-doing {
-  left: 32px;
+  left: 64px;
   top: 217px;
-  width: 461px;
+  width: 450px;
 }
 
 .taste-role-learning {
-  left: 532px;
+  left: 556px;
   top: 217px;
-  width: 582px;
+  width: 566px;
 }
 
 .taste-role-looking {
-  left: 532px;
+  left: 556px;
   top: 452px;
-  width: 582px;
+  width: 566px;
 }
 
 /* A cream note card with a grey "thickness" showing underneath. */
@@ -478,7 +488,7 @@
 
 .taste-view-full {
   position: absolute;
-  left: 40px;
+  left: 72px;
   top: 612px;
   border: 0;
   padding: 0;
@@ -493,8 +503,8 @@
 
 .taste-action-rail {
   position: relative;
-  width: 645px;
-  height: 120px;
+  width: 560px;
+  height: 92px;
   box-sizing: border-box;
   border: 1.3px solid #56667dd1;
   border-radius: 1000px;
@@ -513,7 +523,7 @@
 .taste-action-rail::before {
   content: '';
   position: absolute;
-  inset: 8px 4px;
+  inset: 6px 4px;
   border-radius: 100px;
   background: linear-gradient(#f6f8fe 0%, #e3eaf9 22%, #cfdcf2 68%, #f4f6fc);
   box-shadow:
@@ -524,15 +534,15 @@
 .taste-generate,
 .taste-save {
   position: absolute;
-  top: 20px;
-  height: 80px;
+  top: 14px;
+  height: 62px;
   box-sizing: border-box;
   cursor: pointer;
 }
 
 .taste-generate {
-  left: 24px;
-  width: 479px;
+  left: 18px;
+  width: 420px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -544,13 +554,13 @@
     inset 0 -3px 8px #0562da75,
     inset 0 3px 9px #b7e5ffdb;
   color: white;
-  font: 600 33px var(--taste-font);
-  letter-spacing: -1.05px;
+  font: 600 28px var(--taste-font);
+  letter-spacing: -0.9px;
 }
 
 .taste-generate img {
-  width: 32px;
-  height: 32px;
+  width: 26px;
+  height: 26px;
 }
 
 .taste-generate:disabled {
@@ -558,8 +568,8 @@
 }
 
 .taste-save {
-  left: 510px;
-  width: 110px;
+  left: 446px;
+  width: 96px;
   display: grid;
   place-content: center;
   border: 2px solid #ffffffcc;
@@ -571,8 +581,8 @@
 }
 
 .taste-save img {
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
 }
 
 .taste-save:disabled {
@@ -799,87 +809,50 @@
 
 /* ---------- Searching ---------- */
 
-/* Three copies of the balloon cards: two slide out to either side and
-   tuck back in behind, in turn, like a deck being sorted. */
+/* Three balloon cards fanned out; each in turn swings round from the left,
+   rises to the front in the middle, drops back on the right and slips
+   behind to the left again, like a hand of cards being sorted. */
 .taste-shuffle {
   position: absolute;
-  left: 694px;
+  left: 770px;
   top: 360px;
-  width: 340px;
-  height: 311px;
+  width: 188px;
+  height: 246px;
 }
 
 .taste-shuffle-card {
   position: absolute;
   inset: 0;
-  width: 340px;
-  height: 311px;
+  width: 188px;
+  height: 246px;
+  transform-origin: 50% 110%;
+  animation: taste-deal 3.6s ease-in-out infinite;
 }
 
-.taste-shuffle-left {
-  animation: taste-shuffle-left 2.4s ease-in-out infinite;
-}
-
-.taste-shuffle-right {
-  animation: taste-shuffle-right 2.4s ease-in-out infinite;
-}
-
-.taste-shuffle-front {
-  animation: taste-shuffle-front 2.4s ease-in-out infinite;
-}
-
-@keyframes taste-shuffle-left {
+@keyframes taste-deal {
   0%,
   100% {
-    translate: 0 0;
-    rotate: 0deg;
+    translate: -110px 18px;
+    rotate: -20deg;
     z-index: 1;
   }
 
-  25% {
-    translate: -230px 18px;
-    rotate: -14deg;
-    z-index: 3;
-  }
-
-  50% {
-    translate: 0 0;
+  33% {
+    translate: 0 -14px;
     rotate: 0deg;
     z-index: 3;
   }
-}
 
-@keyframes taste-shuffle-right {
-  0%,
-  50% {
-    translate: 0 0;
-    rotate: 0deg;
-    z-index: 1;
-  }
-
-  75% {
-    translate: 230px 18px;
-    rotate: 14deg;
-    z-index: 3;
-  }
-
-  100% {
-    translate: 0 0;
-    rotate: 0deg;
-    z-index: 3;
-  }
-}
-
-@keyframes taste-shuffle-front {
-  0%,
-  100% {
-    translate: 0 0;
+  66% {
+    translate: 110px 18px;
+    rotate: 20deg;
     z-index: 2;
   }
 
-  25%,
-  75% {
-    translate: 0 -10px;
+  83% {
+    translate: 0 30px;
+    rotate: 0deg;
+    z-index: 0;
   }
 }
 
@@ -914,6 +887,135 @@
 
 @media (prefers-reduced-motion: reduce) {
   .taste-shuffle-card {
+    animation: none;
+  }
+}
+
+/* ---------- First-time swipe hint ---------- */
+
+.taste-swipe-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0a1a3a26;
+}
+
+.taste-swipe-hint-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 620px;
+  padding: 40px 48px 36px;
+  border: 3px solid #fbffff;
+  border-radius: 48px;
+  background: linear-gradient(150deg, #f5f9ffee, #e0e9fbee 60%, #f1f5ffee);
+  box-shadow: 0 20px 40px #47688755;
+  text-align: center;
+}
+
+.taste-swipe-hint-demo {
+  position: relative;
+  width: 320px;
+  height: 170px;
+}
+
+.taste-swipe-hint-card {
+  position: absolute;
+  left: 110px;
+  top: 10px;
+  width: 100px;
+  height: 140px;
+  border: 3px solid white;
+  border-radius: 18px;
+  background: linear-gradient(150deg, #f5f9ff, #d0def8);
+  box-shadow: 0 6px 12px #47688740;
+  animation: taste-hint-card 3.2s ease-in-out infinite;
+}
+
+.taste-swipe-hint-finger {
+  position: absolute;
+  left: 150px;
+  top: 92px;
+  width: 34px;
+  height: 34px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #0565f7cc;
+  box-shadow: 0 4px 10px #0565f766;
+  animation: taste-hint-finger 3.2s ease-in-out infinite;
+}
+
+@keyframes taste-hint-card {
+  0%,
+  10%,
+  50%,
+  60%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+
+  35% {
+    translate: -110px 0;
+    rotate: -10deg;
+  }
+
+  85% {
+    translate: 110px 0;
+    rotate: 10deg;
+  }
+}
+
+@keyframes taste-hint-finger {
+  0%,
+  10%,
+  50%,
+  60%,
+  100% {
+    translate: 0 0;
+  }
+
+  35% {
+    translate: -110px 0;
+  }
+
+  85% {
+    translate: 110px 0;
+  }
+}
+
+.taste-swipe-hint-labels {
+  display: flex;
+  gap: 48px;
+}
+
+.taste-swipe-hint-labels p {
+  margin: 0;
+  font: 400 26px var(--taste-font);
+  color: var(--taste-ink);
+}
+
+.taste-swipe-hint-keys {
+  margin: 0;
+  font: 400 19px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+.taste-swipe-hint button {
+  border: 2px solid #85ccffc7;
+  border-radius: 999px;
+  padding: 14px 40px;
+  background: linear-gradient(#1a9bfd, #007ff0 78%, #0879e5);
+  color: white;
+  font: 600 24px var(--taste-font);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-swipe-hint-card,
+  .taste-swipe-hint-finger {
     animation: none;
   }
 }

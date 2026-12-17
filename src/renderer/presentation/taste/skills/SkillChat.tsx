@@ -1,0 +1,319 @@
+import { Keyboard, Mic, Send, Square, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { MicrophoneRecorder } from '../../../audio/capture';
+import { Companion } from '../companion/Companion';
+import { readHood } from '../companion/hoods';
+import {
+  addSkill,
+  CONFIDENCE,
+  counts,
+  isSkillName,
+  opener,
+  remember,
+  saveStory,
+  transcribe,
+  unasked,
+  type Confidence,
+} from './skillTalk';
+import './SkillChat.css';
+
+/** She pops up a moment after the page settles... */
+const FIRST_DELAY_MS = 4000;
+/** ...and, if you're still here after a chat, asks about the next one. */
+const NEXT_DELAY_MS = 25_000;
+/** After "nope", she moves straight on to the next missing skill. */
+const MOVE_ON_MS = 1800;
+
+type Step =
+  | { kind: 'waiting' }
+  | { kind: 'heard'; skill: string }
+  | { kind: 'confidence'; skill: string }
+  | { kind: 'tell'; skill: string; confidence?: Confidence }
+  | { kind: 'typing'; skill: string; confidence?: Confidence }
+  | { kind: 'recording'; skill: string; confidence?: Confidence }
+  | { kind: 'transcribing'; skill: string; confidence?: Confidence }
+  | { kind: 'saying'; text: string; after: 'next' | 'rest' }
+  | { kind: 'later' }
+  | { kind: 'gone' };
+
+/**
+ * The companion pops up with one question at a time about a skill you
+ * seem to be missing: heard of it? how confident? tell me about it (by
+ * voice or typing). What you say goes into your profile.
+ */
+export function SkillChat({
+  skills,
+  onLearned,
+  className,
+}: {
+  /** Missing skills, most important first. */
+  skills: string[];
+  /** A skill now counts as yours (to nudge the match up). */
+  onLearned?: (skill: string) => void;
+  className?: string;
+}) {
+  const [step, setStep] = useState<Step>({ kind: 'waiting' });
+  const [draft, setDraft] = useState('');
+  const recorder = useRef<MicrophoneRecorder | null>(null);
+  const skillsRef = useRef(skills);
+  skillsRef.current = skills;
+
+  const askNext = () => {
+    const [next] = unasked(skillsRef.current);
+    setDraft('');
+    setStep(next ? { kind: 'heard', skill: next } : { kind: 'gone' });
+  };
+
+  // First question after a beat; later ones only while you linger.
+  useEffect(() => {
+    if (step.kind !== 'waiting') return;
+    const timer = window.setTimeout(askNext, FIRST_DELAY_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step.kind]);
+
+  useEffect(() => {
+    if (step.kind !== 'saying') return;
+    const timer = window.setTimeout(
+      () => (step.after === 'next' ? askNext() : setStep({ kind: 'later' })),
+      step.after === 'next' ? MOVE_ON_MS : 4000,
+    );
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  // Resting between chats: she tucks away and comes back later.
+  useEffect(() => {
+    if (step.kind !== 'later') return;
+    const timer = window.setTimeout(askNext, NEXT_DELAY_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step.kind]);
+
+  useEffect(() => () => recorder.current?.dispose(), []);
+
+  const learn = async (
+    skill: string,
+    confidence: Confidence | undefined,
+    story: string,
+  ) => {
+    const named = isSkillName(skill);
+    remember(skill, { heard: true, confidence, told: Boolean(story) });
+    setStep({
+      kind: 'saying',
+      text: 'Ooh love that ✨ Adding it to your profile so your CVs can flex it',
+      after: 'rest',
+    });
+    try {
+      if (named && (!confidence || counts(confidence))) {
+        await addSkill(skill);
+        onLearned?.(skill);
+      }
+      if (story.trim()) await saveStory(skill, story);
+    } catch {
+      setStep({
+        kind: 'saying',
+        text: 'Hmm, that didn’t save 😭 I’ll ask again another time',
+        after: 'rest',
+      });
+    }
+  };
+
+  const startRecording = async (skill: string, confidence?: Confidence) => {
+    const next = new MicrophoneRecorder({
+      onError: () => setStep({ kind: 'typing', skill, confidence }),
+    });
+    recorder.current = next;
+    try {
+      await next.start('Skill chat');
+      setStep({ kind: 'recording', skill, confidence });
+    } catch {
+      setDraft('');
+      setStep({ kind: 'typing', skill, confidence });
+    }
+  };
+
+  const stopRecording = async (skill: string, confidence?: Confidence) => {
+    const current = recorder.current;
+    if (!current) return;
+    setStep({ kind: 'transcribing', skill, confidence });
+    try {
+      const recording = await current.stop();
+      setDraft(await transcribe(recording.id));
+    } catch {
+      setDraft('');
+    }
+    recorder.current = null;
+    setStep({ kind: 'typing', skill, confidence });
+  };
+
+  if (step.kind === 'waiting' || step.kind === 'gone' || step.kind === 'later')
+    return null;
+
+  const close = () => {
+    recorder.current?.dispose();
+    recorder.current = null;
+    setStep({ kind: 'gone' });
+  };
+
+  let bubble: React.ReactNode = null;
+  if (step.kind === 'saying') {
+    bubble = <p>{step.text}</p>;
+  } else if (step.kind === 'heard') {
+    bubble = (
+      <>
+        <p>{opener(step.skill)}</p>
+        {!isSkillName(step.skill) && <q>{step.skill}</q>}
+        <div className="taste-chat-choices">
+          <button
+            type="button"
+            onClick={() =>
+              setStep(
+                isSkillName(step.skill)
+                  ? { kind: 'confidence', skill: step.skill }
+                  : { kind: 'tell', skill: step.skill },
+              )
+            }
+          >
+            {isSkillName(step.skill) ? 'Yep' : 'Yep, that’s me'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              remember(step.skill, { heard: false });
+              setStep({
+                kind: 'saying',
+                text: 'No stress 🫶 noted! Next one…',
+                after: 'next',
+              });
+            }}
+          >
+            {isSkillName(step.skill) ? 'Nope' : 'Not really'}
+          </button>
+        </div>
+      </>
+    );
+  } else if (step.kind === 'confidence') {
+    bubble = (
+      <>
+        <p>How confident are you with {step.skill}?</p>
+        <div className="taste-chat-choices taste-chat-stack">
+          {CONFIDENCE.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() =>
+                counts(option.id)
+                  ? setStep({
+                      kind: 'tell',
+                      skill: step.skill,
+                      confidence: option.id,
+                    })
+                  : void learn(step.skill, option.id, '')
+              }
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  } else if (step.kind === 'tell') {
+    const { skill, confidence } = step;
+    bubble = (
+      <>
+        <p>
+          Ooh, tell me about a time you used {isSkillName(skill) ? skill : 'it'}
+          ?
+        </p>
+        <div className="taste-chat-choices">
+          <button
+            type="button"
+            onClick={() => void startRecording(skill, confidence)}
+          >
+            <Mic aria-hidden="true" /> Say it
+          </button>
+          <button
+            type="button"
+            onClick={() => setStep({ kind: 'typing', skill, confidence })}
+          >
+            <Keyboard aria-hidden="true" /> Type it
+          </button>
+        </div>
+        <button
+          type="button"
+          className="taste-chat-skip"
+          onClick={() => void learn(skill, confidence, '')}
+        >
+          Skip, just add it
+        </button>
+      </>
+    );
+  } else if (step.kind === 'recording') {
+    bubble = (
+      <>
+        <p className="taste-chat-live">
+          <span aria-hidden="true" /> Listening…
+        </p>
+        <div className="taste-chat-choices">
+          <button
+            type="button"
+            onClick={() => void stopRecording(step.skill, step.confidence)}
+          >
+            <Square aria-hidden="true" /> Done
+          </button>
+        </div>
+      </>
+    );
+  } else if (step.kind === 'transcribing') {
+    bubble = <p>Writing that down… ✍️</p>;
+  } else if (step.kind === 'typing') {
+    const { skill, confidence } = step;
+    bubble = (
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (draft.trim()) void learn(skill, confidence, draft);
+        }}
+      >
+        <p>Spill ☕</p>
+        <textarea
+          aria-label={`Your experience with ${skill}`}
+          value={draft}
+          autoFocus
+          rows={4}
+          maxLength={2000}
+          placeholder="e.g. I used it to…"
+          onChange={(event) => setDraft(event.currentTarget.value)}
+          onKeyDown={(event) => event.stopPropagation()}
+        />
+        <div className="taste-chat-choices">
+          <button type="submit" disabled={!draft.trim()}>
+            <Send aria-hidden="true" /> Send
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <aside
+      className={`taste-chat${className ? ` ${className}` : ''}`}
+      aria-label="A quick question from your companion"
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <div className="taste-chat-bubble" role="status">
+        <button
+          type="button"
+          className="taste-chat-close"
+          aria-label="Not now"
+          onClick={close}
+        >
+          <X aria-hidden="true" />
+        </button>
+        {bubble}
+      </div>
+      <Companion hood={readHood()} className="taste-chat-buddy" />
+    </aside>
+  );
+}

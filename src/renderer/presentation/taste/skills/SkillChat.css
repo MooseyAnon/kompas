@@ -1,0 +1,191 @@
+/* The companion's skill check-ins: a mini companion with a speech bubble
+   that pops up from the bottom right. Design pixels on the stage. */
+
+.taste-chat {
+  position: absolute;
+  z-index: 15;
+  right: 24px;
+  bottom: 30px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  animation: taste-chat-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+}
+
+@keyframes taste-chat-in {
+  from {
+    opacity: 0;
+    translate: 60px 60px;
+    scale: 0.6;
+  }
+}
+
+.taste-chat-buddy {
+  flex: none;
+  width: 120px;
+  animation: taste-find-bob 3s ease-in-out infinite;
+}
+
+.taste-chat-bubble {
+  position: relative;
+  width: 330px;
+  margin-bottom: 130px;
+  padding: 18px 20px 16px;
+  border: 3px solid #ffffff;
+  border-radius: 22px 22px 6px 22px;
+  background: #ffffffeb;
+  box-shadow:
+    5px 5px 0 #0565f733,
+    0 16px 30px #1d3b6426;
+  font: 500 20px/1.35 var(--taste-font);
+  color: var(--taste-ink, #09090b);
+}
+
+.taste-chat-bubble p {
+  margin: 0 28px 12px 0;
+  font-weight: 600;
+}
+
+.taste-chat-bubble q {
+  display: block;
+  margin: -4px 0 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #eef4ff;
+  font: 500 17px/1.35 var(--taste-font);
+  color: #33406a;
+}
+
+.taste-chat-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #eef1f8;
+  color: #5a6485;
+  cursor: pointer;
+}
+
+.taste-chat-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.taste-chat-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.taste-chat-stack {
+  flex-direction: column;
+}
+
+.taste-chat-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: linear-gradient(#3d8bff, #0565f7);
+  box-shadow: inset 0 2px 3px #ffffff66;
+  font: 600 18px var(--taste-font);
+  color: white;
+  cursor: pointer;
+}
+
+.taste-chat-choices button + button:not(.taste-chat-stack button) {
+  background: linear-gradient(#ffffff, #e6eefc);
+  color: #023584;
+}
+
+.taste-chat-stack button {
+  justify-content: flex-start;
+  border-radius: 14px;
+  background: linear-gradient(#ffffff, #eef4ff);
+  color: #023584;
+  text-align: left;
+}
+
+.taste-chat-stack button:hover {
+  background: linear-gradient(#3d8bff, #0565f7);
+  color: white;
+}
+
+.taste-chat-choices button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.taste-chat-choices svg {
+  width: 20px;
+  height: 20px;
+}
+
+.taste-chat-skip {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid currentColor;
+  background: none;
+  font: 500 16px var(--taste-font);
+  color: #5a6485;
+  cursor: pointer;
+}
+
+.taste-chat-bubble textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 2px solid #c9d5f1;
+  border-radius: 12px;
+  background: white;
+  font: 500 18px/1.35 var(--taste-font);
+  resize: none;
+  outline: 0;
+}
+
+.taste-chat-bubble textarea:focus {
+  border-color: #f36fae;
+}
+
+.taste-chat-live span {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #f04438;
+  animation: taste-chat-pulse 1s ease-in-out infinite;
+}
+
+@keyframes taste-chat-pulse {
+  50% {
+    opacity: 0.3;
+    scale: 0.7;
+  }
+}
+
+.taste-chat button:focus-visible,
+.taste-chat textarea:focus-visible {
+  outline: 3px solid #f36fae;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chat,
+  .taste-chat-buddy,
+  .taste-chat-live span {
+    animation: none;
+  }
+}

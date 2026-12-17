@@ -17,3 +17,8 @@
 .taste-companion[data-framing='head'] {
   aspect-ratio: auto;
 }
+
+/* Poses are drawn at 1024 × 1536. */
+.taste-pose {
+  aspect-ratio: 1024 / 1536;
+}

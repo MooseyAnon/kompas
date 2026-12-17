@@ -1,7 +1,6 @@
 import { Search } from 'lucide-react';
 import React from 'react';
-import { Companion } from '../companion/Companion';
-import { readHood } from '../companion/hoods';
+import { Pose } from '../companion/Pose';
 import discoBall from '../assets/disco-ball.png';
 import gradCap from '../assets/grad-cap.png';
 import highlighter from '../assets/highlighter.png';
@@ -129,7 +128,7 @@ export function CaughtUp({
         <article className="taste-role-card taste-caught-card">
           <div className="taste-role-glass" aria-hidden="true" />
           <div className="taste-caught-inner">
-            <Companion hood={readHood()} className="taste-caught-buddy" />
+            <Pose pose="tomato-cheek" className="taste-caught-buddy" />
             <h1 className="taste-caught-up-title">
               <span className="taste-visually-hidden">All caught up.</span>
               <span className="taste-caught-letters" aria-hidden="true">

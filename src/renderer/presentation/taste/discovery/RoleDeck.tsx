@@ -13,6 +13,8 @@ import revealPanel from '../assets/reveal-panel.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 import { DeckCorner } from './DeckCorner';
+import { SkillChat } from '../skills/SkillChat';
+import { addToPool } from '../skills/skillTalk';
 import { FullRole } from './FullRole';
 import { RoleCardView } from './RoleCardView';
 import { SwipeHint, markSwipeHintSeen, swipeHintSeen } from './SwipeHint';
@@ -277,11 +279,41 @@ export function RoleDeck({
     }, GENERATING_MS);
     window.setTimeout(onGenerateCv, GENERATING_MS + FILING_MS);
   };
-  const card = detail ? roleCardOf(detail) : null;
+  // Skills the role asks for that you don't have yet, most important
+  // first; each one you tell the companion about nudges the match up.
+  const match = detail?.match ?? null;
+  const missing =
+    match?.status === 'scored' && (match.coverage ?? 1) < 1
+      ? match.unmatched
+      : [];
+  const [learned, setLearned] = useState<string[]>([]);
+  useEffect(() => {
+    if (missing.length) addToPool(missing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail]);
+  const baseCard = detail ? roleCardOf(detail) : null;
+  const card =
+    baseCard && match?.requiredCount && learned.length
+      ? {
+          ...baseCard,
+          matchPercent: Math.round(
+            Math.min(
+              1,
+              (match.matched.length + learned.length) / match.requiredCount,
+            ) * 100,
+          ),
+        }
+      : baseCard;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (overlay || fullRole || busy || !detail || cv !== 'idle') return;
+      // Typing an answer to the companion isn't swiping.
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('input, textarea')
+      )
+        return;
       if (hint) dismissHint();
       if (event.key === 'ArrowRight') swipe.fling('next');
       if (event.key === 'ArrowLeft') swipe.fling('back');
@@ -512,6 +544,16 @@ export function RoleDeck({
 
       {fullRole && detail && (
         <FullRole role={detail} onClose={() => setFullRole(false)} />
+      )}
+      {missing.length > 0 && !overlay && !fullRole && (
+        <SkillChat
+          skills={missing}
+          onLearned={(skill) =>
+            setLearned((known) =>
+              known.includes(skill) ? known : [...known, skill],
+            )
+          }
+        />
       )}
       {overlay}
     </Stage>

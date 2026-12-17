@@ -13,6 +13,8 @@ import React, {
 } from 'react';
 import { Stage } from '../Stage';
 import { Celebration } from './Celebration';
+import { SkillChat } from '../skills/SkillChat';
+import { pool } from '../skills/skillTalk';
 import { FilesWindow } from './FilesWindow';
 import { openClassic } from '../theme';
 import box from './assets/box.png';
@@ -857,6 +859,17 @@ export function Profile({
           <Targets data={data} onAdded={reload} />
           <StampLog data={data} now={now} />
           <Files count={data.fileCount} onOpen={() => setFilesOpen(true)} />
+          {!celebrate && !filesOpen && (
+            <SkillChat
+              skills={pool().filter(
+                (skill) =>
+                  !data.skills.some(
+                    (mine) => mine.toLowerCase() === skill.toLowerCase(),
+                  ),
+              )}
+              onLearned={() => void reload()}
+            />
+          )}
           {celebrate && <Celebration onDone={() => onCelebrated?.()} />}
           {filesOpen && (
             <FilesWindow

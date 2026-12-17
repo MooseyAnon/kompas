@@ -208,8 +208,8 @@ export function StorageSettings() {
               <p>
                 Delete the local profile, all SQLite records (including
                 interviews, applications, searches, settings and transcripts),
-                managed document copies, recordings, logs and app-owned
-                cache/session data.
+                Gmail connections and saved app passwords, managed document
+                copies, recordings, logs and app-owned cache/session data.
               </p>
               <p>
                 External Ollama models and settings, installed browsers and
@@ -266,10 +266,11 @@ export function StorageSettings() {
               Permanently delete local application data?
             </h3>
             <p>
-              This removes the profile, database, managed CV/document copies,
-              recordings, logs and application-owned cache/session data. It does
-              not remove original source files, external Ollama models,
-              installed browsers or personal browser profiles.
+              This removes the profile, database, local Gmail connections and
+              saved app passwords, managed CV/document copies, recordings, logs
+              and application-owned cache/session data. It does not remove
+              original source files, external Ollama models, installed browsers
+              or personal browser profiles.
             </p>
             <label htmlFor="storage-confirm">
               Type <strong>{phrase}</strong> to continue

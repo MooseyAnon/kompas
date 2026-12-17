@@ -7,7 +7,8 @@ The deterministic adapters under `test/fixtures/email/` are test-only.
 Shared transient models and runtime validators live in
 `src/shared/contracts/email.ts` (also exported from the contracts index).
 `connector.ts` defines the adapter boundary; `registries.ts` defines the account
-metadata boundary and its in-memory implementation. There is no IPC exposure.
+metadata boundary and its in-memory implementation. `email.module.ts` exposes
+the validated v1 commands to trusted Settings through the existing app bridge.
 
 ## Public API
 
@@ -74,8 +75,11 @@ terminate third-party code. A timed-out cleanup may need connector-owned recover
 The default registry is **memory-only**. Durable composition can inject
 `new SqliteEmailAccountRegistry(storage.db)` from `sqlite-account-registry.ts`
 after the normal database migrations. Shutdown must call `dispose`, not disconnect.
-Application composition/shutdown wiring and authorised UI/IPC consumers are
-future integrations. The importable Gmail connector is described below.
+`composition.ts` owns the application's registry, service and Gmail connector.
+Startup restores local state without contacting Gmail. Data & Storage's full
+workspace reset drains email work and removes Gmail credentials and metadata
+before scheduling database deletion. It preserves the shared key and unrelated
+secret namespaces. Interrupted cleanup is reported and can be retried after restart.
 
 ## Durable accounts and connector recovery
 

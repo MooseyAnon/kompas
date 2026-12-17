@@ -505,7 +505,55 @@ function createDocumentsPlatform(): DocumentsPlatform {
     openPath(absolutePath: string): Promise<string> {
       return shell.openPath(absolutePath);
     },
+
+    async chooseSavePath(suggestedName: string): Promise<string | null> {
+      if (!mainWindow) return null;
+      const extension = path.extname(suggestedName).slice(1);
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save a copy',
+        defaultPath: path.join(app.getPath('downloads'), suggestedName),
+        filters: extension
+          ? [{ name: extension.toUpperCase(), extensions: [extension] }]
+          : [],
+      });
+      return result.canceled || !result.filePath ? null : result.filePath;
+    },
+
+    renderPdf,
   };
+}
+
+/**
+ * Prints a generated CV (self-contained HTML, no scripts or remote content)
+ * to an A4 PDF in a hidden, sandboxed window with JavaScript off and its
+ * own in-memory session. The window never shows and is destroyed after.
+ */
+async function renderPdf(html: string): Promise<Buffer> {
+  const window = new BrowserWindow({
+    show: false,
+    width: 794,
+    height: 1123,
+    webPreferences: {
+      javascript: false,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      partition: 'cv-render',
+    },
+  });
+  try {
+    await window.loadURL(
+      `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
+    );
+    return await window.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      preferCSSPageSize: true,
+    });
+  } finally {
+    window.destroy();
+  }
 }
 
 function createInferenceProviders(devActions: boolean): ProviderManager {

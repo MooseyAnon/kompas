@@ -40,6 +40,8 @@ export interface DocumentsServiceDeps {
   pickFile: FilePicker;
   openPath: PathOpener;
   takeDroppedFile?: DropTaker;
+  /** Native "save as" dialog; returns the chosen path or null. */
+  chooseSavePath?: (suggestedName: string) => Promise<string | null>;
   telemetry?: TelemetryService;
 }
 
@@ -83,6 +85,9 @@ export class DocumentsService {
   private readonly pickFile: FilePicker;
   private readonly takeDroppedFile?: DropTaker;
   private readonly openPath: PathOpener;
+  private readonly chooseSavePath?: (
+    suggestedName: string,
+  ) => Promise<string | null>;
   private readonly telemetry?: TelemetryService;
 
   constructor(deps: DocumentsServiceDeps) {
@@ -91,6 +96,7 @@ export class DocumentsService {
     this.pickFile = deps.pickFile;
     this.takeDroppedFile = deps.takeDroppedFile;
     this.openPath = deps.openPath;
+    this.chooseSavePath = deps.chooseSavePath;
     this.telemetry = deps.telemetry;
   }
 
@@ -207,6 +213,55 @@ export class DocumentsService {
     }
 
     return { opened: true };
+  }
+
+  /**
+   * Store a file the app wrote itself (a tailored CV) as a document, so it
+   * shows with the person's files. Only main-process code calls this.
+   */
+  storeGenerated(input: {
+    bytes: Buffer;
+    name: string;
+    extension: 'pdf' | 'docx';
+    category: DocumentCategory;
+  }): Document {
+    const mediaType = SUPPORTED_DOCUMENT_TYPES.find(
+      (type) => type.extension === input.extension,
+    )!.mediaType;
+    const relativePath = this.fileStore.newRelativePath(input.extension);
+    const stored = this.fileStore.writeBytes(input.bytes, relativePath);
+    const record: DocumentRecord = {
+      id: globalThis.crypto.randomUUID(),
+      profileId: LOCAL_PROFILE_ID,
+      category: input.category,
+      originalName: input.name,
+      mediaType,
+      relativePath: stored.relativePath,
+      sha256: stored.sha256,
+      sizeBytes: stored.sizeBytes,
+      createdAt: new Date().toISOString(),
+    };
+    this.insertOrRemoveFile(record);
+    return toPublicDocument(record);
+  }
+
+  /**
+   * Save a copy of a document where the person chooses, through the native
+   * save dialog the main process owns. Cancelling isn't an error.
+   */
+  async export(id: string): Promise<{ saved: boolean }> {
+    const record = this.requireRecord(id);
+    if (!this.chooseSavePath) return { saved: false };
+
+    const target = await this.chooseSavePath(record.originalName);
+    if (!target) return { saved: false };
+
+    try {
+      fs.copyFileSync(this.fileStore.resolve(record.relativePath), target);
+    } catch {
+      throw new AppError('IO_ERROR', 'The file could not be saved there.');
+    }
+    return { saved: true };
   }
 
   remove(id: string): { removed: true } {

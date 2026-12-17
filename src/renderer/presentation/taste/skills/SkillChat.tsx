@@ -1,5 +1,6 @@
 import { Keyboard, Mic, Send, Square, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { writeSkillQuestion, type SkillQuestion } from '../../../api';
 import { MicrophoneRecorder } from '../../../audio/capture';
 import { Companion } from '../companion/Companion';
 import { readHood } from '../companion/hoods';
@@ -21,6 +22,10 @@ import './SkillChat.css';
 const FIRST_DELAY_MS = 4000;
 /** ...and, if you're still here after a chat, asks about the next one. */
 const NEXT_DELAY_MS = 25_000;
+/** While a CV is being written she asks almost straight away. */
+const EAGER_DELAY_MS = 900;
+/** How long to wait for the local model's wording before using ours. */
+const QUESTION_WAIT_MS = 6000;
 /** After "nope", she moves straight on to the next missing skill. */
 const MOVE_ON_MS = 1800;
 
@@ -43,17 +48,26 @@ type Step =
  */
 export function SkillChat({
   skills,
+  roleTitle = null,
+  eager = false,
   onLearned,
   className,
 }: {
   /** Missing skills, most important first. */
   skills: string[];
+  /** The role they're on, so the questions fit it. */
+  roleTitle?: string | null;
+  /** Ask straight away (e.g. while their CV is being written). */
+  eager?: boolean;
   /** A skill now counts as yours (to nudge the match up). */
   onLearned?: (skill: string) => void;
   className?: string;
 }) {
   const [step, setStep] = useState<Step>({ kind: 'waiting' });
   const [draft, setDraft] = useState('');
+  // The local model's wording for the current skill (null: our own).
+  const [lines, setLines] = useState<SkillQuestion | null>(null);
+  const [thinking, setThinking] = useState(false);
   const recorder = useRef<MicrophoneRecorder | null>(null);
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
@@ -61,16 +75,34 @@ export function SkillChat({
   const askNext = () => {
     const [next] = unasked(skillsRef.current);
     setDraft('');
-    setStep(next ? { kind: 'heard', skill: next } : { kind: 'gone' });
+    setLines(null);
+    if (!next) {
+      setStep({ kind: 'gone' });
+      return;
+    }
+    setThinking(true);
+    setStep({ kind: 'heard', skill: next });
+    void Promise.race([
+      writeSkillQuestion(next, roleTitle).catch(() => null),
+      new Promise<null>((done) =>
+        window.setTimeout(() => done(null), QUESTION_WAIT_MS),
+      ),
+    ]).then((written) => {
+      setLines(written);
+      setThinking(false);
+    });
   };
 
   // First question after a beat; later ones only while you linger.
   useEffect(() => {
     if (step.kind !== 'waiting') return;
-    const timer = window.setTimeout(askNext, FIRST_DELAY_MS);
+    const timer = window.setTimeout(
+      askNext,
+      eager ? EAGER_DELAY_MS : FIRST_DELAY_MS,
+    );
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step.kind]);
+  }, [step.kind, eager]);
 
   useEffect(() => {
     if (step.kind !== 'saying') return;
@@ -97,7 +129,8 @@ export function SkillChat({
     confidence: Confidence | undefined,
     story: string,
   ) => {
-    const named = isSkillName(skill);
+    // A requirement sentence is saved under the model's short name for it.
+    const name = isSkillName(skill) ? skill : (lines?.label ?? null);
     remember(skill, { heard: true, confidence, told: Boolean(story) });
     setStep({
       kind: 'saying',
@@ -105,11 +138,9 @@ export function SkillChat({
       after: 'rest',
     });
     try {
-      if (named && (!confidence || counts(confidence))) {
-        await addSkill(skill);
-        onLearned?.(skill);
-      }
-      if (story.trim()) await saveStory(skill, story);
+      if (name && (!confidence || counts(confidence))) await addSkill(name);
+      if (story.trim()) await saveStory(name ?? skill, story);
+      onLearned?.(name ?? skill);
     } catch {
       setStep({
         kind: 'saying',
@@ -159,10 +190,18 @@ export function SkillChat({
   let bubble: React.ReactNode = null;
   if (step.kind === 'saying') {
     bubble = <p>{step.text}</p>;
+  } else if (step.kind === 'heard' && thinking) {
+    bubble = (
+      <p className="taste-chat-dots" aria-label="Thinking">
+        <span />
+        <span />
+        <span />
+      </p>
+    );
   } else if (step.kind === 'heard') {
     bubble = (
       <>
-        <p>{opener(step.skill)}</p>
+        <p>{lines?.heardOf ?? opener(step.skill)}</p>
         {!isSkillName(step.skill) && <q>{step.skill}</q>}
         <div className="taste-chat-choices">
           <button
@@ -196,7 +235,9 @@ export function SkillChat({
   } else if (step.kind === 'confidence') {
     bubble = (
       <>
-        <p>How confident are you with {step.skill}?</p>
+        <p>
+          {lines?.confidence ?? `How confident are you with ${step.skill}?`}
+        </p>
         <div className="taste-chat-choices taste-chat-stack">
           {CONFIDENCE.map((option) => (
             <button
@@ -223,8 +264,10 @@ export function SkillChat({
     bubble = (
       <>
         <p>
-          Ooh, tell me about a time you used {isSkillName(skill) ? skill : 'it'}
-          ?
+          {lines?.story ??
+            `Ooh, tell me about a time you used ${
+              isSkillName(skill) ? skill : 'it'
+            }?`}
         </p>
         <div className="taste-chat-choices">
           <button

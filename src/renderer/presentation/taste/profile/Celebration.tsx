@@ -4,7 +4,6 @@ import { readHood } from '../companion/hoods';
 import './Celebration.css';
 
 const WORDS = ['PROUD', 'OF', 'YOU', '🫶'];
-const BALLOON_COLOURS = ['#ff6fae', '#0565f7', '#ffd23f', '#7a4dff', '#12b76a'];
 const CONFETTI = 70;
 const CONFETTI_COLOURS = [
   '#ff6fae',
@@ -16,8 +15,121 @@ const CONFETTI_COLOURS = [
 /** How long the party lasts before it tidies itself away. */
 const PARTY_MS = 9000;
 
+/** Width of one balloon letter, for flying letters out from the middle. */
+const LETTER_STEP = 118;
+
 /**
- * "Done for the day": confetti, helium balloons spelling PROUD OF YOU 🫶,
+ * Silver foil-balloon letters, like the "All caught up." ones: puffy
+ * chrome drawn with an SVG lighting filter. They burst out from the middle
+ * of the page into place, bob for a few seconds, then float away.
+ */
+function ChromeWords({ words }: { words: string[] }) {
+  const letters = words.flatMap((word, wordIndex) => [
+    ...(wordIndex ? [' '] : []),
+    ...word,
+  ]);
+  const middle = (letters.length - 1) / 2;
+
+  return (
+    <div className="taste-party-words" aria-hidden="true">
+      <svg width="0" height="0" className="taste-party-defs">
+        <defs>
+          <linearGradient id="taste-chrome-fill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#ffffff" />
+            <stop offset="0.3" stopColor="#dfe3ec" />
+            <stop offset="0.52" stopColor="#8e97ad" />
+            <stop offset="0.7" stopColor="#f2f4f9" />
+            <stop offset="1" stopColor="#a9b2c7" />
+          </linearGradient>
+          <filter
+            id="taste-chrome-puff"
+            x="-20%"
+            y="-20%"
+            width="140%"
+            height="140%"
+          >
+            <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="soft" />
+            <feSpecularLighting
+              in="soft"
+              surfaceScale="7"
+              specularConstant="1.2"
+              specularExponent="22"
+              lightingColor="#ffffff"
+              result="shine"
+            >
+              <fePointLight x="-120" y="-180" z="260" />
+            </feSpecularLighting>
+            <feComposite
+              in="shine"
+              in2="SourceAlpha"
+              operator="in"
+              result="shineInside"
+            />
+            <feComposite
+              in="SourceGraphic"
+              in2="shineInside"
+              operator="arithmetic"
+              k1="0"
+              k2="1"
+              k3="1"
+              k4="0"
+            />
+          </filter>
+        </defs>
+      </svg>
+      {letters.map((letter, index) => (
+        <span
+          key={index}
+          className="taste-party-letter"
+          data-space={letter === ' ' || undefined}
+          style={
+            {
+              '--from-x': `${(middle - index) * LETTER_STEP}px`,
+              '--delay': `${0.25 + Math.abs(index - middle) * 0.05}s`,
+              '--sway': `${2.4 + (index % 3) * 0.4}s`,
+            } as React.CSSProperties
+          }
+        >
+          {letter === ' ' ? null : /\p{L}/u.test(letter) ? (
+            <svg viewBox="0 0 120 150" width="120" height="150">
+              {/* A darker rim, so the foil reads on any background. */}
+              <text
+                x="60"
+                y="122"
+                textAnchor="middle"
+                fill="#6f7890"
+                stroke="#6f7890"
+                strokeWidth="24"
+                strokeLinejoin="round"
+              >
+                {letter}
+              </text>
+              <text
+                x="60"
+                y="122"
+                textAnchor="middle"
+                fill="url(#taste-chrome-fill)"
+                stroke="url(#taste-chrome-fill)"
+                strokeWidth="16"
+                strokeLinejoin="round"
+                paintOrder="stroke"
+                filter="url(#taste-chrome-puff)"
+              >
+                {letter}
+              </text>
+            </svg>
+          ) : (
+            <span className="taste-party-emoji">{letter}</span>
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * "Done for the day": confetti, silver balloon letters spelling PROUD OF
+ * YOU 🫶,
  * and the companion floating by to say go touch grass. Click to finish.
  */
 export function Celebration({ onDone }: { onDone: () => void }) {
@@ -28,7 +140,6 @@ export function Celebration({ onDone }: { onDone: () => void }) {
     return () => window.clearTimeout(timer);
   }, []);
 
-  let balloon = 0;
   return (
     <div
       className="taste-party"
@@ -53,30 +164,7 @@ export function Celebration({ onDone }: { onDone: () => void }) {
         ))}
       </div>
 
-      <div className="taste-party-balloons" aria-hidden="true">
-        {WORDS.map((word) => (
-          <div key={word} className="taste-party-word">
-            {[...word].map((letter) => {
-              const at = balloon++;
-              return (
-                <span
-                  key={at}
-                  className="taste-party-balloon"
-                  style={
-                    {
-                      '--colour': BALLOON_COLOURS[at % BALLOON_COLOURS.length],
-                      '--delay': `${at * 0.12}s`,
-                      '--sway': `${2.6 + (at % 3) * 0.5}s`,
-                    } as React.CSSProperties
-                  }
-                >
-                  {letter}
-                </span>
-              );
-            })}
-          </div>
-        ))}
-      </div>
+      <ChromeWords words={WORDS} />
 
       <div className="taste-party-buddy" aria-hidden="true">
         <p>

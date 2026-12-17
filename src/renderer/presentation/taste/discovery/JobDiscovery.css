@@ -1228,11 +1228,41 @@
   align-items: flex-start;
 }
 
-/* The CV folder, its name written across the front. */
+/* The CV folder, its name written across the front; opens the CVs. */
 .taste-folder {
   position: relative;
   width: 150px;
-  pointer-events: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: translate 0.15s;
+}
+
+.taste-folder:hover {
+  translate: 0 -3px;
+}
+
+/* While a CV is being written, a little hand writes on the folder. */
+.taste-folder-writing {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 34px;
+  font-style: normal;
+  animation: taste-folder-write 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes taste-folder-write {
+  from {
+    rotate: -12deg;
+    translate: -4px 0;
+  }
+  to {
+    rotate: 8deg;
+    translate: 4px 2px;
+  }
 }
 
 .taste-folder img {

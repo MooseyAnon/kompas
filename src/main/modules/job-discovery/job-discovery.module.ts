@@ -39,7 +39,10 @@ import {
   opportunityApplyPreviewOutput,
   companyDescribeInput,
   companyDescribeOutput,
+  skillQuestionInput,
+  skillQuestionOutput,
 } from '../../../shared/contracts';
+import type { SkillQuestionService } from './skill-questions';
 import type { CompanyBriefService } from './company-brief';
 import { defineCommand, type ModuleManifest } from '../../ipc/dispatcher';
 import type { SavedSearchesService } from './saved-searches.service';
@@ -53,6 +56,7 @@ export function createJobDiscoveryModule(
   runs: DiscoveryRunsService,
   opportunities?: OpportunitiesService,
   companyBrief?: CompanyBriefService,
+  skillQuestions?: SkillQuestionService,
 ): ModuleManifest {
   return {
     id: JOB_DISCOVERY_MODULE_ID,
@@ -68,6 +72,15 @@ export function createJobDiscoveryModule(
               input: companyDescribeInput,
               output: companyDescribeOutput,
               handle: (input) => companyBrief.describe(input.name),
+            }),
+          }
+        : {}),
+      ...(skillQuestions
+        ? {
+            'skills.question': defineCommand({
+              input: skillQuestionInput,
+              output: skillQuestionOutput,
+              handle: (input) => skillQuestions.write(input),
             }),
           }
         : {}),
@@ -94,6 +107,14 @@ function opportunityCommands(
       input: opportunityDecideInput,
       output: opportunityDecideOutput,
       handle: (input) => ({ item: opportunities.decide(input) }),
+    }),
+    'opportunities.refreshMatch': defineCommand({
+      input: opportunityIdInput,
+      output: opportunityDetailOutput,
+      handle: (input) => {
+        runs.refreshOpportunityMatch(input.opportunityId);
+        return { item: opportunities.get(input) };
+      },
     }),
     'opportunities.apply.preview': defineCommand({
       input: opportunityIdInput,

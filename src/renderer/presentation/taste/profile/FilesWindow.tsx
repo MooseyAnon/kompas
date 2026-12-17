@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowUp, Minus, Plus, Square, X } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  exportDocument,
   importDocument,
   listDocuments,
   openDocument,
@@ -125,6 +126,16 @@ export function FilesWindow({
       await openDocument(file.id);
     } catch {
       setStatus(`${file.originalName} couldn’t be opened.`);
+    }
+  };
+
+  const saveCopy = async (file: Document) => {
+    setStatus(null);
+    try {
+      if (await exportDocument(file.id))
+        setStatus(`Saved a copy of ${file.originalName} ✨`);
+    } catch {
+      setStatus(`${file.originalName} couldn’t be saved.`);
     }
   };
 
@@ -307,6 +318,13 @@ export function FilesWindow({
                             onClick={() => void edit(file)}
                           >
                             Edit
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Save a copy of ${file.originalName}`}
+                            onClick={() => void saveCopy(file)}
+                          >
+                            Save
                           </button>
                           <button
                             type="button"

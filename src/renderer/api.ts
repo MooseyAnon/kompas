@@ -103,6 +103,7 @@ import type {
   WebBrowsersListOutput,
   WebSearchOutput,
   StorageUsage,
+  TailoredCv,
 } from '../shared/contracts';
 import {
   JOB_DISCOVERY_MODULE_ID,
@@ -115,6 +116,8 @@ import {
   DOCUMENTS_MODULE_ID,
   CV_IMPORTS_MODULE_ID,
   CV_IMPORTS_API_VERSION,
+  CVS_API_VERSION,
+  CVS_MODULE_ID,
   IDENTITY_API_VERSION,
   IDENTITY_MODULE_ID,
   INFERENCE_API_VERSION,
@@ -384,6 +387,38 @@ export async function getReviewOpportunity(
       opportunityId,
     })
   ).item;
+}
+
+/** Re-scores a role against your skills now (after you add one). */
+export async function refreshOpportunityMatch(
+  opportunityId: string,
+): Promise<OpportunityDetail> {
+  return (
+    await jobDiscovery<{ item: OpportunityDetail }>(
+      'opportunities.refreshMatch',
+      { opportunityId },
+    )
+  ).item;
+}
+
+/** The companion's questions about one skill, written by the local model. */
+export type SkillQuestion = {
+  label: string;
+  heardOf: string;
+  confidence: string;
+  story: string;
+};
+
+export async function writeSkillQuestion(
+  skill: string,
+  roleTitle: string | null,
+): Promise<SkillQuestion | null> {
+  return (
+    await jobDiscovery<{ question: SkillQuestion | null }>('skills.question', {
+      skill,
+      roleTitle,
+    })
+  ).question;
 }
 
 export async function decideReviewOpportunity(
@@ -1411,4 +1446,36 @@ export async function audioSttTranscriptsGet(
     { transcriptId },
   );
   return data.transcript;
+}
+
+// --- Tailored CVs ----------------------------------------------------------
+
+function cvs<T>(action: string, payload: unknown): Promise<T> {
+  return call<T>({
+    module: CVS_MODULE_ID,
+    version: CVS_API_VERSION,
+    action,
+    payload,
+  });
+}
+
+/** Starts writing (or rewriting) a CV tailored to a role. */
+export async function tailorCv(opportunityId: string): Promise<TailoredCv> {
+  return (await cvs<{ item: TailoredCv }>('tailor', { opportunityId })).item;
+}
+
+export async function listTailoredCvs(): Promise<TailoredCv[]> {
+  return (await cvs<{ items: TailoredCv[] }>('list', {})).items;
+}
+
+/** Saves a copy of a document wherever the person picks. */
+export async function exportDocument(id: string): Promise<boolean> {
+  return (
+    await call<{ saved: boolean }>({
+      module: DOCUMENTS_MODULE_ID,
+      version: DOCUMENTS_API_VERSION,
+      action: 'export',
+      payload: { id },
+    })
+  ).saved;
 }

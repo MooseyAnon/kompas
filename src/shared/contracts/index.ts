@@ -10,6 +10,7 @@ export * from './documents';
 export * from './applications';
 export * from './job-discovery';
 export * from './cv-imports';
+export * from './cvs';
 export * from './interviews';
 export * from './interview-insights';
 export * from './inference';

@@ -392,7 +392,7 @@ describe('Taste profile with nothing sent yet', () => {
     );
     const party = container.querySelector<HTMLElement>('.taste-party')!;
     expect(party.textContent).toContain('Go touch grass');
-    expect(party.querySelectorAll('.taste-party-balloon')).toHaveLength(11);
+    expect(party.querySelectorAll('.taste-party-letter svg')).toHaveLength(10);
     await act(async () => party.click());
     expect(finished).toHaveBeenCalled();
   });

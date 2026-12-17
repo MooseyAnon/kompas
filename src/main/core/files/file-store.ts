@@ -105,6 +105,30 @@ export class FileStore {
     };
   }
 
+  /**
+   * Store bytes the app made itself (a generated CV): staged in the temp
+   * directory, then atomically renamed into place.
+   */
+  writeBytes(bytes: Buffer, relativePath: string): StoredFileResult {
+    const destination = this.resolve(relativePath);
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    const tempPath = path.join(this.tempDir, `${crypto.randomUUID()}.part`);
+
+    try {
+      fs.writeFileSync(tempPath, bytes, { flag: 'wx' });
+      fs.renameSync(tempPath, destination);
+    } catch {
+      safeUnlink(tempPath);
+      throw new AppError('IO_ERROR', 'Failed to store the file.');
+    }
+
+    return {
+      relativePath,
+      sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+      sizeBytes: bytes.length,
+    };
+  }
+
   /** Safely remove a managed file. A missing file is treated as already removed. */
   remove(relativePath: string): void {
     const absolute = this.resolve(relativePath);

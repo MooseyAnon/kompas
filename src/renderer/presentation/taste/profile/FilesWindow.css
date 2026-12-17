@@ -272,7 +272,7 @@
 
 .taste-xp-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 80px 130px 250px;
+  grid-template-columns: minmax(0, 1fr) 64px 80px 130px 300px;
   align-items: center;
   gap: 10px;
   min-height: 56px;

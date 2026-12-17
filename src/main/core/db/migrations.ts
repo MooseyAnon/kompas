@@ -23,6 +23,7 @@ import onboardingSql from '../../../../migrations/020_onboarding.sql?raw';
 import experienceDatePrecisionSql from '../../../../migrations/021_experience_date_precision.sql?raw';
 import targetedPageLimitSql from '../../../../migrations/022_targeted_page_limit.sql?raw';
 import companyJobSourcesSql from '../../../../migrations/023_company_job_sources.sql?raw';
+import tailoredCvsSql from '../../../../migrations/024_tailored_cvs.sql?raw';
 
 /** A single forward-only schema migration. */
 export interface Migration {
@@ -88,6 +89,7 @@ const refinementMigrations: Migration[] = [
   },
   { version: 24, name: '022_targeted_page_limit', sql: targetedPageLimitSql },
   { version: 25, name: '023_company_job_sources', sql: companyJobSourcesSql },
+  { version: 26, name: '024_tailored_cvs', sql: tailoredCvsSql },
 ];
 
 /**

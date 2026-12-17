@@ -93,6 +93,7 @@ function detail(item: OpportunitySummary): OpportunityDetail {
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 let records: OpportunitySummary[];
+let tailored: unknown[] = [];
 let backend: ReturnType<typeof vi.fn>;
 let listFails: boolean;
 let runSettled: boolean;
@@ -122,6 +123,7 @@ beforeEach(() => {
   listFails = false;
   runSettled = false;
   detailFails = false;
+  tailored = [];
   records = [
     summary(1, 0.5),
     summary(2, 0.88),
@@ -137,6 +139,26 @@ beforeEach(() => {
     }) => {
       if (action === 'runs.list')
         return { ok: true, data: { items: [], nextCursor: null } };
+      if (action === 'tailor') {
+        tailored = [
+          {
+            id: id(90),
+            opportunityId: payload.opportunityId,
+            roleTitle: 'Design Intern',
+            company: 'Studio',
+            status: 'writing',
+            errorCode: null,
+            pdfDocumentId: null,
+            docxDocumentId: null,
+            usedModel: false,
+            createdAt: '2026-12-16T10:00:00.000Z',
+            updatedAt: '2026-12-16T10:00:00.000Z',
+          },
+        ];
+        return { ok: true, data: { item: tailored[0] } };
+      }
+      if (action === 'list' && !payload?.category)
+        return { ok: true, data: { items: tailored } };
       if (action === 'savedSearches.list')
         return {
           ok: true,
@@ -360,7 +382,15 @@ describe('Taste saving and failures', () => {
     expect(decisions()).toEqual([[id(2), 'saved']]);
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
     expect(container.textContent).toContain('1 tailored CV');
-    expect(container.textContent).toContain('CV writing isn’t connected yet');
+    expect(
+      backend.mock.calls.find(([input]) => input.action === 'tailor')![0],
+    ).toMatchObject({ module: 'cvs', payload: { opportunityId: id(2) } });
+
+    // The folder opens onto the CVs, this one still being written.
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.taste-folder')!.click(),
+    );
+    expect(container.textContent).toContain('Writing it for you…');
   });
 
   it('explains a role that can’t be opened and lets you skip it', async () => {

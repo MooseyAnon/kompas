@@ -199,11 +199,16 @@ export function RoleDeck({
   busy,
   notice,
   onSwipe,
+  onSkillLearned,
   canGoBack,
   arrival = 'front',
   onToggleSaved,
   onGenerateCv,
   filedCount,
+  cvWriting = false,
+  onOpenFolder,
+  quietChat = false,
+  aside,
   onRetry,
   onSkip,
   doneCount,
@@ -221,12 +226,21 @@ export function RoleDeck({
   /** Next passes on the role (unless it's saved); back brings the last one
    *  back off the pile. */
   onSwipe: (direction: Direction) => void;
+  /** You told the companion about a skill: re-score (and re-tailor). */
+  onSkillLearned: () => void;
   canGoBack: boolean;
   /** Came back off the pile on the left, rather than up from the stack. */
   arrival?: 'front' | 'back';
   onToggleSaved: () => void;
   onGenerateCv: () => void;
   filedCount: number;
+  /** A tailored CV is being written in the background. */
+  cvWriting?: boolean;
+  onOpenFolder?: () => void;
+  /** Another chat (about a role just filed) is in progress. */
+  quietChat?: boolean;
+  /** Shown over the stage without pausing swipes (a follow-up chat). */
+  aside?: React.ReactNode;
   onRetry: () => void;
   onSkip: () => void;
   /** Roles already swiped this deck (passed or saved): the pile on the left. */
@@ -286,24 +300,11 @@ export function RoleDeck({
     match?.status === 'scored' && (match.coverage ?? 1) < 1
       ? match.unmatched
       : [];
-  const [learned, setLearned] = useState<string[]>([]);
   useEffect(() => {
     if (missing.length) addToPool(missing);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail]);
-  const baseCard = detail ? roleCardOf(detail) : null;
-  const card =
-    baseCard && match?.requiredCount && learned.length
-      ? {
-          ...baseCard,
-          matchPercent: Math.round(
-            Math.min(
-              1,
-              (match.matched.length + learned.length) / match.requiredCount,
-            ) * 100,
-          ),
-        }
-      : baseCard;
+  const card = detail ? roleCardOf(detail) : null;
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -418,6 +419,8 @@ export function RoleDeck({
           filedCount={filedCount}
           filing={cv === 'filing'}
           showFolder={cv !== 'idle'}
+          writing={cvWriting}
+          onOpenFolder={onOpenFolder}
           folderRef={folderImage}
           onOpenSearch={onOpenSearch}
         />
@@ -545,16 +548,14 @@ export function RoleDeck({
       {fullRole && detail && (
         <FullRole role={detail} onClose={() => setFullRole(false)} />
       )}
-      {missing.length > 0 && !overlay && !fullRole && (
+      {missing.length > 0 && !overlay && !fullRole && !quietChat && (
         <SkillChat
           skills={missing}
-          onLearned={(skill) =>
-            setLearned((known) =>
-              known.includes(skill) ? known : [...known, skill],
-            )
-          }
+          roleTitle={detail?.title ?? null}
+          onLearned={() => onSkillLearned()}
         />
       )}
+      {aside}
       {overlay}
     </Stage>
   );

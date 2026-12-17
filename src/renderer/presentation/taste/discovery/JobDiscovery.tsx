@@ -5,6 +5,9 @@ import { RevealScreen } from './RevealScreen';
 import { RoleDeck } from './RoleDeck';
 import { Searching } from './Searching';
 import { SearchWindow } from '../search/SearchWindow';
+import { SkillChat } from '../skills/SkillChat';
+import { TailoredCvsWindow } from './TailoredCvsWindow';
+import { useTailoredCvs } from './useTailoredCvs';
 import { useRoleSearch } from './useRoleSearch';
 import { useDiscoveryDeck } from './useDiscoveryDeck';
 import './JobDiscovery.css';
@@ -27,6 +30,15 @@ export function JobDiscovery({
   // Just pressed "Click to reveal": the first card arrives with a flourish.
   const [revealing, setRevealing] = useState(false);
   const [finding, setFinding] = useState(false);
+  // Tailored CVs, the folder window, and the chat about a role just filed
+  // (its answers rewrite that role's CV in the background).
+  const cvs = useTailoredCvs();
+  const [folderOpen, setFolderOpen] = useState(false);
+  const [followUp, setFollowUp] = useState<{
+    opportunityId: string;
+    title: string;
+    missing: string[];
+  } | null>(null);
   // The search finished while a card was open: reload once the deck ends.
   const reloadWhenDone = useRef(false);
   const swiping = deck.phase === 'deck';
@@ -114,15 +126,64 @@ export function JobDiscovery({
     />
   ) : null;
 
+  const folder = folderOpen ? (
+    <TailoredCvsWindow
+      items={cvs.items}
+      onClose={() => setFolderOpen(false)}
+      onRetry={(opportunityId) =>
+        void cvs.start(opportunityId).catch(() => undefined)
+      }
+    />
+  ) : null;
+  const overlay = finder ?? folder;
+
+  const followUpChat = followUp ? (
+    <SkillChat
+      key={followUp.opportunityId}
+      skills={followUp.missing}
+      roleTitle={followUp.title}
+      eager
+      onLearned={() => {
+        const { opportunityId } = followUp;
+        void cvs.start(opportunityId).catch(() => undefined);
+        void deck.refreshMatch(opportunityId).catch(() => undefined);
+      }}
+    />
+  ) : null;
+
+  const generateCv = () => {
+    const role = deck.current;
+    const match = deck.detail?.match ?? null;
+    if (role) {
+      void cvs.start(role.opportunityId).catch(() => undefined);
+      const missing =
+        match?.status === 'scored' && (match.coverage ?? 1) < 1
+          ? match.unmatched
+          : [];
+      setFollowUp(
+        missing.length
+          ? {
+              opportunityId: role.opportunityId,
+              title: deck.detail?.title ?? role.title,
+              missing,
+            }
+          : null,
+      );
+    }
+    void deck.fileRole();
+  };
+
   if (deck.phase === 'done' || !deck.current)
     return (
       <CaughtUp
         onGrow={() => setFinding(true)}
         onDone={() => onDoneForDay?.()}
         onOpenSearch={() => setFinding(true)}
-        overlay={finder}
+        onOpenFolder={() => setFolderOpen(true)}
+        overlay={overlay ?? followUpChat}
         doneCount={swiped.current}
-        filedCount={deck.filedCount}
+        filedCount={cvs.items.length}
+        cvWriting={cvs.writing}
         problem={
           search.state.phase === 'no-search'
             ? 'Tell us which roles to look for first: tap Search 🔎'
@@ -146,14 +207,26 @@ export function JobDiscovery({
       onSwipe={(direction) =>
         void (direction === 'next' ? deck.next() : deck.back())
       }
+      onSkillLearned={() => {
+        const role = deck.current;
+        if (!role) return;
+        void deck.refreshMatch(role.opportunityId).catch(() => undefined);
+        // Answers about a role with a CV rewrite that CV too.
+        if (cvs.has(role.opportunityId))
+          void cvs.start(role.opportunityId).catch(() => undefined);
+      }}
       canGoBack={deck.position > 0}
       arrival={deck.arrival}
       onToggleSaved={() => void deck.toggleSaved()}
-      onGenerateCv={() => void deck.fileRole()}
-      filedCount={deck.filedCount}
+      onGenerateCv={generateCv}
+      filedCount={cvs.items.length}
+      cvWriting={cvs.writing}
+      onOpenFolder={() => setFolderOpen(true)}
+      quietChat={Boolean(followUp)}
+      aside={followUpChat}
       doneCount={deck.position}
       onOpenSearch={() => setFinding(true)}
-      overlay={finder}
+      overlay={overlay}
       revealing={revealing && deck.position === 0}
       onRetry={deck.retry}
       onSkip={deck.skip}

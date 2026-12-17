@@ -38,7 +38,9 @@ export function CaughtUp({
   problem,
   doneCount,
   filedCount,
+  cvWriting = false,
   onOpenSearch,
+  onOpenFolder,
   overlay,
 }: {
   /** "Grow my pool of roles": open the search to cast a wider net. */
@@ -48,7 +50,9 @@ export function CaughtUp({
   problem: string | null;
   doneCount: number;
   filedCount: number;
+  cvWriting?: boolean;
   onOpenSearch: () => void;
+  onOpenFolder?: () => void;
   overlay?: React.ReactNode;
 }) {
   const done = Math.min(doneCount, MAX_DONE);
@@ -57,7 +61,12 @@ export function CaughtUp({
     <Stage
       label="All caught up"
       corner={
-        <DeckCorner filedCount={filedCount} onOpenSearch={onOpenSearch} />
+        <DeckCorner
+          filedCount={filedCount}
+          writing={cvWriting}
+          onOpenSearch={onOpenSearch}
+          onOpenFolder={onOpenFolder}
+        />
       }
       docked={
         <div className="taste-action-rail taste-caught-rail">

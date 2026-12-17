@@ -1080,6 +1080,16 @@ export class DiscoveryRunsService {
     });
   }
 
+  /**
+   * Re-scores one opportunity against the current confirmed skills (after
+   * the user adds one), using its latest admitted source. No-op when it has
+   * no admitted source or extraction yet.
+   */
+  refreshOpportunityMatch(opportunityId: string): void {
+    const source = this.repo.handoffSource(opportunityId);
+    if (source) this.refreshCandidateMatch(source.id, source.sourceId);
+  }
+
   private refreshCandidateMatch(id: string, sourceId: string): void {
     const candidate = this.repo.admitted(id, sourceId);
     const extraction = this.repo.currentExtraction(id, sourceId);

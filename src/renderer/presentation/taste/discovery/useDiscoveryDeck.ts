@@ -5,6 +5,7 @@ import type {
 } from '../../../../shared/contracts/job-discovery';
 import {
   decideReviewOpportunity,
+  refreshOpportunityMatch,
   getReviewOpportunity,
   listReviewOpportunities,
 } from '../../../api';
@@ -252,12 +253,15 @@ export function useDiscoveryDeck() {
     }
   }, [busy, state.index, state.roles]);
 
+  /** Re-scores the current role after a skill was added, and shows it. */
+  const refreshMatch = useCallback(async (opportunityId: string) => {
+    const fresh = await refreshOpportunityMatch(opportunityId);
+    setDetails((known) => ({ ...known, [opportunityId]: fresh }));
+  }, []);
+
   const fileRole = useCallback(async () => {
     await decide('saved');
     setFiledCount((count) => count + 1);
-    setNotice(
-      'CV writing isn’t connected yet, so this role is saved in your folder for now.',
-    );
   }, [decide]);
 
   return {
@@ -279,6 +283,7 @@ export function useDiscoveryDeck() {
     next,
     back,
     arrival,
+    refreshMatch,
     retry,
     skip,
     toggleSaved,

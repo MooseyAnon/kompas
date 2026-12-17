@@ -74,7 +74,7 @@ describe('registry persistence', () => {
     );
     const prior = db.prepare('SELECT * FROM settings').all();
 
-    expect(runMigrations(db).appliedVersions).toEqual([25]);
+    expect(runMigrations(db).appliedVersions).toEqual([25, 26]);
     expect(db.prepare('SELECT * FROM settings').all()).toEqual(prior);
     companies = new Companies(db);
     companies.observe(observation(), FIRST);

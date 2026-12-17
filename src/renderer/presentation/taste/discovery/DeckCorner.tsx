@@ -12,6 +12,8 @@ export function DeckCorner({
   folderRef,
   onOpenSearch,
   showFolder = false,
+  writing = false,
+  onOpenFolder,
 }: {
   filedCount: number;
   filing?: boolean;
@@ -19,19 +21,34 @@ export function DeckCorner({
   onOpenSearch: () => void;
   /** The folder shows once it holds a CV, or one is on its way in. */
   showFolder?: boolean;
+  /** A CV is being written in the background. */
+  writing?: boolean;
+  onOpenFolder?: () => void;
 }) {
   return (
     <div className="taste-deck-corner">
       <SearchLauncher onOpen={onOpenSearch} />
       {(showFolder || filedCount > 0) && (
-        <div className="taste-folder" data-filing={filing}>
+        <button
+          type="button"
+          className="taste-folder"
+          data-filing={filing}
+          data-writing={writing || undefined}
+          aria-label={`Tailored CVs${writing ? ', one being written' : ''}`}
+          onClick={onOpenFolder}
+        >
           <img ref={folderRef} src={folder} alt="" aria-hidden="true" />
+          {writing && (
+            <i className="taste-folder-writing" aria-hidden="true">
+              ✍️
+            </i>
+          )}
           <span>
             {filedCount > 0
               ? `${filedCount} tailored CV${filedCount === 1 ? '' : 's'}`
               : 'Tailored CVs'}
           </span>
-        </div>
+        </button>
       )}
     </div>
   );

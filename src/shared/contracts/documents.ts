@@ -96,3 +96,8 @@ export const documentsRemoveOutputSchema = z.object({
   removed: z.literal(true),
 });
 export type DocumentsRemoveOutput = z.infer<typeof documentsRemoveOutputSchema>;
+
+export const documentsExportInputSchema = z
+  .object({ id: z.string().uuid() })
+  .strict();
+export const documentsExportOutputSchema = z.object({ saved: z.boolean() });

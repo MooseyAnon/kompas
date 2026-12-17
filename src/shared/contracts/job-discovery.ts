@@ -772,3 +772,34 @@ export const companyDescribeOutput = z.strictObject({
     .nullable(),
 });
 export type CompanyDescribeOutput = z.infer<typeof companyDescribeOutput>;
+
+// --- skills.question --------------------------------------------------------
+
+/** The companion's check-in about one missing skill, in Kompas's voice. */
+export const SKILL_QUESTION_LIMITS = Object.freeze({
+  maxSkillChars: 300,
+  maxLabelChars: 40,
+  maxLineChars: 140,
+});
+
+export const skillQuestionInput = z.strictObject({
+  skill: z.string().trim().min(1).max(SKILL_QUESTION_LIMITS.maxSkillChars),
+  roleTitle: z.string().trim().max(200).nullable().optional(),
+});
+export type SkillQuestionInput = z.infer<typeof skillQuestionInput>;
+
+const questionLine = z.string().min(1).max(SKILL_QUESTION_LIMITS.maxLineChars);
+
+/** `null` lines mean "no local model": the app uses its own wording. */
+export const skillQuestionOutput = z.strictObject({
+  question: z
+    .strictObject({
+      /** A short skill name for the requirement, e.g. "Figma" or "Fintech". */
+      label: z.string().min(1).max(SKILL_QUESTION_LIMITS.maxLabelChars),
+      heardOf: questionLine,
+      confidence: questionLine,
+      story: questionLine,
+    })
+    .nullable(),
+});
+export type SkillQuestionOutput = z.infer<typeof skillQuestionOutput>;

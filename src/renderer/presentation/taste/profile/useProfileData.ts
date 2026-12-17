@@ -8,7 +8,7 @@ import {
 } from '../../../api';
 import type { Application } from '../../../../shared/contracts/applications';
 import type { Profile, Target } from '../../../../shared/contracts/identity';
-import { newestFirst } from './profileStats';
+import { newestFirst, sentApplications } from './profileStats';
 
 /** Enough pages for a year of busy job hunting; the log only shows recent. */
 const MAX_PAGES = 10;
@@ -54,7 +54,7 @@ export function useProfileData() {
       setData({
         profile,
         targets: targets.filter((target) => target.active),
-        applications,
+        applications: sentApplications(applications),
         skills,
         fileCount: documents.length,
       });

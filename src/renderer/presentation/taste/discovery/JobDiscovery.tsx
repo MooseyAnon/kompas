@@ -4,6 +4,7 @@ import { CaughtUp } from './CaughtUp';
 import { RevealScreen } from './RevealScreen';
 import { RoleDeck } from './RoleDeck';
 import { Searching } from './Searching';
+import { SearchWindow } from '../search/SearchWindow';
 import { useRoleSearch } from './useRoleSearch';
 import { useDiscoveryDeck } from './useDiscoveryDeck';
 import './JobDiscovery.css';
@@ -15,6 +16,7 @@ export function JobDiscovery() {
   const [browsing, setBrowsing] = useState(false);
   // Just pressed "Click to reveal": the first card arrives with a flourish.
   const [revealing, setRevealing] = useState(false);
+  const [finding, setFinding] = useState(false);
   // The search finished while a card was open: reload once the deck ends.
   const reloadWhenDone = useRef(false);
   const swiping = deck.phase === 'deck';
@@ -90,13 +92,29 @@ export function JobDiscovery() {
       />
     );
 
+  // The search window: save what to look for, then look (unless a search
+  // is already running, which picks the changes up next time).
+  const finder = finding ? (
+    <SearchWindow
+      onClose={() => setFinding(false)}
+      onSearched={() => {
+        setFinding(false);
+        if (!searching) void search.start();
+      }}
+    />
+  ) : null;
+
   if (deck.phase === 'done' || !deck.current)
     return (
       <CaughtUp
-        onFindRoles={() => void search.start()}
+        onGrow={() => setFinding(true)}
+        onOpenSearch={() => setFinding(true)}
+        overlay={finder}
+        doneCount={deck.total}
+        filedCount={deck.filedCount}
         problem={
           search.state.phase === 'no-search'
-            ? 'Set up what you’re looking for in Classic view → Jobs first.'
+            ? 'Tell us which roles to look for first: tap Search 🔎'
             : search.state.phase === 'failed'
               ? search.state.message
               : null
@@ -118,7 +136,9 @@ export function JobDiscovery() {
       onToggleSaved={() => void deck.toggleSaved()}
       onGenerateCv={() => void deck.fileRole()}
       filedCount={deck.filedCount}
-      passedCount={deck.passedCount}
+      doneCount={deck.position}
+      onOpenSearch={() => setFinding(true)}
+      overlay={finder}
       revealing={revealing && deck.position === 0}
       onRetry={deck.retry}
       onSkip={deck.skip}

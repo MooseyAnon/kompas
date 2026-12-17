@@ -27,14 +27,31 @@ export function sentThisMonth(applications: Application[], now: Date) {
   return applications.filter((item) => sameMonth(sentAt(item), now)).length;
 }
 
-/** Whole days since the profile was made, counting the first day as 1. */
+/**
+ * Days since the profile was made, by the calendar (the day you joined is
+ * day 1), so it ticks over at midnight rather than at the hour you joined.
+ */
 export function daysWithUs(createdAt: string, now: Date): number {
   const start = new Date(createdAt);
   if (Number.isNaN(start.getTime())) return 1;
 
+  const midnight = (date: Date) =>
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   return Math.max(
     1,
-    Math.floor((now.getTime() - start.getTime()) / DAY_MS) + 1,
+    Math.round((midnight(now) - midnight(start)) / DAY_MS) + 1,
+  );
+}
+
+/**
+ * Applications actually sent: not archived, and past just "saved" (a
+ * role saved from the deck isn't an application yet).
+ */
+export function sentApplications(applications: Application[]): Application[] {
+  return applications.filter(
+    (item) =>
+      !item.archivedAt &&
+      (item.appliedAt !== null || item.currentStage?.stageKind !== 'saved'),
   );
 }
 
@@ -108,4 +125,44 @@ export function gardenMood(activeDays: number): string {
   if (activeDays >= 5) return 'YOU’RE ON FIRE!';
   if (activeDays > 0) return 'KEEP IT GROWING';
   return 'PLANT YOUR FIRST FLOWER';
+}
+
+/** A small, stable hash of the profile id (FNV-1a). */
+function hashOf(text: string): number {
+  let hash = 0x811c9dc5;
+  for (const char of text) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash;
+}
+
+const ID_COLOURS = [
+  { frame: '#ff9aca', ink: '#ff3f52', face: '#ffcfe5', accent: '#d93477' },
+  { frame: '#9fe07a', ink: '#2f9e44', face: '#e4f8d6', accent: '#2b7a2b' },
+  { frame: '#8cc8ff', ink: '#0565f7', face: '#dcecff', accent: '#0a58c9' },
+  { frame: '#c9b6ff', ink: '#7a4dff', face: '#efe8ff', accent: '#5b34c9' },
+  { frame: '#ffe066', ink: '#ff8a00', face: '#fff6c9', accent: '#b35f00' },
+] as const;
+
+const ID_PATTERNS = [
+  'checks',
+  'dots',
+  'squiggles',
+  'shapes',
+  'stripes',
+] as const;
+
+/**
+ * Each person's own ID card: a colour and a frame pattern picked from
+ * their profile id, so it's always the same for them, plus their member
+ * number on this Kompas.
+ */
+export function idCardLook(profileId: string) {
+  const hash = hashOf(profileId);
+  const colour = ID_COLOURS[hash % ID_COLOURS.length];
+  const pattern =
+    ID_PATTERNS[Math.floor(hash / ID_COLOURS.length) % ID_PATTERNS.length];
+  const member = String((hash % 99_999) + 1).padStart(5, '0');
+  return { colour, pattern, member };
 }

@@ -104,3 +104,99 @@ export async function startSearch(searchId: string): Promise<void> {
   const run = await startDiscoveryRun(searchId);
   await executeDiscoveryWorkflow(run.id);
 }
+
+/** Ways of working a search can ask for; kept in the search's keywords. */
+export const WORK_SETUPS = ['Remote', 'Hybrid', 'On-site'] as const;
+export type WorkSetup = (typeof WORK_SETUPS)[number];
+
+/** Everything the search window edits, as lists. */
+export type SearchSpec = {
+  roles: string[];
+  levels: string[];
+  locations: string[];
+  setups: WorkSetup[];
+};
+
+const isSetup = (word: string): word is WorkSetup =>
+  (WORK_SETUPS as readonly string[]).includes(word);
+
+/** Splits "London, Remote" style text back into a list. */
+const listOf = (text: string | null) =>
+  (text ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+/** What the active saved search is looking for, for the search window. */
+export async function readSearchSpec(): Promise<SearchSpec> {
+  const page = await listSavedSearches({ limit: 50 });
+  const active = page.items.find((item) => item.config.active);
+  if (!active) return { roles: [], levels: [], locations: [], setups: [] };
+
+  const { intent } = upToDate(active.config);
+  return {
+    roles: intent.targetRoles,
+    levels: listOf(intent.seniority),
+    locations: listOf(intent.location),
+    setups: intent.keywords.filter(isSetup),
+  };
+}
+
+/**
+ * Replaces what the active saved search looks for (or makes one) and
+ * returns its id; null when there isn't a single role to look for.
+ */
+export async function saveSearchSpec(spec: SearchSpec): Promise<string | null> {
+  const roles = distinctRoles(spec.roles);
+  if (!roles.length) return null;
+
+  const level = spec.levels.join(', ').slice(0, 120) || null;
+  const location = spec.locations.join(', ').slice(0, 200) || null;
+  const page = await listSavedSearches({ limit: 50 });
+  const active = page.items.find((item) => item.config.active);
+
+  if (active) {
+    const config = upToDate(active.config);
+    const keywords = [
+      ...config.intent.keywords.filter((word) => !isSetup(word)),
+      ...spec.setups,
+    ].slice(0, 10);
+    const saved = await updateSavedSearch(active.id, {
+      ...config,
+      intent: {
+        ...config.intent,
+        targetRoles: roles,
+        seniority: level,
+        location,
+        keywords,
+      },
+    });
+    return saved.id;
+  }
+
+  const config = newJobDiscoveryConfiguration();
+  const saved = await createSavedSearch({
+    ...config,
+    name: roles[0],
+    intent: {
+      ...config.intent,
+      targetRoles: roles,
+      seniority: level,
+      location,
+      keywords: [...spec.setups],
+    },
+  });
+  return saved.id;
+}
+
+/** Levels a search can aim at, from first job up. */
+export const LEVELS = [
+  'Internship',
+  'Grad scheme',
+  'Junior',
+  'Mid-level',
+  'Senior',
+  'Staff',
+  'Lead',
+  'Principal',
+];

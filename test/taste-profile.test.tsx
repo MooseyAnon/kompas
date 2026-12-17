@@ -10,6 +10,8 @@ import { TasteShell } from '../src/renderer/presentation/taste/TasteShell';
 import { salaryTag } from '../src/renderer/presentation/taste/discovery/roleCard';
 import {
   daysWithUs,
+  idCardLook,
+  sentApplications,
   gardenMood,
   gardenOf,
   sentThisMonth,
@@ -79,6 +81,43 @@ describe('Taste profile numbers', () => {
     expect(stampTime(new Date(2026, 11, 16, 12, 0), now)).toBe('3 H AGO');
     expect(stampTime(new Date(2026, 11, 11, 9, 42), now)).toBe('FRI 09:42');
     expect(stampTime(new Date(2026, 10, 2), now)).toBe('2 NOV');
+  });
+
+  it('gives each person their own ID card and counts only sent applications', () => {
+    const mine = idCardLook('00000000-0000-4000-8000-000000000001');
+    expect(idCardLook('00000000-0000-4000-8000-000000000001')).toEqual(mine);
+    expect(mine.member).toMatch(/^\d{5}$/);
+    const looks = new Set(
+      Array.from({ length: 30 }, (_, n) => {
+        const look = idCardLook(`profile-${n}`);
+        return `${look.colour.frame}/${look.pattern}`;
+      }),
+    );
+    expect(looks.size).toBeGreaterThan(5);
+
+    // The day you join is day 1, whatever the hour.
+    expect(daysWithUs(new Date(2026, 11, 16, 23, 59).toISOString(), now)).toBe(
+      1,
+    );
+
+    const stage = (stageKind: string) =>
+      ({ stageKind }) as Application['currentStage'];
+    const base = {
+      appliedAt: null,
+      archivedAt: null,
+    } as unknown as Application;
+    expect(
+      sentApplications([
+        { ...base, currentStage: stage('saved') },
+        { ...base, currentStage: stage('applied') },
+        { ...base, appliedAt: now.toISOString(), currentStage: stage('saved') },
+        {
+          ...base,
+          archivedAt: now.toISOString(),
+          currentStage: stage('applied'),
+        },
+      ]),
+    ).toHaveLength(2);
   });
 
   it('keeps salary tags to the figures', () => {

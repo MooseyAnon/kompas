@@ -14,7 +14,7 @@ import { Companion } from '../companion/Companion';
 import { HoodPicker } from '../companion/HoodPicker';
 import { DEFAULT_HOOD, saveHood, type HoodId } from '../companion/hoods';
 import { JellyButton } from '../JellyButton';
-import { aimSearch, startSearch } from '../searchSetup';
+import { aimSearch, LEVELS, startSearch } from '../searchSetup';
 import { Sky } from '../Sky';
 import { Stage } from '../Stage';
 import wordmark from './assets/kopi-wordmark.png';
@@ -48,16 +48,6 @@ const ROLE_IDEAS = [
   'Marketing intern',
 ];
 const PLACE_IDEAS = ['London', 'Manchester', 'Remote', 'United Kingdom'];
-const LEVELS = [
-  'Internship',
-  'Grad scheme',
-  'Junior',
-  'Mid-level',
-  'Senior',
-  'Staff',
-  'Lead',
-  'Principal',
-];
 const LEVEL_SHAPES = ['burst', 'pink', 'blue', 'cloud'] as const;
 
 export type Answers = {

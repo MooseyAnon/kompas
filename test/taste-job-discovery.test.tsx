@@ -145,6 +145,11 @@ beforeEach(() => {
             nextCursor: null,
           },
         };
+      if (action === 'savedSearches.update')
+        return {
+          ok: true,
+          data: { item: { id: payload.id, config: payload.config } },
+        };
       if (action === 'runs.start')
         return { ok: true, data: { item: { id: id(60) } } };
       if (action === 'runs.workflow.execute')
@@ -252,7 +257,9 @@ describe('Taste job discovery', () => {
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
     expect(container.textContent).not.toContain('Swipe left');
 
-    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(0);
+    // The pile on the left counts the roles already swiped.
+    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
+    expect(container.textContent).toContain('2 of 2');
     records.push(summary(4, 0.3), summary(5, 0.6), summary(6, 0.7));
     await press('ArrowLeft');
     expect(decisions()).toEqual([
@@ -273,6 +280,7 @@ describe('Taste job discovery', () => {
     ).toBe(false);
     await press('ArrowLeft');
     expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
+    expect(container.textContent).toContain('2 of 3');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 5');
     await press('ArrowLeft');
     expect(
@@ -284,7 +292,15 @@ describe('Taste job discovery', () => {
   it('goes straight to all caught up when nothing new is readable', async () => {
     records = [{ ...summary(3, null), extractionStatus: 'failed' }];
     await render();
-    expect(container.textContent).toContain('Find new roles');
+    expect(container.textContent).toContain('All caught up.');
+    expect(container.textContent).toContain('Grow my pool of roles');
+
+    await act(async () =>
+      Array.from(container.querySelectorAll('button'))
+        .find((b) => b.textContent?.startsWith('Take a break'))!
+        .click(),
+    );
+    expect(container.textContent).toContain('Go touch grass');
   });
 
   it('offers a retry when roles cannot be loaded', async () => {
@@ -358,9 +374,43 @@ describe('Taste search', () => {
 
     await act(async () =>
       Array.from(container.querySelectorAll('button'))
-        .find((b) => b.textContent === 'Find new roles')!
+        .find((b) => b.textContent === 'Grow my pool of roles')!
         .click(),
     );
+    const finder = container.querySelector('[aria-label="Find roles"]')!;
+    expect(finder.getAttribute('role')).toBe('dialog');
+    const roleInput = finder.querySelector<HTMLInputElement>(
+      'input[aria-label="Roles"]',
+    )!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value',
+      )!.set!.call(roleInput, 'Product designer');
+      roleInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      roleInput.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    await act(async () =>
+      Array.from(finder.querySelectorAll('button'))
+        .find((b) => b.textContent === 'Hybrid')!
+        .click(),
+    );
+    await act(async () =>
+      Array.from(finder.querySelectorAll('button'))
+        .find((b) => b.textContent === 'Search')!
+        .click(),
+    );
+    const update = backend.mock.calls
+      .map(([input]) => input)
+      .find((input) => input.action === 'savedSearches.update');
+    expect(update.payload.config.intent.targetRoles).toEqual([
+      'Product designer',
+    ]);
+    expect(update.payload.config.intent.keywords).toContain('Hybrid');
     const actions = backend.mock.calls.map(([input]) => input.action);
     expect(actions).toContain('runs.start');
     expect(actions).toContain('runs.workflow.execute');
@@ -372,13 +422,15 @@ describe('Taste search', () => {
         .find((b) => b.textContent === 'See the 1 ready so far')!
         .click(),
     );
-    expect(container.textContent).toContain('We’ve picked +1 job for you');
+    // Roles found during a search open straight onto the cards.
+    expect(container.textContent).not.toContain('We’ve picked');
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
 
     runSettled = true;
     await act(async () => {
       vi.advanceTimersByTime(2600);
     });
-    expect(container.textContent).toContain('We’ve picked +1 job for you');
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
   });
 });
 

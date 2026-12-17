@@ -427,15 +427,43 @@
   width: 517.6px;
   height: 637.6px;
   border-radius: 49.4px;
-  background-color: #ff9aca;
-  background-image: conic-gradient(
-    #ff3f52 0 25%,
-    transparent 0 50%,
-    #ff3f52 0 75%,
-    transparent 0
-  );
-  background-size: 47px 47px;
-  box-shadow: 0 18px 30px #8a2a5a33;
+  background-color: var(--id-frame);
+  box-shadow: 0 18px 30px #1d3b6433;
+}
+
+/* The frame's pattern, in the card's ink: each person's card gets its own
+   colour and pattern (see idCardLook). */
+.taste-id-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--id-ink);
+  -webkit-mask: var(--id-pattern);
+  mask: var(--id-pattern);
+}
+
+.taste-id[data-pattern='checks'] {
+  --id-pattern: conic-gradient(#000 0 25%, #0000 0 50%, #000 0 75%, #0000 0) 0
+    0 / 47px 47px;
+}
+
+.taste-id[data-pattern='dots'] {
+  --id-pattern: radial-gradient(#000 0 9px, #0000 10px) 0 0 / 34px 34px;
+}
+
+.taste-id[data-pattern='stripes'] {
+  --id-pattern: repeating-linear-gradient(-45deg, #000 0 12px, #0000 12px 30px);
+}
+
+.taste-id[data-pattern='squiggles'] {
+  --id-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24'%3E%3Cpath d='M0 12c6-9 18-9 24 0s18 9 24 0' fill='none' stroke='%23000' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E")
+    0 0 / 48px 24px;
+}
+
+.taste-id[data-pattern='shapes'] {
+  --id-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cpath d='M14 4l3.5 7 7.5 1-5.5 5 1.5 7.5L14 21l-7 3.5L8.5 17 3 12l7.5-1z'/%3E%3Ccircle cx='52' cy='18' r='7'/%3E%3Cpath d='M18 46l10 18H8z'/%3E%3Crect x='44' y='44' width='16' height='16' rx='3' transform='rotate(20 52 52)'/%3E%3C/svg%3E")
+    0 0 / 72px 72px;
 }
 
 .taste-id-slot {
@@ -455,7 +483,7 @@
   width: 472.9px;
   height: 544.7px;
   border-radius: 29.4px;
-  background: #ffcfe5;
+  background: var(--id-face);
   overflow: hidden;
   text-align: center;
 }
@@ -465,7 +493,7 @@
   left: 0;
   right: 0;
   top: 23.5px;
-  color: #d93477;
+  color: var(--id-accent);
   font: 400 16.5px var(--mono);
 }
 
@@ -498,7 +526,7 @@
   align-items: baseline;
   gap: 14px;
   height: 46px;
-  border-bottom: 2px dashed #b9879f;
+  border-bottom: 2px dashed color-mix(in srgb, var(--id-accent) 55%, white);
 }
 
 .taste-id-fields dt {

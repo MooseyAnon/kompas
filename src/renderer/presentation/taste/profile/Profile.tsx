@@ -46,6 +46,7 @@ import {
   sentThisMonth,
   shortDate,
   stampTime,
+  idCardLook,
 } from './profileStats';
 import { useProfileData, type ProfileData } from './useProfileData';
 import './Profile.css';
@@ -386,9 +387,22 @@ function IdCard({ data, now }: { data: ProfileData; now: Date }) {
   const name = profile.displayName.trim() || 'You';
   const dreamJob = targets[0]?.roleTitle ?? profile.currentRole ?? '—';
   const hood = readHood();
+  const look = idCardLook(profile.id);
 
   return (
-    <section className="taste-id" aria-label="Profile ID">
+    <section
+      className="taste-id"
+      aria-label="Profile ID"
+      data-pattern={look.pattern}
+      style={
+        {
+          '--id-frame': look.colour.frame,
+          '--id-ink': look.colour.ink,
+          '--id-face': look.colour.face,
+          '--id-accent': look.colour.accent,
+        } as React.CSSProperties
+      }
+    >
       <div className="taste-id-strap" aria-hidden="true">
         <span className="taste-id-clasp" />
         <span className="taste-id-band" />
@@ -397,7 +411,9 @@ function IdCard({ data, now }: { data: ProfileData; now: Date }) {
       <div className="taste-id-card">
         <span className="taste-id-slot" aria-hidden="true" />
         <div className="taste-id-face">
-          <p className="taste-id-since">since {shortDate(profile.createdAt)}</p>
+          <p className="taste-id-since">
+            MEMBER NO. {look.member} · since {shortDate(profile.createdAt)}
+          </p>
           <div className="taste-id-portrait">
             <Companion hood={hood} framing="head" label="Your companion" />
           </div>

@@ -9,10 +9,10 @@ import bookmark from '../assets/bookmark.svg';
 import highlighter from '../assets/highlighter.png';
 import laptop from '../assets/laptop.png';
 import cardFan from '../assets/card-fan.png';
-import folder from '../assets/folder-blue.png';
 import revealPanel from '../assets/reveal-panel.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
+import { DeckCorner } from './DeckCorner';
 import { FullRole } from './FullRole';
 import { RoleCardView } from './RoleCardView';
 import { SwipeHint, markSwipeHintSeen, swipeHintSeen } from './SwipeHint';
@@ -130,8 +130,10 @@ export function RoleDeck({
   filedCount,
   onRetry,
   onSkip,
-  passedCount,
+  doneCount,
   revealing = false,
+  onOpenSearch,
+  overlay,
 }: {
   current: OpportunitySummary;
   detail: OpportunityDetail | null;
@@ -146,9 +148,13 @@ export function RoleDeck({
   filedCount: number;
   onRetry: () => void;
   onSkip: () => void;
-  passedCount: number;
+  /** Roles already swiped this deck (passed or saved): the pile on the left. */
+  doneCount: number;
   /** Arriving from "Click to reveal": the cover card swipes away first. */
   revealing?: boolean;
+  /** Opens the search window; while it's open (`overlay`), keys are its. */
+  onOpenSearch: () => void;
+  overlay?: React.ReactNode;
 }) {
   const [fullRole, setFullRole] = useState(false);
   const [hint, setHint] = useState(() => !swipeHintSeen());
@@ -196,7 +202,7 @@ export function RoleDeck({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (fullRole || busy || !detail || cv !== 'idle') return;
+      if (overlay || fullRole || busy || !detail || cv !== 'idle') return;
       if (hint) dismissHint();
       if (event.key === 'ArrowRight') swipe.fling('saved');
       if (event.key === 'ArrowLeft') swipe.fling('dismissed');
@@ -205,11 +211,17 @@ export function RoleDeck({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fullRole, busy, detail, swipe, hint, cv]);
+  }, [overlay, fullRole, busy, detail, swipe, hint, cv]);
 
   // One glass card behind for each role still to come, spread to the right.
-  const waitingCount = Math.min(Math.max(remaining, 1), MAX_WAITING);
-  const waitingStep = Math.min(90, WAITING_SPREAD / waitingCount);
+  const waitingCount = Math.min(remaining, MAX_WAITING);
+  const waitingStep = Math.min(90, WAITING_SPREAD / Math.max(waitingCount, 1));
+  // While dragging, a stamp says what letting go will do.
+  const pull = swipe.leaving
+    ? swipe.leaving === 'saved'
+      ? 1
+      : -1
+    : Math.max(-1, Math.min(1, swipe.offset / SWIPE_DISTANCE));
 
   const actionRail = (
     <div className="taste-action-rail">
@@ -263,7 +275,7 @@ export function RoleDeck({
       ? FLY_DISTANCE
       : -TUCK_DISTANCE
     : swipe.offset;
-  const passedShown = Math.min(passedCount, MAX_PASSED);
+  const passedShown = Math.min(doneCount, MAX_PASSED);
   // Passing swings the card out to the left and shrinks it, ready to tuck
   // in behind; saving flings it off to the right.
   const tucking = swipe.leaving === 'dismissed';
@@ -285,14 +297,12 @@ export function RoleDeck({
       label="Job discovery"
       docked={actionRail}
       corner={
-        <div className="taste-folder" data-filing={cv === 'filing'}>
-          <img ref={folderImage} src={folder} alt="" aria-hidden="true" />
-          <span>
-            {filedCount > 0
-              ? `${filedCount} CV${filedCount === 1 ? '' : 's'}`
-              : 'Your CVs'}
-          </span>
-        </div>
+        <DeckCorner
+          filedCount={filedCount}
+          filing={cv === 'filing'}
+          folderRef={folderImage}
+          onOpenSearch={onOpenSearch}
+        />
       }
     >
       <Float
@@ -350,7 +360,7 @@ export function RoleDeck({
           (_, index) => passedShown - index,
         ).map((depth) => (
           <div
-            key={passedCount - depth}
+            key={doneCount - depth}
             className="taste-waiting-card taste-passed-card"
             aria-hidden="true"
             style={{
@@ -361,6 +371,14 @@ export function RoleDeck({
           />
         ))}
 
+        <p className="taste-deck-count" aria-live="polite">
+          <span>← pass</span>
+          <strong>
+            {doneCount + 1} of {doneCount + 1 + remaining}
+          </strong>
+          <span>save →</span>
+        </p>
+
         <div
           ref={slot}
           className="taste-card-slot"
@@ -370,6 +388,16 @@ export function RoleDeck({
           data-testid="taste-role-card"
           {...swipe.handlers}
         >
+          {pull !== 0 && (
+            <span
+              className="taste-swipe-stamp"
+              data-kind={pull > 0 ? 'save' : 'pass'}
+              aria-hidden="true"
+              style={{ opacity: Math.abs(pull) }}
+            >
+              {pull > 0 ? 'SAVE ♥' : 'PASS ✕'}
+            </span>
+          )}
           {card ? (
             <RoleCardView card={card} />
           ) : failure ? (
@@ -406,6 +434,7 @@ export function RoleDeck({
       {fullRole && detail && (
         <FullRole role={detail} onClose={() => setFullRole(false)} />
       )}
+      {overlay}
     </Stage>
   );
 }

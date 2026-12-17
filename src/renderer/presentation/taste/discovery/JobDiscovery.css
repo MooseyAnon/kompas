@@ -85,14 +85,14 @@
 
 /* Cards waiting behind (and, on the reveal, stacked to the left): the
    same frosted glass as the main card, each one an even step further back,
-   all running off the bottom of the window. */
+   all as tall as the card in front. */
 .taste-waiting-card,
 .taste-stack-card {
   position: absolute;
   left: 284px;
   top: 295px;
   width: 1199px;
-  height: 1400px;
+  height: 925px;
   box-sizing: border-box;
   border: 3px solid #fbffff;
   border-radius: 63px;
@@ -106,12 +106,14 @@
 
 /* ---------- The role card ---------- */
 
+/* Ends at the bottom of the window, so a long listing scrolls inside the
+   card rather than running off screen. */
 .taste-card-slot {
   position: absolute;
   left: 284px;
   top: 295px;
   width: 1199px;
-  height: 1400px;
+  height: 925px;
   touch-action: pan-y;
   cursor: grab;
 }
@@ -136,8 +138,10 @@
   );
   box-shadow:
     inset 0 -4px 27px #a4bfeead,
-    inset 0 0 12px #ffffffd9;
-  filter: drop-shadow(0 12px 12px #47688745);
+    inset 0 0 12px #ffffffd9,
+    0 12px 24px #47688745;
+  /* No filter here: a filtered layer is drawn as a bitmap and its text
+     turns fuzzy once the stage is scaled. */
   user-select: none;
 }
 
@@ -269,11 +273,12 @@
    card, above the action bar. */
 .taste-role-body {
   position: absolute;
-  inset: 73px 64px 0;
+  inset: 73px 64px 18px;
   display: flex;
   flex-direction: column;
-  gap: 26px;
-  padding-bottom: 260px;
+  gap: 22px;
+  /* Room to scroll the last lines clear of the action bar. */
+  padding-bottom: 170px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -295,6 +300,10 @@
 }
 
 .taste-tag {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 4px 12px;
   font:
     600 24px/1.2 'Taste Handjet',
@@ -332,6 +341,10 @@
 }
 
 .taste-role-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   margin: 0;
   font: 400 20px var(--taste-font);
   letter-spacing: -1.02px;
@@ -454,7 +467,11 @@
   padding: 14px 24px;
   font: 700 21px/1.2 var(--taste-font);
   letter-spacing: -0.6px;
-  filter: drop-shadow(0 3px 2px #0000001f);
+}
+
+.taste-sticker-pink,
+.taste-sticker-blue {
+  box-shadow: 0 3px 4px #0000001f;
 }
 
 /* Gentle tilts, and each sticker tucks under the one before it, so an
@@ -764,7 +781,7 @@
   left: 284px;
   top: 295px;
   width: 1199px;
-  height: 1400px;
+  height: 925px;
   box-sizing: border-box;
   border: 4px solid #fbffff;
   border-radius: 63px;
@@ -835,37 +852,86 @@
   margin: 0;
 }
 
-.taste-caught-up-title img {
+/* The chrome "All caught up." letters, shrunk onto the card. */
+.taste-caught-letters {
   position: absolute;
+  left: 63px;
+  top: -136px;
+  width: 1728px;
+  height: 1117px;
+  transform: scale(0.62);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.taste-caught-letters img {
+  position: absolute;
+}
+
+/* The caught-up card sits where a role card would. */
+.taste-caught-card {
+  left: 284px;
+  top: 295px;
+  width: 1199px;
+  height: 925px;
+  inset: 295px auto auto 284px;
+  rotate: -1.16deg;
+  animation: taste-card-enter 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.1);
 }
 
 .taste-caught-up-mascot {
   position: absolute;
-  left: 1075px;
-  top: 459px;
-  width: 406px;
-  height: 412px;
+  right: 40px;
+  top: 150px;
+  width: 250px;
+  height: auto;
 }
 
-.taste-caught-up-text {
+.taste-caught-up-copy {
   position: absolute;
-  left: 0;
-  right: 101px;
-  top: 755px;
-  margin: 0;
+  left: 60px;
+  right: 60px;
+  top: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
   text-align: center;
-  font: 400 40px var(--taste-font);
-  letter-spacing: -1.8px;
+}
+
+.taste-caught-up-copy p {
+  margin: 0;
+  font: 500 38px var(--taste-font);
+  letter-spacing: -1.4px;
   color: var(--taste-ink-soft);
 }
 
-.taste-check-again-row {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 905px;
+.taste-caught-up-copy .taste-caught-up-small {
+  font-size: 26px;
+}
+
+.taste-caught-up-actions {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.taste-caught-up-break,
+.taste-caught-up-link {
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffffb3;
+  font: 600 22px var(--taste-font);
+  color: var(--taste-ink-soft);
+  cursor: pointer;
+}
+
+.taste-caught-up-break:hover,
+.taste-caught-up-link:hover {
+  background: white;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -879,14 +945,8 @@
   }
 }
 
-.taste-caught-up-problem {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 990px;
-  margin: 0;
-  text-align: center;
-  font: 600 24px var(--taste-font);
+.taste-caught-up-copy .taste-caught-up-problem {
+  font: 600 22px var(--taste-font);
   color: #b42318;
 }
 
@@ -1153,28 +1213,37 @@
   }
 }
 
-/* The CV folder, bottom left of the window. */
-.taste-folder {
+/* Bottom left of the window: the search icon over the CV folder. */
+.taste-deck-corner {
   display: flex;
-  align-items: flex-end;
-  gap: 14px;
-  font: 700 22px var(--taste-font);
-  color: var(--taste-ink);
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* The CV folder, its name written across the front. */
+.taste-folder {
+  position: relative;
+  width: 150px;
   pointer-events: none;
 }
 
 .taste-folder img {
+  display: block;
   width: 150px;
   height: auto;
   filter: drop-shadow(0 10px 14px #1f5fd455);
 }
 
 .taste-folder span {
-  margin-bottom: 18px;
-  border-radius: 999px;
-  padding: 6px 14px;
-  background: #ffffffb3;
-  backdrop-filter: blur(8px);
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18%;
+  font: 700 19px var(--taste-font);
+  letter-spacing: -0.4px;
+  color: white;
+  text-align: center;
+  text-shadow: 0 1px 2px #0d4fb399;
 }
 
 .taste-folder[data-filing='true'] img {
@@ -1209,7 +1278,6 @@
   from {
     translate: 52px 28px;
     scale: 0.94;
-    filter: brightness(0.97);
   }
 }
 
@@ -1313,4 +1381,51 @@
   .taste-sparkles path {
     animation: none !important;
   }
+}
+
+/* Where you are in the deck, and which way is which. */
+.taste-deck-count {
+  position: absolute;
+  left: 330px;
+  top: 236px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  font: 600 20px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+.taste-deck-count strong {
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: #ffffffc4;
+  color: var(--taste-ink);
+}
+
+/* Dragging a card stamps it with what letting go will do. */
+.taste-swipe-stamp {
+  position: absolute;
+  z-index: 3;
+  top: 120px;
+  padding: 10px 24px;
+  border: 6px solid;
+  border-radius: 18px;
+  background: #ffffffe6;
+  font:
+    400 56px 'Taste Pixelify Sans',
+    var(--taste-font);
+  pointer-events: none;
+}
+
+.taste-swipe-stamp[data-kind='save'] {
+  left: 90px;
+  rotate: -12deg;
+  color: #12b76a;
+}
+
+.taste-swipe-stamp[data-kind='pass'] {
+  right: 90px;
+  rotate: 12deg;
+  color: #f04438;
 }

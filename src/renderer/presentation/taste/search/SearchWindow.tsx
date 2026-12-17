@@ -1,5 +1,5 @@
-import { Minus, Search, X } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import { ArrowRight, Minus, Square, SquareCheck, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
 import { matchPlaces } from '../onboarding/places';
 import {
   LEVELS,
@@ -9,7 +9,10 @@ import {
   type SearchSpec,
   type WorkSetup,
 } from '../searchSetup';
-import '../profile/FilesWindow.css';
+import { JellyButton } from '../JellyButton';
+import { Companion } from '../companion/Companion';
+import { readHood } from '../companion/hoods';
+import magnifier from '../assets/magnifier.png';
 import './SearchWindow.css';
 
 const MAX_ROLES = 5;
@@ -127,6 +130,11 @@ function Toggles<T extends string>({
                 )
               }
             >
+              {on ? (
+                <SquareCheck aria-hidden="true" />
+              ) : (
+                <Square aria-hidden="true" />
+              )}
               {option}
             </button>
           );
@@ -136,10 +144,58 @@ function Toggles<T extends string>({
   );
 }
 
+/** Where the companion floats, in design pixels; she can be dragged. */
+const COMPANION_START = { x: 1340, y: 300 };
+
+/** The companion beside the window, with a word of encouragement. */
+function FloatingCompanion() {
+  const [at, setAt] = useState(COMPANION_START);
+  const [held, setHeld] = useState(false);
+  const grab = useRef<{ x: number; y: number; scale: number } | null>(null);
+
+  return (
+    <div
+      className="taste-find-buddy"
+      data-held={held || undefined}
+      style={{ left: at.x, top: at.y }}
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => {
+        const box = event.currentTarget.getBoundingClientRect();
+        const scale = box.width / event.currentTarget.offsetWidth || 1;
+        grab.current = {
+          x: event.clientX / scale - at.x,
+          y: event.clientY / scale - at.y,
+          scale,
+        };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setHeld(true);
+      }}
+      onPointerMove={(event) => {
+        const from = grab.current;
+        if (!from) return;
+        setAt({
+          x: event.clientX / from.scale - from.x,
+          y: event.clientY / from.scale - from.y,
+        });
+      }}
+      onPointerUp={() => {
+        grab.current = null;
+        setHeld(false);
+      }}
+      title="Drag me around"
+    >
+      <p className="taste-find-bubble">
+        {held ? 'Wheee! 🎈' : 'Make it work for you.'}
+      </p>
+      <Companion hood={readHood()} segment={held ? 'walk' : 'idle'} />
+    </div>
+  );
+}
+
 /**
- * "Find roles": an old-school search window over the deck, for changing
+ * "Find your next thing": a frosted window over the deck for changing
  * what the search looks for (roles, places, ways of working, levels) and
- * starting a fresh search.
+ * starting a fresh search, with the companion floating alongside.
  */
 export function SearchWindow({
   onClose,
@@ -150,16 +206,20 @@ export function SearchWindow({
   onSearched: () => void;
 }) {
   const [spec, setSpec] = useState<SearchSpec | null>(null);
+  const [saved, setSaved] = useState<SearchSpec | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let current = true;
+    const empty = { roles: [], levels: [], locations: [], setups: [] };
     readSearchSpec().then(
-      (loaded) => current && setSpec(loaded),
-      () =>
-        current &&
-        setSpec({ roles: [], levels: [], locations: [], setups: [] }),
+      (loaded) => {
+        if (!current) return;
+        setSpec(loaded);
+        setSaved(loaded);
+      },
+      () => current && setSpec(empty),
     );
     return () => {
       current = false;
@@ -197,110 +257,118 @@ export function SearchWindow({
   };
 
   return (
-    <div className="taste-files-backdrop" onClick={onClose}>
+    <div className="taste-find-backdrop" onClick={onClose}>
       <section
-        className="taste-xp taste-find"
+        className="taste-find"
         role="dialog"
         aria-modal="true"
         aria-label="Find roles"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <header className="taste-xp-title">
-          <span aria-hidden="true">🔎</span>
-          <h2>Find roles</h2>
-          <div className="taste-xp-window-buttons">
+        <header className="taste-find-title">
+          <h2>FIND / YOUR NEXT THING</h2>
+          <div className="taste-find-window-buttons">
             <button type="button" aria-label="Minimise" onClick={onClose}>
               <Minus aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              className="taste-xp-close"
-              aria-label="Close"
-              onClick={onClose}
-            >
+            <button type="button" aria-label="Close" onClick={onClose}>
               <X aria-hidden="true" />
             </button>
           </div>
         </header>
 
-        <div className="taste-find-body">
-          <aside className="taste-find-side" aria-hidden="true">
-            <span className="taste-find-dog">🐶</span>
-            <p>What are you looking for?</p>
-            <small>
-              Change anything, then hit Search. New roles land in your deck as
-              they’re found.
-            </small>
-          </aside>
+        {spec ? (
+          <form
+            className="taste-find-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void search();
+            }}
+          >
+            <div className="taste-find-search">
+              <h3>What are you looking for?</h3>
+              <div className="taste-find-searchbox">
+                <img src={magnifier} alt="" aria-hidden="true" />
+                <ChipField
+                  label="Roles"
+                  placeholder="A creative role… then Enter"
+                  values={spec.roles}
+                  max={MAX_ROLES}
+                  onChange={(roles) => change({ roles })}
+                />
+              </div>
+            </div>
 
-          {spec ? (
-            <form
-              className="taste-find-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void search();
-              }}
-            >
-              <ChipField
-                label="Roles"
-                placeholder="e.g. Product designer, then Enter"
-                values={spec.roles}
-                max={MAX_ROLES}
-                onChange={(roles) => change({ roles })}
-              />
-              <ChipField
-                label="Where"
-                placeholder="City, country or Remote"
-                values={spec.locations}
-                suggest={(query) =>
-                  matchPlaces(query).map((place) => place.name)
-                }
-                onChange={(locations) => change({ locations })}
-              />
-              <Toggles<WorkSetup>
-                label="Office setup"
-                options={WORK_SETUPS}
-                values={spec.setups}
-                onChange={(setups) => change({ setups })}
-              />
-              <Toggles
-                label="Level"
-                options={LEVELS}
-                values={spec.levels}
-                onChange={(levels) => change({ levels })}
-              />
-              <div className="taste-find-actions">
-                {status && (
+            <p className="taste-find-section">YOUR PREFERENCES</p>
+
+            <div className="taste-find-columns">
+              <div>
+                <ChipField
+                  label="Location"
+                  placeholder="City, country or Remote"
+                  values={spec.locations}
+                  suggest={(query) =>
+                    matchPlaces(query).map((place) => place.name)
+                  }
+                  onChange={(locations) => change({ locations })}
+                />
+                <Toggles
+                  label="Experience level"
+                  options={LEVELS}
+                  values={spec.levels}
+                  onChange={(levels) => change({ levels })}
+                />
+              </div>
+              <div>
+                <Toggles<WorkSetup>
+                  label="How you work"
+                  options={WORK_SETUPS}
+                  values={spec.setups}
+                  onChange={(setups) => change({ setups })}
+                />
+                <p className="taste-find-hint">Choose any that work for you.</p>
+              </div>
+            </div>
+
+            <footer className="taste-find-footer">
+              <div>
+                {status ? (
                   <p role="alert" className="taste-find-status">
                     {status}
                   </p>
+                ) : (
+                  <p className="taste-find-note">
+                    Your picks stay saved for next time.
+                  </p>
                 )}
-                <button type="button" onClick={onClose}>
-                  Cancel
-                </button>
                 <button
-                  type="submit"
-                  className="taste-find-go"
-                  disabled={saving}
+                  type="button"
+                  className="taste-find-reset"
+                  disabled={!saved}
+                  onClick={() => saved && setSpec(saved)}
                 >
-                  <Search aria-hidden="true" />
-                  {saving ? 'Searching…' : 'Search'}
+                  Reset
                 </button>
               </div>
-            </form>
-          ) : (
-            <p className="taste-xp-empty" role="status">
-              Loading your search…
-            </p>
-          )}
-        </div>
+              <JellyButton size="lg" type="submit" disabled={saving}>
+                {saving ? 'Saving…' : 'Find my thing'}
+                <ArrowRight aria-hidden="true" />
+              </JellyButton>
+            </footer>
+          </form>
+        ) : (
+          <p className="taste-find-loading" role="status">
+            Loading your search…
+          </p>
+        )}
       </section>
+      <FloatingCompanion />
     </div>
   );
 }
 
-/** The little search window icon that sits above the CV folder. */
+/** The magnifying glass that sits above the CV folder. */
 export function SearchLauncher({ onOpen }: { onOpen: () => void }) {
   return (
     <button
@@ -310,9 +378,8 @@ export function SearchLauncher({ onOpen }: { onOpen: () => void }) {
       aria-label="Find roles"
       title="Find roles"
     >
-      <span className="taste-find-launch-bar" aria-hidden="true" />
-      <Search aria-hidden="true" />
-      <span className="taste-find-launch-name">Search</span>
+      <img src={magnifier} alt="" aria-hidden="true" />
+      <span>Search</span>
     </button>
   );
 }

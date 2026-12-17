@@ -53,6 +53,10 @@ export function useDiscoveryDeck() {
   // A deck always opens straight onto the cards. Only after swiping
   // through every role does a fresh batch wait behind "Click to reveal".
   const swipedAll = useRef(false);
+  // Roles passed on by swiping on, so going back can undo the pass.
+  const passed = useRef(new Set<string>());
+  // How the current card arrived: up from the stack, or back off the pile.
+  const [arrival, setArrival] = useState<'front' | 'back'>('front');
 
   const load = useCallback(async () => {
     setState({ phase: 'loading', roles: [], index: 0 });
@@ -172,6 +176,7 @@ export function useDiscoveryDeck() {
         if (!alreadySaved)
           await decideReviewOpportunity(current.opportunityId, decision);
         if (decision === 'dismissed') setPassedCount((count) => count + 1);
+        setArrival('front');
         setState((deck) => {
           const index = deck.index + 1;
           if (index >= deck.roles.length) swipedAll.current = true;
@@ -195,6 +200,58 @@ export function useDiscoveryDeck() {
    * then the deck moves on. CV writing itself isn't built yet, so the
    * folder only holds the saved role for now.
    */
+  /** On to the next role; passes on this one unless it's bookmarked. */
+  const next = useCallback(async () => {
+    if (!current || busy) return;
+
+    const id = current.opportunityId;
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (!savedIds.has(id)) {
+        await decideReviewOpportunity(id, 'dismissed');
+        passed.current.add(id);
+        setPassedCount((count) => count + 1);
+      }
+      setArrival('front');
+      setState((deck) => {
+        const index = deck.index + 1;
+        if (index >= deck.roles.length) swipedAll.current = true;
+        return {
+          ...deck,
+          index,
+          phase: index >= deck.roles.length ? 'done' : 'deck',
+        };
+      });
+    } catch {
+      setNotice('That didn’t go through. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, [current, busy, savedIds]);
+
+  /** Back to the previous role, taking back the pass on it. */
+  const back = useCallback(async () => {
+    if (busy || state.index === 0) return;
+
+    const previous = state.roles[state.index - 1];
+    setBusy(true);
+    setNotice(null);
+    try {
+      if (passed.current.has(previous.opportunityId)) {
+        await decideReviewOpportunity(previous.opportunityId, 'new');
+        passed.current.delete(previous.opportunityId);
+        setPassedCount((count) => Math.max(0, count - 1));
+      }
+      setArrival('back');
+      setState((deck) => ({ ...deck, index: deck.index - 1, phase: 'deck' }));
+    } catch {
+      setNotice('Couldn’t go back to that role. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, state.index, state.roles]);
+
   const fileRole = useCallback(async () => {
     await decide('saved');
     setFiledCount((count) => count + 1);
@@ -219,6 +276,9 @@ export function useDiscoveryDeck() {
     notice,
     reveal,
     decide,
+    next,
+    back,
+    arrival,
     retry,
     skip,
     toggleSaved,

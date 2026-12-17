@@ -132,7 +132,11 @@ export function JobDiscovery() {
       saved={deck.saved}
       busy={deck.busy}
       notice={deck.notice}
-      onDecide={(decision) => void deck.decide(decision)}
+      onSwipe={(direction) =>
+        void (direction === 'next' ? deck.next() : deck.back())
+      }
+      canGoBack={deck.position > 0}
+      arrival={deck.arrival}
       onToggleSaved={() => void deck.toggleSaved()}
       onGenerateCv={() => void deck.fileRole()}
       filedCount={deck.filedCount}

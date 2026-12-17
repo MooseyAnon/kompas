@@ -17,14 +17,20 @@ import { FullRole } from './FullRole';
 import { RoleCardView } from './RoleCardView';
 import { SwipeHint, markSwipeHintSeen, swipeHintSeen } from './SwipeHint';
 import { roleCardOf } from './roleCard';
-import type { Decision } from './useDiscoveryDeck';
+/** Swiping moves through the deck: on to the next role, or back. */
+export type Direction = 'next' | 'back';
 
-/** How far a card must be dragged before letting go counts as a swipe. */
-const SWIPE_DISTANCE = 160;
+/** How far (in design pixels) a card must be dragged to count as a swipe. */
+const SWIPE_DISTANCE = 70;
+/** A quick flick counts too: pixels per millisecond, past a short drag. */
+const FLICK_SPEED = 0.45;
+const FLICK_DISTANCE = 24;
+/** Movement before a press on the card becomes a drag (not a click). */
+const DRAG_SLOP = 6;
 /** How long the card takes to fly off before the next one arrives. */
 const FLY_OFF_MS = 450;
-/** Far enough that a saved card leaves even the widest window. */
-const FLY_DISTANCE = 2600;
+/** Going back, the card slides right onto the stack behind. */
+const BACK_DISTANCE = 140;
 /** A passed card only slides out left, then tucks in behind. */
 const TUCK_DISTANCE = 520;
 /** How long "Generating" shows before the card is filed away. */
@@ -73,39 +79,93 @@ function CompanyMark({ name }: { name: string | null }) {
   );
 }
 
-function useSwipe(onSwipe: (decision: Decision) => void, disabled: boolean) {
+function useSwipe(
+  onSwipe: (direction: Direction) => void,
+  disabled: boolean,
+  canGoBack: boolean,
+) {
   const [offset, setOffset] = useState(0);
-  const [leaving, setLeaving] = useState<Decision | null>(null);
-  const start = useRef<number | null>(null);
+  const [leaving, setLeaving] = useState<Direction | null>(null);
+  // Where the press began, the stage's scale, and the last move (for speed).
+  const press = useRef<{
+    x: number;
+    y: number;
+    scale: number;
+    dragging: boolean;
+    lastX: number;
+    lastAt: number;
+    speed: number;
+  } | null>(null);
 
-  const fling = (decision: Decision) => {
-    setLeaving(decision);
+  const fling = (direction: Direction) => {
+    if (direction === 'back' && !canGoBack) {
+      setOffset(0);
+      return;
+    }
+    setLeaving(direction);
     window.setTimeout(() => {
-      onSwipe(decision);
+      onSwipe(direction);
       setLeaving(null);
       setOffset(0);
     }, FLY_OFF_MS);
   };
 
   const handlers = {
-    onPointerDown: (event: React.PointerEvent) => {
+    onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
       const target = event.target as HTMLElement;
-      const onTextOrButton = target.closest('button, p, li, h3, .taste-tag');
-      if (disabled || onTextOrButton) return;
-      start.current = event.clientX;
-      event.currentTarget.setPointerCapture(event.pointerId);
+      if (disabled || target.closest('button, a, input')) return;
+      const box = event.currentTarget.getBoundingClientRect();
+      press.current = {
+        x: event.clientX,
+        y: event.clientY,
+        scale: box.width / (event.currentTarget.offsetWidth || box.width) || 1,
+        dragging: false,
+        lastX: event.clientX,
+        lastAt: event.timeStamp,
+        speed: 0,
+      };
     },
-    onPointerMove: (event: React.PointerEvent) => {
-      if (start.current === null) return;
-      setOffset(event.clientX - start.current);
+    onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      const now = press.current;
+      if (!now) return;
+      const dx = event.clientX - now.x;
+      const dy = event.clientY - now.y;
+
+      // Only a sideways movement drags the card; up and down scrolls it.
+      if (!now.dragging) {
+        if (Math.abs(dy) > DRAG_SLOP && Math.abs(dy) > Math.abs(dx)) {
+          press.current = null;
+          return;
+        }
+        if (Math.abs(dx) < DRAG_SLOP) return;
+        now.dragging = true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        window.getSelection()?.removeAllRanges();
+      }
+
+      const elapsed = event.timeStamp - now.lastAt;
+      if (elapsed > 0) now.speed = (event.clientX - now.lastX) / elapsed;
+      now.lastX = event.clientX;
+      now.lastAt = event.timeStamp;
+      setOffset(dx / now.scale);
     },
     onPointerUp: () => {
-      if (start.current === null) return;
-      start.current = null;
+      const now = press.current;
+      press.current = null;
+      if (!now?.dragging) return;
 
-      if (offset > SWIPE_DISTANCE) fling('saved');
-      else if (offset < -SWIPE_DISTANCE) fling('dismissed');
+      const flicked =
+        Math.abs(now.speed) > FLICK_SPEED &&
+        Math.abs(offset) > FLICK_DISTANCE &&
+        Math.sign(now.speed) === Math.sign(offset);
+      if (offset < -SWIPE_DISTANCE || (flicked && offset < 0)) fling('next');
+      else if (offset > SWIPE_DISTANCE || (flicked && offset > 0))
+        fling('back');
       else setOffset(0);
+    },
+    onPointerCancel: () => {
+      press.current = null;
+      setOffset(0);
     },
   };
 
@@ -113,8 +173,9 @@ function useSwipe(onSwipe: (decision: Decision) => void, disabled: boolean) {
 }
 
 /**
- * One role at a time. Drag the card (or use the arrow keys) right to save
- * it, left to pass; the bookmark saves it too.
+ * One role at a time, like flicking through a pile: drag the card left
+ * (or press →) for the next role, which passes on this one unless it's
+ * bookmarked; drag right (or press ←) to bring the last one back.
  */
 export function RoleDeck({
   current,
@@ -124,7 +185,9 @@ export function RoleDeck({
   saved,
   busy,
   notice,
-  onDecide,
+  onSwipe,
+  canGoBack,
+  arrival = 'front',
   onToggleSaved,
   onGenerateCv,
   filedCount,
@@ -142,7 +205,12 @@ export function RoleDeck({
   saved: boolean;
   busy: boolean;
   notice: string | null;
-  onDecide: (decision: Decision) => void;
+  /** Next passes on the role (unless it's saved); back brings the last one
+   *  back off the pile. */
+  onSwipe: (direction: Direction) => void;
+  canGoBack: boolean;
+  /** Came back off the pile on the left, rather than up from the stack. */
+  arrival?: 'front' | 'back';
   onToggleSaved: () => void;
   onGenerateCv: () => void;
   filedCount: number;
@@ -163,7 +231,7 @@ export function RoleDeck({
     setHint(false);
   };
   const [cv, setCv] = useState<'idle' | 'generating' | 'filing'>('idle');
-  const swipe = useSwipe(onDecide, busy || !detail || cv !== 'idle');
+  const swipe = useSwipe(onSwipe, busy || !detail || cv !== 'idle', canGoBack);
   const slot = useRef<HTMLDivElement>(null);
   const folderImage = useRef<HTMLImageElement>(null);
   const [genie, setGenie] = useState<React.CSSProperties>({});
@@ -204,8 +272,8 @@ export function RoleDeck({
     const onKey = (event: KeyboardEvent) => {
       if (overlay || fullRole || busy || !detail || cv !== 'idle') return;
       if (hint) dismissHint();
-      if (event.key === 'ArrowRight') swipe.fling('saved');
-      if (event.key === 'ArrowLeft') swipe.fling('dismissed');
+      if (event.key === 'ArrowRight') swipe.fling('next');
+      if (event.key === 'ArrowLeft') swipe.fling('back');
     };
 
     window.addEventListener('keydown', onKey);
@@ -218,10 +286,10 @@ export function RoleDeck({
   const waitingStep = Math.min(90, WAITING_SPREAD / Math.max(waitingCount, 1));
   // While dragging, a stamp says what letting go will do.
   const pull = swipe.leaving
-    ? swipe.leaving === 'saved'
+    ? swipe.leaving === 'back'
       ? 1
       : -1
-    : Math.max(-1, Math.min(1, swipe.offset / SWIPE_DISTANCE));
+    : Math.max(-1, Math.min(canGoBack ? 1 : 0, swipe.offset / SWIPE_DISTANCE));
 
   const actionRail = (
     <div className="taste-action-rail">
@@ -263,33 +331,37 @@ export function RoleDeck({
         type="button"
         className="taste-visually-hidden"
         disabled={busy || !detail}
-        onClick={() => swipe.fling('dismissed')}
+        onClick={() => swipe.fling('next')}
       >
-        Pass on this role
+        Next role
       </button>
     </div>
   );
 
+  // Next: the card swings left onto the pile. Back: it slides right, back
+  // onto the stack, for the last one to come off the pile.
   const drift = swipe.leaving
-    ? swipe.leaving === 'saved'
-      ? FLY_DISTANCE
+    ? swipe.leaving === 'back'
+      ? BACK_DISTANCE
       : -TUCK_DISTANCE
     : swipe.offset;
   const passedShown = Math.min(doneCount, MAX_PASSED);
   // Passing swings the card out to the left and shrinks it, ready to tuck
   // in behind; saving flings it off to the right.
-  const tucking = swipe.leaving === 'dismissed';
+  const tucking = swipe.leaving === 'next';
+  const returning = swipe.leaving === 'back';
   const cardStyle = {
     ...genie,
     transform: tucking
       ? `translateX(${drift}px) rotate(-10deg) scale(0.92)`
-      : `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
+      : returning
+        ? `translate(${drift}px, 28px) rotate(3deg) scale(0.94)`
+        : `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
+    opacity: returning ? 0 : 1,
     transition:
       swipe.offset && !swipe.leaving
         ? 'none'
-        : tucking
-          ? `transform ${FLY_OFF_MS}ms cubic-bezier(0.45, 0, 0.3, 1)`
-          : `transform ${FLY_OFF_MS}ms cubic-bezier(0.5, 0, 0.75, 0.3)`,
+        : `transform ${FLY_OFF_MS}ms cubic-bezier(0.45, 0, 0.3, 1), opacity ${FLY_OFF_MS}ms ease-in`,
   };
 
   return (
@@ -371,18 +443,11 @@ export function RoleDeck({
           />
         ))}
 
-        <p className="taste-deck-count" aria-live="polite">
-          <span>← pass</span>
-          <strong>
-            {doneCount + 1} of {doneCount + 1 + remaining}
-          </strong>
-          <span>save →</span>
-        </p>
-
         <div
           ref={slot}
           className="taste-card-slot"
           data-demo={hint && card ? 'swipe' : undefined}
+          data-arrival={arrival}
           data-cv={cv}
           style={cardStyle}
           data-testid="taste-role-card"
@@ -391,11 +456,11 @@ export function RoleDeck({
           {pull !== 0 && (
             <span
               className="taste-swipe-stamp"
-              data-kind={pull > 0 ? 'save' : 'pass'}
+              data-kind={pull > 0 ? 'back' : 'next'}
               aria-hidden="true"
               style={{ opacity: Math.abs(pull) }}
             >
-              {pull > 0 ? 'SAVE ♥' : 'PASS ✕'}
+              {pull > 0 ? '↩ BACK' : 'NEXT →'}
             </span>
           )}
           {card ? (

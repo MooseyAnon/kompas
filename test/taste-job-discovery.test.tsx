@@ -253,17 +253,26 @@ describe('Taste job discovery', () => {
     expect(container.textContent).toContain('£26k');
     expect(container.textContent).toContain('Figma basics');
 
+    // → (or dragging left) moves on, passing on the role.
     await press('ArrowRight');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
     expect(container.textContent).not.toContain('Swipe left');
-
-    // The pile on the left counts the roles already swiped.
     expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
-    expect(container.textContent).toContain('2 of 2');
-    records.push(summary(4, 0.3), summary(5, 0.6), summary(6, 0.7));
+
+    // ← (or dragging right) brings it back and takes back the pass.
     await press('ArrowLeft');
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
+    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(0);
+    await press('ArrowLeft');
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
+
+    await press('ArrowRight');
+    records.push(summary(4, 0.3), summary(5, 0.6), summary(6, 0.7));
+    await press('ArrowRight');
     expect(decisions()).toEqual([
-      [id(2), 'saved'],
+      [id(2), 'dismissed'],
+      [id(2), 'new'],
+      [id(2), 'dismissed'],
       [id(1), 'dismissed'],
     ]);
     expect(container.textContent).toContain('We’ve picked +3 jobs for you');
@@ -278,11 +287,10 @@ describe('Taste job discovery', () => {
     expect(
       container.querySelector('.taste-match')?.hasAttribute('data-low'),
     ).toBe(false);
-    await press('ArrowLeft');
+    await press('ArrowRight');
     expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
-    expect(container.textContent).toContain('2 of 3');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 5');
-    await press('ArrowLeft');
+    await press('ArrowRight');
     expect(
       container.querySelector('.taste-match')?.getAttribute('data-low'),
     ).toBe('true');
@@ -401,7 +409,7 @@ describe('Taste search', () => {
     );
     await act(async () =>
       Array.from(finder.querySelectorAll('button'))
-        .find((b) => b.textContent === 'Search')!
+        .find((b) => b.textContent === 'Find my thing')!
         .click(),
     );
     const update = backend.mock.calls

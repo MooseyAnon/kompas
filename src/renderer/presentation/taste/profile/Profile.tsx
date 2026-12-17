@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronUp, Pencil, Settings } from 'lucide-react';
-import { createTarget } from '../../../api';
+import { ChevronDown, ChevronUp, Pencil, Settings, X } from 'lucide-react';
+import { createTarget, replaceConfirmedSkills } from '../../../api';
+import { QUOTES, quoteOfTheDay } from './quotes';
 import { Companion } from '../companion/Companion';
 import { readHood } from '../companion/hoods';
 import { aimSearch, startSearch } from '../searchSetup';
@@ -343,7 +344,8 @@ function Garden({ data, now }: { data: ProfileData; now: Date }) {
         <p className="taste-garden-mood">{gardenMood(garden.activeDays)}</p>
       )}
       <img className="taste-garden-coral" src={coral} alt="" />
-      <p className="taste-garden-foot">
+      <GardenQuote now={now} />
+      <p className="taste-visually-hidden">
         {garden.activeDays} DAY{garden.activeDays === 1 ? '' : 'S'} IN BLOOM
       </p>
       <div className="taste-garden-weekdays" aria-hidden="true">
@@ -651,36 +653,125 @@ function Files({ count, onOpen }: { count: number; onOpen: () => void }) {
   );
 }
 
-function Skills({ skills }: { skills: string[] }) {
+/** Today's pop-culture pep talk; click it for another. */
+function GardenQuote({ now }: { now: Date }) {
+  const [index, setIndex] = useState(() => quoteOfTheDay(now));
+  const quote = QUOTES[index];
+
+  return (
+    <button
+      type="button"
+      className="taste-garden-quote"
+      title="Another one"
+      onClick={() => setIndex((index + 1) % QUOTES.length)}
+    >
+      <q key={index}>{quote.text}</q>
+      <cite>{[quote.by, quote.from].filter(Boolean).join(', ')}</cite>
+    </button>
+  );
+}
+
+/** How long a removed skill takes to crumple away. */
+const CRINKLE_MS = 450;
+
+/**
+ * Skill stickers along the bottom. Hovering one shows an X that crumples
+ * it away; + turns into an empty white sticker to type a new skill into.
+ */
+function Skills({
+  skills,
+  onChanged,
+}: {
+  skills: string[];
+  onChanged: () => Promise<void>;
+}) {
+  const [shown, setShown] = useState(skills);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  useEffect(() => setShown(skills), [skills]);
+
+  const save = async (names: string[]) => {
+    setProblem(null);
+    try {
+      await replaceConfirmedSkills(names);
+      await onChanged();
+    } catch {
+      setProblem('That didn’t save. Try again?');
+      setShown(skills);
+    }
+  };
+
+  const remove = (skill: string) => {
+    setLeaving(skill);
+    window.setTimeout(() => {
+      const names = shown.filter((name) => name !== skill);
+      setShown(names);
+      setLeaving(null);
+      void save(names);
+    }, CRINKLE_MS);
+  };
+
+  const add = (text: string) => {
+    const name = text.trim();
+    setAdding(false);
+    if (!name) return;
+    if (shown.some((skill) => skill.toLowerCase() === name.toLowerCase()))
+      return;
+    const names = [...shown, name];
+    setShown(names);
+    void save(names);
+  };
+
   return (
     <ul className="taste-skills" aria-label="Your skills">
-      {skills.map((skill, index) => {
+      {shown.map((skill, index) => {
         const icon = STICKER_ICONS[index % STICKER_ICONS.length];
         return (
-          <li key={skill}>
+          <li key={skill} data-leaving={leaving === skill || undefined}>
             {icon && <img src={icon} alt="" />}
             {skill.toUpperCase()}
+            <button
+              type="button"
+              className="taste-skills-remove"
+              aria-label={`Remove ${skill}`}
+              onClick={() => remove(skill)}
+            >
+              <X aria-hidden="true" />
+            </button>
           </li>
         );
       })}
-      <li className="taste-skills-square">
-        <button
-          type="button"
-          aria-label="Edit your skills"
-          onClick={() => openClassic('profile')}
-        >
-          <Pencil aria-hidden="true" />
-        </button>
-      </li>
-      <li className="taste-skills-square">
-        <button
-          type="button"
-          aria-label="Add a skill"
-          onClick={() => openClassic('profile')}
-        >
-          +
-        </button>
-      </li>
+      {adding ? (
+        <li className="taste-skills-new">
+          <input
+            aria-label="New skill"
+            maxLength={60}
+            autoFocus
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') add(event.currentTarget.value);
+              if (event.key === 'Escape') setAdding(false);
+            }}
+            onBlur={(event) => add(event.currentTarget.value)}
+          />
+        </li>
+      ) : (
+        <li className="taste-skills-square">
+          <button
+            type="button"
+            aria-label="Add a skill"
+            onClick={() => setAdding(true)}
+          >
+            +
+          </button>
+        </li>
+      )}
+      {problem && (
+        <li className="taste-skills-problem" role="alert">
+          {problem}
+        </li>
+      )}
     </ul>
   );
 }
@@ -708,7 +799,7 @@ export function Profile() {
       docked={
         data && !failed ? (
           <div className="taste-skills-dock">
-            <Skills skills={data.skills} />
+            <Skills skills={data.skills} onChanged={reload} />
           </div>
         ) : undefined
       }

@@ -273,20 +273,55 @@
 
 .taste-garden-coral {
   position: absolute;
-  left: 90.6px;
-  top: 103.5px;
-  width: 69.4px;
-  height: 67.1px;
+  left: 20px;
+  top: 92px;
+  width: 44px;
+  height: 42.5px;
 }
 
-.taste-garden-foot {
+/* Today's quote, under the mood line. */
+.taste-garden-quote {
   position: absolute;
-  left: 0;
-  top: 189.4px;
-  width: 250px;
+  left: 14px;
+  top: 138px;
+  width: 232px;
+  height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
   color: #e6e6df;
-  font: 400 15.3px var(--pixel);
-  text-align: center;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taste-garden-quote q {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font: 500 12.6px/1.3 var(--taste-font);
+  animation: taste-quote-in 0.4s ease-out;
+}
+
+.taste-garden-quote cite {
+  overflow: hidden;
+  font: 400 10.4px var(--pixel);
+  font-style: normal;
+  letter-spacing: 0.3px;
+  color: #7fd3c4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes taste-quote-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
 }
 
 .taste-garden-weekdays,
@@ -1042,11 +1077,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 178px;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
-  overflow: hidden;
+  padding-top: 14px;
 }
 
 .taste-skills li {
@@ -1122,4 +1156,115 @@
 .taste-docked:has(> .taste-skills-dock) {
   bottom: 18px;
   transform: translateX(-50%) scale(var(--taste-scale, 1));
+}
+
+/* Hover a skill for an X; removing it crumples it up and away. */
+.taste-skills li {
+  position: relative;
+}
+
+.taste-skills-remove {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  display: grid;
+  place-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #f04438;
+  color: white;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 0.15s,
+    scale 0.15s;
+  cursor: pointer;
+}
+
+.taste-skills-remove svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 3.5;
+}
+
+.taste-skills li:hover .taste-skills-remove,
+.taste-skills-remove:focus-visible {
+  opacity: 1;
+  scale: 1;
+}
+
+.taste-skills li[data-leaving] {
+  animation: taste-crinkle 0.45s ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes taste-crinkle {
+  0% {
+    scale: 1;
+    rotate: 0deg;
+  }
+  30% {
+    scale: 0.92 0.78;
+    rotate: -6deg;
+    clip-path: polygon(
+      0 4%,
+      18% 0,
+      40% 9%,
+      63% 1%,
+      100% 6%,
+      96% 47%,
+      100% 94%,
+      72% 100%,
+      45% 90%,
+      20% 100%,
+      0 92%,
+      5% 50%
+    );
+  }
+  65% {
+    scale: 0.45 0.4;
+    rotate: 14deg;
+    opacity: 0.9;
+    clip-path: polygon(
+      10% 20%,
+      30% 5%,
+      55% 22%,
+      80% 8%,
+      92% 40%,
+      82% 70%,
+      95% 90%,
+      60% 82%,
+      40% 96%,
+      15% 80%,
+      4% 55%,
+      20% 40%
+    );
+  }
+  100% {
+    scale: 0.05;
+    rotate: 40deg;
+    opacity: 0;
+    translate: 0 40px;
+  }
+}
+
+/* A new, empty white sticker to type a skill into. */
+.taste-skills-new input {
+  width: 320px;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 400 56.5px var(--pixel);
+  text-transform: uppercase;
+  animation: taste-profile-pop 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+}
+
+.taste-skills-problem {
+  background: #fff1f0 !important;
+  color: #b42318 !important;
+  font-size: 24px !important;
 }

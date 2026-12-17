@@ -1383,26 +1383,6 @@
   }
 }
 
-/* Where you are in the deck, and which way is which. */
-.taste-deck-count {
-  position: absolute;
-  left: 330px;
-  top: 236px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin: 0;
-  font: 600 20px var(--taste-font);
-  color: var(--taste-ink-soft);
-}
-
-.taste-deck-count strong {
-  padding: 4px 14px;
-  border-radius: 999px;
-  background: #ffffffc4;
-  color: var(--taste-ink);
-}
-
 /* Dragging a card stamps it with what letting go will do. */
 .taste-swipe-stamp {
   position: absolute;
@@ -1418,14 +1398,38 @@
   pointer-events: none;
 }
 
-.taste-swipe-stamp[data-kind='save'] {
+.taste-swipe-stamp[data-kind='back'] {
   left: 90px;
   rotate: -12deg;
-  color: #12b76a;
+  color: #f36fae;
 }
 
-.taste-swipe-stamp[data-kind='pass'] {
+.taste-swipe-stamp[data-kind='next'] {
   right: 90px;
   rotate: 12deg;
-  color: #f04438;
+  color: #0565f7;
+}
+
+/* Brought back off the pile: it comes in from the left. */
+.taste-card-slot[data-arrival='back'] {
+  animation: taste-card-return 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.05);
+}
+
+@keyframes taste-card-return {
+  from {
+    translate: -480px 0;
+    rotate: -10deg;
+    scale: 0.92;
+  }
+}
+
+/* The whole card can be dragged, so its words aren't selectable here
+   (the full listing is). */
+.taste-role-card,
+.taste-role-card p,
+.taste-role-card li,
+.taste-role-card h3,
+.taste-role-card .taste-tag {
+  user-select: none;
+  cursor: inherit;
 }

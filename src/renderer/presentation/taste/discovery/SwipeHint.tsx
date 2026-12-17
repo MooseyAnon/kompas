@@ -28,7 +28,8 @@ export function SwipeHint({ onDismiss }: { onDismiss: () => void }) {
   return (
     <div className="taste-swipe-hint">
       <p className="taste-swipe-hint-label" role="status">
-        <strong>Swipe left</strong> to skip · <strong>right</strong> to save
+        <strong>Swipe left</strong> for the next role · <strong>right</strong>{' '}
+        to go back
         <button type="button" onClick={onDismiss}>
           Got it
         </button>

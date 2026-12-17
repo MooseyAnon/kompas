@@ -261,6 +261,7 @@ describe('Taste profile with nothing sent yet', () => {
   let backend: ReturnType<typeof vi.fn>;
   let targets: { id: string; roleTitle: string }[];
   let documents: { id: string; [key: string]: unknown }[];
+  let skills: string[];
   const created = new Date(2026, 0, 1).toISOString();
 
   beforeEach(() => {
@@ -321,7 +322,11 @@ describe('Taste profile with nothing sent yet', () => {
           targets.push({ id: id(20), roleTitle: String(payload.roleTitle) });
           return ok({ item: target(20, String(payload.roleTitle)) });
         }
-        if (action === 'skills.list') return ok({ names: [] });
+        if (action === 'skills.list') return ok({ names: skills });
+        if (action === 'skills.replace') {
+          skills = payload.names as string[];
+          return ok({ names: skills });
+        }
         if (module === 'documents' && action === 'list')
           return ok({ items: documents });
         if (module === 'documents' && action === 'remove') {
@@ -340,6 +345,7 @@ describe('Taste profile with nothing sent yet', () => {
         };
       },
     );
+    skills = ['Figma', 'AI'];
     documents = [
       {
         id: id(40),
@@ -372,6 +378,48 @@ describe('Taste profile with nothing sent yet', () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+  });
+
+  it('removes a skill with a crinkle and adds one by typing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const { Profile } =
+      await import('../src/renderer/presentation/taste/profile/Profile');
+    await act(async () => root.render(<Profile />));
+
+    const quote = container.querySelector('.taste-garden-quote')!;
+    const first = quote.textContent;
+    await act(async () => (quote as HTMLButtonElement).click());
+    expect(quote.textContent).not.toBe(first);
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Remove Figma"]')!
+        .click(),
+    );
+    expect(
+      container.querySelector('.taste-skills li[data-leaving]')?.textContent,
+    ).toContain('FIGMA');
+    await act(async () => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(skills).toEqual(['AI']);
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Add a skill"]')!
+        .click(),
+    );
+    const input = container.querySelector<HTMLInputElement>(
+      'input[aria-label="New skill"]',
+    )!;
+    await act(async () => {
+      input.value = 'Motion design';
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    expect(skills).toEqual(['AI', 'Motion design']);
+    vi.useRealTimers();
   });
 
   it('opens your files as a little explorer: edit opens, delete asks first', async () => {

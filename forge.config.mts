@@ -111,10 +111,24 @@ const config: ForgeConfig = {
       );
     },
     postPackage: async (_config, result) => {
-      if (release) {
-        for (const output of result.outputPaths) {
-          verifyAppleArtifact(path.join(output, 'Kompas.app'), 'app');
+      for (const output of result.outputPaths) {
+        const bundle = path.join(output, 'Kompas.app');
+        if (release) {
+          verifyAppleArtifact(bundle, 'app');
+        } else {
+          // Bundle customization and fuse changes invalidate Electron's shipped
+          // signature. macOS Keychain requires the final local bundle to be valid.
+          execFileSync('codesign', [
+            '--force',
+            '--deep',
+            '--sign',
+            '-',
+            bundle,
+          ]);
+          execFileSync('codesign', ['--verify', '--deep', '--strict', bundle]);
         }
+      }
+      if (release) {
         verifiedReleasePackage = true;
       }
     },

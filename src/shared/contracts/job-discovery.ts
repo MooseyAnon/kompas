@@ -803,3 +803,16 @@ export const skillQuestionOutput = z.strictObject({
     .nullable(),
 });
 export type SkillQuestionOutput = z.infer<typeof skillQuestionOutput>;
+
+// --- roles.suggest ----------------------------------------------------------
+
+/** Roles that might suit the person, read from their CV. */
+export const roleSuggestInput = z.strictObject({}).optional();
+export const roleSuggestOutput = z.strictObject({
+  roles: z.array(z.string().min(1).max(80)).max(8),
+  /** False while there's no read CV yet (the app shows its own ideas). */
+  fromCv: z.boolean(),
+  /** A CV is still being read: worth asking again shortly. */
+  reading: z.boolean(),
+});
+export type RoleSuggestOutput = z.infer<typeof roleSuggestOutput>;

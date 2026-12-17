@@ -56,6 +56,7 @@ import { CvsRepository } from '../modules/cvs/cvs.repository';
 import { CvsService } from '../modules/cvs/cvs.service';
 import { createCvsModule } from '../modules/cvs/cvs.module';
 import { SkillQuestionService } from '../modules/job-discovery/skill-questions';
+import { RoleSuggestService } from '../modules/job-discovery/role-suggestions';
 import type { WebService } from '../modules/web/web.service';
 import type { AtsTransport } from '../modules/job-discovery/ats-transport';
 import { TranscriptionRepository } from '../modules/audio/stt/transcription.repository';
@@ -375,6 +376,10 @@ function registerDiscoveryModule(
         services.inference?.service,
       ),
       new SkillQuestionService(services.inference?.service),
+      new RoleSuggestService(
+        { imports: () => new CvImportsRepository(storage.db).list() },
+        services.inference?.service,
+      ),
     ),
   );
 }

@@ -82,6 +82,38 @@
   border-radius: 26px 26px 8px 26px;
 }
 
+/* The tail, so each bubble comes from Kopi: down-left, down-right, or
+   out of the left side when Kopi stands beside it. */
+.taste-ob-bubble::after {
+  content: '';
+  position: absolute;
+  left: 22px;
+  bottom: -17px;
+  width: 30px;
+  height: 20px;
+  background: #fbf8ef;
+  clip-path: polygon(0 0, 100% 0, 8% 100%);
+}
+
+.taste-ob-bubble[data-tail='right']::after {
+  left: auto;
+  right: 22px;
+  clip-path: polygon(0 0, 100% 0, 92% 100%);
+}
+
+.taste-ob-bubble[data-tail='side'] {
+  border-radius: 8px 26px 26px 26px;
+}
+
+.taste-ob-bubble[data-tail='side']::after {
+  left: -17px;
+  top: 14px;
+  bottom: auto;
+  width: 20px;
+  height: 28px;
+  clip-path: polygon(100% 0, 100% 100%, 0 20%);
+}
+
 @keyframes taste-ob-bubble-pop {
   from {
     opacity: 0;
@@ -676,7 +708,7 @@
 .taste-ob-brain-kopi {
   position: absolute;
   left: 420px;
-  top: 92px;
+  top: 40px;
   width: 160px;
   height: 260px;
   rotate: -4deg;
@@ -691,7 +723,7 @@
 
 .taste-ob-brain-bubble {
   left: 586px;
-  top: 128px;
+  top: 70px;
   width: 246px;
   min-height: 82px;
 }
@@ -703,9 +735,9 @@
 }
 
 .taste-ob-card-back {
-  top: 283px;
-  width: 595px;
-  height: 357px;
+  top: 244px;
+  width: 615px;
+  height: 412px;
   margin-left: -322px;
   background: #e9eefc;
   box-shadow: 0 2px 16px #42679b2b;
@@ -713,9 +745,9 @@
 }
 
 .taste-ob-card-middle {
-  top: 276px;
-  width: 604px;
-  height: 375px;
+  top: 238px;
+  width: 624px;
+  height: 430px;
   margin-left: -295px;
   background: linear-gradient(#f8faff, #d5e5f7);
   box-shadow: 0 2px 14px #42679b1f;
@@ -732,15 +764,35 @@
 }
 
 .taste-ob-brain-card {
-  left: 319px;
-  top: 293px;
-  width: 610px;
-  height: 372px;
+  left: 309px;
+  top: 252px;
+  width: 630px;
+  height: 428px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding-top: 25px;
+  padding: 34px 48px 30px;
   text-align: center;
+}
+
+/* What to download, and what the check found. */
+.taste-ob-need {
+  margin-top: 14px;
+  color: var(--ob-soft);
+  font: 400 12.5px/1.5 var(--taste-font);
+}
+
+.taste-ob-need strong {
+  color: var(--ob-text);
+}
+
+.taste-ob-found {
+  margin-top: 12px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #12b76a1f;
+  color: #027a48;
+  font: 600 12.5px var(--taste-font);
 }
 
 .taste-ob-brain-card h2 {
@@ -865,7 +917,7 @@
   position: absolute;
   left: 0;
   right: 0;
-  top: 681px;
+  top: 692px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1030,9 +1082,9 @@
   align-items: center;
   gap: 8px;
   padding: 6px;
-  border: 1.2px solid #788b9d;
+  border: 1.2px solid #ffffffe6;
   border-radius: 42px;
-  background: linear-gradient(#fafdff, #a2b6c9);
+  background: linear-gradient(#fafdffcc, #c7d6ecb3);
   box-shadow:
     0 4px 8px #42679b33,
     inset 0 0 0 2px #ffffffe6;
@@ -1043,24 +1095,20 @@
   position: absolute;
   inset: 6px;
   border-radius: 40px;
-  background: linear-gradient(#fe607e, #eb4c70);
-}
-
-.taste-ob-input[data-tone='green']::before {
-  background: linear-gradient(#5fd38a, #2fb067);
+  background: linear-gradient(#ffffffb3, #e4ecfb99);
 }
 
 .taste-ob-input input {
   position: relative;
   flex: 1;
   height: 59.6px;
-  margin-left: 7px;
+  margin: 0 4px;
   box-sizing: border-box;
-  padding: 0 20px;
+  padding: 0 24px;
   border: 0;
   border-radius: 32px;
   outline: none;
-  background: #fbf8ef;
+  background: #ffffff;
   color: var(--ob-text);
   font: 400 17px var(--taste-font);
 }
@@ -1167,16 +1215,30 @@
 }
 
 .taste-ob-ideas button[aria-pressed='true'] {
-  border-color: #eff7ffd9;
-  background: linear-gradient(#51a6fa, #225fd9);
+  border-color: #85ccffc7;
+  background: linear-gradient(#1a9bfd 0%, #0087f6 24%, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -2px 5px #0562da75,
+    inset 0 2px 6px #b7e5ffdb;
   color: white;
 }
 
-.taste-ob-answer > .taste-ob-link {
+.taste-ob-ideas-note {
   position: absolute;
-  left: 50%;
-  top: 520px;
-  translate: -50% 0;
+  left: 0;
+  right: 0;
+  top: 382px;
+  color: var(--ob-soft);
+  font: 500 12.5px var(--taste-font);
+  text-align: center;
+}
+
+.taste-ob-answer .taste-ob-ideas {
+  top: 410px;
+}
+
+.taste-ob-answer-actions {
+  top: 590px;
 }
 
 /* ---------- Level badges: stickers in a row; pick several ---------- */
@@ -1405,8 +1467,12 @@
   top: 214px;
 }
 
+.taste-ob-look .taste-hoods {
+  top: 196px;
+}
+
 .taste-ob-look .taste-ob-actions {
-  top: 662px;
+  top: 668px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1422,4 +1488,81 @@
 .taste-ob-intro-pointing > .taste-companion {
   width: 100%;
   height: 100%;
+}
+
+/* After a CV is in: replace it from the card, carry on from the page. */
+.taste-ob-replace {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0565f7;
+}
+
+.taste-ob-cv-actions {
+  top: 610px;
+}
+
+/* "No clue yet" is a real answer, so it reads like one. */
+.taste-ob-level .taste-ob-link {
+  font-size: 15px;
+}
+
+/* ---------- Finale: the new ID card drops in on its strap ---------- */
+.taste-ob-finale {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+
+/* The Profile ID card, drawn on Profile's 1728 × 1117 board, scaled and
+   centred here. */
+.taste-ob-finale-board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1728px;
+  height: 1117px;
+  transform: translate(-110px, 6px) scale(0.85);
+  transform-origin: 0 0;
+}
+
+/* A bouncier drop than on Profile: the strap swings a few times. */
+.taste-ob-finale .taste-id {
+  animation: taste-ob-id-drop 1.6s cubic-bezier(0.25, 1, 0.4, 1) 0.1s both;
+}
+
+@keyframes taste-ob-id-drop {
+  0% {
+    translate: 0 -900px;
+    rotate: 0deg;
+  }
+  40% {
+    translate: 0 30px;
+    rotate: 6deg;
+  }
+  55% {
+    translate: 0 -12px;
+    rotate: -5deg;
+  }
+  70% {
+    translate: 0 6px;
+    rotate: 3deg;
+  }
+  85% {
+    translate: 0 0;
+    rotate: -1.2deg;
+  }
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+.taste-ob-finale-line {
+  position: absolute;
+  right: 120px;
+  top: 330px;
+  color: var(--ob-ink);
+  font: 800 44px var(--taste-font);
+  letter-spacing: -2px;
+  animation: taste-ob-bubble-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 1.2s both;
 }

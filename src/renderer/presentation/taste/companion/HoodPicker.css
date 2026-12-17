@@ -196,29 +196,6 @@
   outline: 3px solid var(--taste-blue, #0565f7);
 }
 
-.taste-hoods-dots {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -18px;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.taste-hoods-dots li {
-  width: 8px;
-  height: 8px;
-  background: #ffffffb3;
-}
-
-.taste-hoods-dots li[data-on] {
-  background: #b8860b;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .taste-hoods-card,
   .taste-hoods-look[aria-label] {

@@ -393,7 +393,7 @@ function Garden({ data, now }: { data: ProfileData; now: Date }) {
 }
 
 /** The lanyard ID card, which drops in when Profile opens. */
-function IdCard({ data, now }: { data: ProfileData; now: Date }) {
+export function IdCard({ data, now }: { data: ProfileData; now: Date }) {
   const { profile, targets, applications } = data;
   const name = profile.displayName.trim() || 'You';
   const dreamJob = targets[0]?.roleTitle ?? profile.currentRole ?? '—';

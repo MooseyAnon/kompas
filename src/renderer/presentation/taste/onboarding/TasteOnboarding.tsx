@@ -1,4 +1,4 @@
-import { ArrowUpRight, Check, Copy, FileText } from 'lucide-react';
+import { Check, Copy, FileText } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { DocumentsImportOutput } from '../../../../shared/contracts/documents';
 import {
@@ -8,6 +8,7 @@ import {
   importDroppedDocument,
   listTargets,
   startCvImport,
+  suggestRoles,
   updateProfile,
 } from '../../../api';
 import { Companion } from '../companion/Companion';
@@ -18,8 +19,14 @@ import { aimSearch, LEVELS, startSearch } from '../searchSetup';
 import { Sky } from '../Sky';
 import { Stage } from '../Stage';
 import wordmark from './assets/kopi-wordmark.png';
-import { connectBrain, machineHints, type BrainState } from './brain';
+import {
+  connectBrain,
+  machineHints,
+  MODEL_SIZES,
+  type BrainState,
+} from './brain';
 import { matchPlaces, type Place } from './places';
+import { Finale } from './Finale';
 import { Intro } from './Intro';
 import '../fonts.css';
 import '../TasteShell.css';
@@ -58,6 +65,47 @@ export type Answers = {
   hood: HoodId;
 };
 
+/** How often to ask for CV-based roles while the CV is being read. */
+const ROLES_POLL_MS = 3000;
+const ROLES_POLL_LIMIT = 40;
+
+/**
+ * Roles suggested from the CV they just added, asked for while the role
+ * step is open, and again while the CV is still being read.
+ */
+function useCvRoles(active: boolean) {
+  const [result, setResult] = useState({
+    roles: [] as string[],
+    reading: false,
+  });
+
+  useEffect(() => {
+    if (!active) return;
+    let stopped = false;
+    let tries = 0;
+    let timer = 0;
+    const ask = async () => {
+      tries += 1;
+      try {
+        const answer = await suggestRoles();
+        if (stopped) return;
+        setResult({ roles: answer.roles, reading: answer.reading });
+        if (answer.reading && tries < ROLES_POLL_LIMIT)
+          timer = window.setTimeout(() => void ask(), ROLES_POLL_MS);
+      } catch {
+        // No suggestions; the app's own ideas stay.
+      }
+    };
+    void ask();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, [active]);
+
+  return result;
+}
+
 /** Kopi's speech bubble; the tail points at Kopi. */
 function Bubble({
   children,
@@ -66,7 +114,7 @@ function Bubble({
   style,
 }: {
   children: React.ReactNode;
-  tail?: 'left' | 'right';
+  tail?: 'left' | 'right' | 'side';
   className?: string;
   style?: React.CSSProperties;
 }) {
@@ -119,6 +167,10 @@ function BrainStep({ onNext }: { onNext: () => void }) {
   const [windows, setWindows] = useState(false);
   const [model, setModel] = useState('qwen3.5:4b');
   const [state, setState] = useState<BrainState | 'idle' | 'checking'>('idle');
+  const [found, setFound] = useState<{
+    version: string | null;
+    installed: string[];
+  }>({ version: null, installed: [] });
 
   useEffect(() => {
     void machineHints().then((hints) => {
@@ -127,11 +179,16 @@ function BrainStep({ onNext }: { onNext: () => void }) {
     });
   }, []);
 
-  const check = async () => {
+  const check = async (useAnyway = false) => {
     setState('checking');
-    const next = await connectBrain(model).catch(() => 'no-ollama' as const);
-    setState(next);
-    if (next === 'ready') window.setTimeout(onNext, 900);
+    const result = await connectBrain(model, useAnyway).catch(() => ({
+      state: 'no-ollama' as const,
+      version: null,
+      installed: [],
+    }));
+    setFound(result);
+    setState(result.state);
+    if (result.state === 'ready') window.setTimeout(onNext, 1200);
   };
 
   const line = {
@@ -144,7 +201,8 @@ function BrainStep({ onNext }: { onNext: () => void }) {
     ),
     checking: 'Hmm, lemme look… 👀',
     'no-ollama': 'Can’t find Ollama yet 🥲 Is it installed and open?',
-    'no-model': 'Ollama’s here! Now grab the model with the last command 🧠',
+    'no-model': `Ollama’s here! Now grab ${model} with the last command 🧠`,
+    'wrong-model': `I see other models, but I work best with ${model} 🧠`,
     ready: 'Brain connected. I feel smarter already 🤓',
   }[state];
 
@@ -178,7 +236,9 @@ function BrainStep({ onNext }: { onNext: () => void }) {
       ))}
 
       <Companion hood={DEFAULT_HOOD} className="taste-ob-brain-kopi" />
-      <Bubble className="taste-ob-brain-bubble">{line}</Bubble>
+      <Bubble tail="side" className="taste-ob-brain-bubble">
+        {line}
+      </Bubble>
 
       <div className="taste-ob-cards" aria-hidden="true">
         <span className="taste-ob-card-back" />
@@ -232,12 +292,26 @@ function BrainStep({ onNext }: { onNext: () => void }) {
             </>
           )}
         </ol>
+        <p className="taste-ob-need">
+          You’ll need <strong>Ollama</strong> (the latest from ollama.com) and
+          the <strong>{model}</strong> model, {MODEL_SIZES[model] ?? 'a few GB'}
+        </p>
         <div className="taste-ob-commands">
           {!windows && (
             <CopyLine command="curl -fsSL https://ollama.com/install.sh | sh" />
           )}
           <CopyLine command={`ollama pull ${model}`} />
         </div>
+        {found.version && state !== 'no-ollama' && (
+          <p className="taste-ob-found" role="status">
+            ✓ Ollama {found.version}
+            {state === 'ready'
+              ? ` · ${model} ready`
+              : state === 'no-model'
+                ? ` · ${model} not downloaded yet`
+                : ''}
+          </p>
+        )}
       </section>
 
       <div className="taste-ob-brain-actions">
@@ -246,9 +320,24 @@ function BrainStep({ onNext }: { onNext: () => void }) {
           disabled={state === 'checking' || state === 'ready'}
           onClick={() => void check()}
         >
-          {state === 'checking' ? 'Checking…' : 'All set'}
+          {state === 'checking'
+            ? 'Checking…'
+            : state === 'idle'
+              ? 'Continue'
+              : 'Check again'}
         </JellyButton>
-        {(state === 'no-ollama' || state === 'no-model') && (
+        {state === 'wrong-model' && found.installed[0] && (
+          <button
+            type="button"
+            className="taste-ob-link"
+            onClick={() => void check(true)}
+          >
+            Use {found.installed[0]} anyway
+          </button>
+        )}
+        {(state === 'no-ollama' ||
+          state === 'no-model' ||
+          state === 'wrong-model') && (
           <button type="button" className="taste-ob-link" onClick={onNext}>
             Skip for now, I’ll do it later
           </button>
@@ -345,20 +434,31 @@ function CvStep({ onNext }: { onNext: () => void }) {
           {file ? 'READING IN THE BACKGROUND' : 'PDF OR WORD'}
         </p>
         {file ? (
-          <JellyButton size="sm" onClick={onNext}>
-            Keep going
-          </JellyButton>
-        ) : (
-          <JellyButton
-            size="sm"
+          <button
+            type="button"
+            className="taste-ob-link taste-ob-replace"
             disabled={busy}
             onClick={() => void take(() => importDocument('cv'))}
           >
-            {busy ? 'Adding…' : 'Add your CV'}
+            Replace
+          </button>
+        ) : (
+          <JellyButton
+            size="sm"
+            onClick={() => !busy && void take(() => importDocument('cv'))}
+          >
+            Add your CV
           </JellyButton>
         )}
       </section>
 
+      {file && (
+        <div className="taste-ob-actions taste-ob-cv-actions">
+          <JellyButton size="lg" onClick={onNext}>
+            Continue
+          </JellyButton>
+        </div>
+      )}
       {!file && (
         <button
           type="button"
@@ -387,6 +487,7 @@ function PickManyStep({
   bubble,
   skipLabel,
   suggest,
+  ideasNote,
   onChange,
   onNext,
 }: {
@@ -399,6 +500,8 @@ function PickManyStep({
   bubble: string;
   skipLabel: string;
   suggest?: (query: string) => Place[];
+  /** A line about where the ideas came from (e.g. "From your CV ✨"). */
+  ideasNote?: string | null;
   onChange: (values: string[]) => void;
   onNext: (values: string[]) => void;
 }) {
@@ -442,17 +545,12 @@ function PickManyStep({
       <form
         className="taste-ob-input"
         data-tone={tone}
-        onSubmit={(event) => {
-          event.preventDefault();
-          const typed = matches[highlight]?.name ?? text;
-          const next = typed.trim() ? add(typed) : values;
-          if (next.length) onNext(next);
-        }}
+        onSubmit={(event) => event.preventDefault()}
       >
         <input
           ref={input}
           value={text}
-          placeholder={values.length ? 'Add another…' : placeholder}
+          placeholder={placeholder}
           maxLength={120}
           aria-label={title}
           role={suggest ? 'combobox' : undefined}
@@ -471,21 +569,14 @@ function PickManyStep({
               event.preventDefault();
               setHighlight((highlight - 1 + matches.length) % matches.length);
             }
-            // Enter adds what's typed (or the highlighted place); the arrow
-            // button moves on.
+            // Enter turns what's typed (or the highlighted place) into a
+            // selected badge; Continue moves on.
             if (event.key === 'Enter') {
               event.preventDefault();
               add(matches[highlight]?.name ?? text);
             }
           }}
         />
-        <button
-          type="submit"
-          aria-label="Continue"
-          disabled={!values.length && !text.trim()}
-        >
-          <ArrowUpRight aria-hidden="true" />
-        </button>
         {matches.length > 0 && (
           <ul
             id="taste-ob-suggestions"
@@ -518,18 +609,32 @@ function PickManyStep({
             aria-pressed={has(chip)}
             onClick={() => toggle(chip)}
           >
-            {has(chip) && <Check aria-hidden="true" />}
             {chip.toUpperCase()}
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        className="taste-ob-link"
-        onClick={() => onNext(values)}
-      >
-        {values.length ? 'That’s it for now' : skipLabel}
-      </button>
+      {ideasNote && <p className="taste-ob-ideas-note">{ideasNote}</p>}
+      <div className="taste-ob-actions taste-ob-answer-actions">
+        <JellyButton
+          size="lg"
+          disabled={!values.length && !text.trim()}
+          onClick={() => {
+            const typed = matches[highlight]?.name ?? text;
+            onNext(typed.trim() ? add(typed) : values);
+          }}
+        >
+          Continue
+        </JellyButton>
+        {!values.length && (
+          <button
+            type="button"
+            className="taste-ob-link"
+            onClick={() => onNext(values)}
+          >
+            {skipLabel}
+          </button>
+        )}
+      </div>
       <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         {bubble}
@@ -578,7 +683,7 @@ function LevelStep({
         ))}
       </div>
       <div className="taste-ob-actions">
-        <JellyButton disabled={!values.length} onClick={onNext}>
+        <JellyButton size="lg" disabled={!values.length} onClick={onNext}>
           Lock it in
         </JellyButton>
         <button type="button" className="taste-ob-link" onClick={onNext}>
@@ -605,7 +710,7 @@ function NameStep({
 }) {
   return (
     <div className="taste-ob-step taste-ob-name">
-      <Heading eyebrow="ALMOST THERE" title="What should we call you?" />
+      <Heading title="What should we call you?" />
       <form
         className="taste-ob-id"
         onSubmit={(event) => {
@@ -632,7 +737,7 @@ function NameStep({
         😗
       </p>
       <div className="taste-ob-actions">
-        <JellyButton disabled={!value.trim()} onClick={onNext}>
+        <JellyButton size="lg" disabled={!value.trim()} onClick={onNext}>
           That’s me
         </JellyButton>
       </div>
@@ -661,11 +766,11 @@ function LookStep({
 }) {
   return (
     <div className="taste-ob-step taste-ob-look">
-      <Heading eyebrow="LAST THING" title="Pick your look." />
+      <Heading eyebrow="LAST THING" title="Pick your character." />
       <HoodPicker value={value} onChange={onChange} />
       <div className="taste-ob-actions">
-        <JellyButton disabled={busy} onClick={onFinish}>
-          {busy ? 'Setting up…' : 'Start the game'}
+        <JellyButton size="lg" disabled={busy} onClick={onFinish}>
+          {busy ? 'Setting up…' : 'Select character'}
         </JellyButton>
         {problem && (
           <p className="taste-ob-problem" role="alert">
@@ -754,7 +859,10 @@ export function TasteOnboarding({
   });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // Set up: the ID card drops in before the app opens.
+  const [finale, setFinale] = useState(false);
   const index = STEPS.indexOf(step);
+  const cvRoles = useCvRoles(step === 'role');
 
   const next = () => setStep(STEPS[Math.min(index + 1, STEPS.length - 1)]);
   const back = () => setStep(STEPS[Math.max(index - 1, 0)]);
@@ -773,7 +881,7 @@ export function TasteOnboarding({
         return;
       }
       if (!replay) await completeOnboarding();
-      onComplete();
+      setFinale(true);
     } catch (error) {
       setProblem(
         `Couldn’t finish setting up${
@@ -792,10 +900,11 @@ export function TasteOnboarding({
     >
       <Sky area="onboarding" />
       <Stage label="Getting started" width={FRAME_WIDTH} height={FRAME_HEIGHT}>
-        {step !== 'intro' && (
+        {step !== 'intro' && !finale && (
           <img className="taste-ob-wordmark" src={wordmark} alt="Kopi" />
         )}
-        <div className="taste-ob-page" key={step}>
+        {finale && <Finale onDone={onComplete} />}
+        <div className="taste-ob-page" key={step} hidden={finale}>
           {step === 'intro' && <Intro onBegin={next} />}
           {step === 'brain' && <BrainStep onNext={next} />}
           {step === 'cv' && <CvStep onNext={next} />}
@@ -804,7 +913,14 @@ export function TasteOnboarding({
               eyebrow="YOUR DIRECTION · ROLES"
               title="Where are we heading?"
               placeholder="Product designer"
-              ideas={ROLE_IDEAS}
+              ideas={cvRoles.roles.length ? cvRoles.roles : ROLE_IDEAS}
+              ideasNote={
+                cvRoles.roles.length
+                  ? 'Picked from your CV ✨'
+                  : cvRoles.reading
+                    ? 'Reading your CV for ideas… 📖'
+                    : null
+              }
               values={answers.roles}
               tone="coral"
               bubble="Dream role? Maybe role? Pick a few, no pressure 💅"
@@ -859,7 +975,7 @@ export function TasteOnboarding({
           )}
         </div>
       </Stage>
-      {step !== 'intro' && (
+      {step !== 'intro' && !finale && (
         <nav className="taste-nav" aria-label="Pages">
           <button
             type="button"

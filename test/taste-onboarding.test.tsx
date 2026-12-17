@@ -62,6 +62,23 @@ beforeEach(() => {
       payload: Record<string, unknown>;
     }) => {
       const ok = (data: unknown) => ({ ok: true, data });
+      if (action === 'provider.health')
+        return ok({ item: { runtimeVersion: '0.12.3' } });
+      if (action === 'profile.get')
+        return ok({
+          profile: {
+            id: id(1),
+            displayName: 'Cil',
+            currentStage: null,
+            currentRole: null,
+            location: null,
+            summary: null,
+            createdAt: '2026-12-16T00:00:00.000Z',
+            updatedAt: '2026-12-16T00:00:00.000Z',
+          },
+        });
+      if (action === 'skills.list') return ok({ names: [] });
+      if (action === 'list') return ok({ items: [], nextCursor: null });
       if (action === 'hardware.get')
         return ok({ platform: 'darwin', totalMemoryBytes: 16 * 1024 ** 3 });
       if (action === 'settings.get')
@@ -136,7 +153,9 @@ describe('Taste onboarding', () => {
     // Brain: Ollama is running with a model, so Done picks it.
     expect(container.textContent).toContain('A brain for Kopi.');
     expect(container.textContent).toContain('ollama pull qwen3.5:4b');
-    await click(button('All set'));
+    expect(container.textContent).toContain('qwen3.5:4b model, about 3.4 GB');
+    await click(button('Continue'));
+    expect(container.textContent).toContain('✓ Ollama 0.12.3');
     expect(calls('settings.update')[0].payload).toEqual({
       patch: {
         mode: 'local_only',
@@ -146,7 +165,7 @@ describe('Taste onboarding', () => {
     });
     expect(container.textContent).toContain('Brain connected');
     await act(async () => {
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(1300);
     });
 
     // CV: skip it.
@@ -164,9 +183,7 @@ describe('Taste onboarding', () => {
       );
     });
     expect(button('UX RESEARCHER').getAttribute('aria-pressed')).toBe('true');
-    await click(
-      container.querySelector<HTMLButtonElement>('[aria-label="Continue"]')!,
-    );
+    await click(button('Continue'));
 
     // Places: the dropdown offers matches as you type.
     expect(container.textContent).toContain('Where should we look?');
@@ -178,9 +195,7 @@ describe('Taste onboarding', () => {
       option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     });
     await click(button('REMOTE'));
-    await click(
-      container.querySelector<HTMLButtonElement>('[aria-label="Continue"]')!,
-    );
+    await click(button('Continue'));
 
     // Levels (several), name, sidekick.
     await click(button('Senior'));
@@ -193,7 +208,7 @@ describe('Taste onboarding', () => {
     await type(container.querySelector('input')!, 'Cil');
     expect(container.textContent).toContain('Nice to meet you, Cil! 🫶');
     await click(button('That’s me'));
-    expect(container.textContent).toContain('Pick your look.');
+    expect(container.textContent).toContain('Pick your character.');
     expect(container.textContent).toContain('Tomato');
     await click(
       container.querySelector<HTMLButtonElement>(
@@ -208,7 +223,7 @@ describe('Taste onboarding', () => {
       player.calls.some((call) => call[0] === 'playSegments'),
     );
     expect(moving.length).toBeGreaterThan(0);
-    await click(button('Start the game'));
+    await click(button('Select character'));
 
     expect(calls('profile.update')[0].payload).toEqual({
       patch: { displayName: 'Cil' },
@@ -233,6 +248,18 @@ describe('Taste onboarding', () => {
     });
     expect(calls('onboarding.complete')).toHaveLength(1);
     expect(window.localStorage.getItem('kompas.taste.hood')).toBe('tangerine');
+
+    // The new ID card drops in, then the app opens.
+    expect(
+      container.querySelector('.taste-ob-finale .taste-id'),
+    ).not.toBeNull();
+    expect(container.querySelector('.taste-ob-finale')?.textContent).toContain(
+      'NAMECil',
+    );
+    expect(onComplete).not.toHaveBeenCalled();
+    await act(async () => {
+      vi.advanceTimersByTime(4300);
+    });
     expect(onComplete).toHaveBeenCalled();
   });
 
@@ -262,7 +289,7 @@ describe('Taste onboarding', () => {
       root.render(<TasteOnboarding onComplete={() => undefined} replay />),
     );
     await click(button('Let’s go!'));
-    await click(button('All set'));
+    await click(button('Continue'));
     expect(container.textContent).toContain('Can’t find Ollama yet');
     await click(button('Skip for now, I’ll do it later'));
     expect(container.textContent).toContain('Pass me your CV.');

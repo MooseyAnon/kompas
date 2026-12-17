@@ -114,6 +114,7 @@ exports[`complete registered IPC catalogue > pins production actions and major v
   "jobDiscovery@1.opportunities.get",
   "jobDiscovery@1.opportunities.list",
   "jobDiscovery@1.opportunities.refreshMatch",
+  "jobDiscovery@1.roles.suggest",
   "jobDiscovery@1.runs.cancel",
   "jobDiscovery@1.runs.candidates",
   "jobDiscovery@1.runs.captures",

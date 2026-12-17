@@ -35,6 +35,27 @@ async function allApplications(): Promise<Application[]> {
   return newestFirst(items);
 }
 
+/** Everything Profile shows, read fresh. */
+export async function loadProfileData(): Promise<ProfileData> {
+  const [profile, targets, applications, skills, documents] = await Promise.all(
+    [
+      getProfile(),
+      listTargets(),
+      allApplications(),
+      listConfirmedSkills(),
+      listDocuments(),
+    ],
+  );
+
+  return {
+    profile,
+    targets: targets.filter((target) => target.active),
+    applications: sentApplications(applications),
+    skills,
+    fileCount: documents.length,
+  };
+}
+
 export function useProfileData() {
   const [data, setData] = useState<ProfileData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -42,22 +63,7 @@ export function useProfileData() {
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      const [profile, targets, applications, skills, documents] =
-        await Promise.all([
-          getProfile(),
-          listTargets(),
-          allApplications(),
-          listConfirmedSkills(),
-          listDocuments(),
-        ]);
-
-      setData({
-        profile,
-        targets: targets.filter((target) => target.active),
-        applications: sentApplications(applications),
-        skills,
-        fileCount: documents.length,
-      });
+      setData(await loadProfileData());
     } catch {
       setFailed(true);
     }

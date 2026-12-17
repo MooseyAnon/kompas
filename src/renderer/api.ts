@@ -389,6 +389,15 @@ export async function getReviewOpportunity(
   ).item;
 }
 
+/** Roles to look for, suggested from the person's CV (once it's read). */
+export async function suggestRoles(): Promise<{
+  roles: string[];
+  fromCv: boolean;
+  reading: boolean;
+}> {
+  return jobDiscovery('roles.suggest', {});
+}
+
 /** Re-scores a role against your skills now (after you add one). */
 export async function refreshOpportunityMatch(
   opportunityId: string,

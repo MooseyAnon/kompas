@@ -97,12 +97,6 @@ export function HoodPicker({
         aria-label={`Try the ${at(1).name.toLowerCase()} hood`}
         onClick={() => step(1)}
       />
-
-      <ol className="taste-hoods-dots" aria-hidden="true">
-        {HOODS.map((hood) => (
-          <li key={hood.id} data-on={hood.id === value || undefined} />
-        ))}
-      </ol>
     </div>
   );
 }

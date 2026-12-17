@@ -41,8 +41,11 @@ import {
   companyDescribeOutput,
   skillQuestionInput,
   skillQuestionOutput,
+  roleSuggestInput,
+  roleSuggestOutput,
 } from '../../../shared/contracts';
 import type { SkillQuestionService } from './skill-questions';
+import type { RoleSuggestService } from './role-suggestions';
 import type { CompanyBriefService } from './company-brief';
 import { defineCommand, type ModuleManifest } from '../../ipc/dispatcher';
 import type { SavedSearchesService } from './saved-searches.service';
@@ -57,6 +60,7 @@ export function createJobDiscoveryModule(
   opportunities?: OpportunitiesService,
   companyBrief?: CompanyBriefService,
   skillQuestions?: SkillQuestionService,
+  roleSuggestions?: RoleSuggestService,
 ): ModuleManifest {
   return {
     id: JOB_DISCOVERY_MODULE_ID,
@@ -72,6 +76,15 @@ export function createJobDiscoveryModule(
               input: companyDescribeInput,
               output: companyDescribeOutput,
               handle: (input) => companyBrief.describe(input.name),
+            }),
+          }
+        : {}),
+      ...(roleSuggestions
+        ? {
+            'roles.suggest': defineCommand({
+              input: roleSuggestInput,
+              output: roleSuggestOutput,
+              handle: () => roleSuggestions.suggest(),
             }),
           }
         : {}),

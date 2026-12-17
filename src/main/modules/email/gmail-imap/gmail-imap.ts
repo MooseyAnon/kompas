@@ -8,6 +8,10 @@ import type {
   SearchObject,
 } from 'imapflow';
 import { z } from 'zod';
+import {
+  GMAIL_CONNECTOR_ID,
+  gmailSetupSchema,
+} from '../../../../shared/contracts/email-settings';
 import type {
   EmailAccountStatus,
   EmailFolder,
@@ -102,24 +106,8 @@ const CREDENTIAL_STORAGE_ERRORS = [
   'MISSING_KEY',
 ];
 
-const setupSchema = z
-  .object({
-    emailAddress: z
-      .string()
-      .trim()
-      .email()
-      .max(254)
-      .transform((address) => address.toLowerCase()),
-    appPassword: z
-      .string()
-      .max(64)
-      .transform((password) => password.replace(/\s/g, ''))
-      .pipe(z.string().regex(/^[a-zA-Z]{16}$/)),
-  })
-  .strict();
-
 const credentialSchema = z
-  .object({ version: z.literal(1), ...setupSchema.shape })
+  .object({ version: z.literal(1), ...gmailSetupSchema.shape })
   .strict();
 
 const journalSchema = z.array(z.string().uuid()).max(MAX_PENDING_SETUPS);
@@ -217,7 +205,7 @@ function validateQuery(query: EmailSearchQuery): void {
 
 /** Gmail app-password connector. Await open() before constructing EmailService. */
 export class GmailImapConnector implements EmailConnector {
-  readonly id = 'gmail-imap';
+  readonly id = GMAIL_CONNECTOR_ID;
 
   private readonly sessions = new Map<GmailSession, string>();
 
@@ -243,6 +231,36 @@ export class GmailImapConnector implements EmailConnector {
     }
   }
 
+  /** Full reset only, after the live connector has drained its writes. */
+  static async eraseForReset(
+    options: GmailImapOptions,
+    ctx: EmailOperationContext,
+  ) {
+    const connector = new GmailImapConnector(options);
+    const entries = options.accounts.list();
+
+    if (entries.some(({ account }) => account.connectorId !== connector.id)) {
+      throw new EmailError('CONNECTOR_NOT_FOUND');
+    }
+
+    await connector.reconcile(ctx);
+
+    for (const entry of entries) {
+      checkOperation(ctx);
+      options.accounts.update({
+        ...entry,
+        usable: false,
+        account: { ...entry.account, status: { state: 'unavailable' } },
+      });
+      await options.secrets.delete(NAMESPACE, entry.account.id);
+      checkOperation(ctx);
+      options.accounts.remove(entry.account.id);
+    }
+
+    checkOperation(ctx);
+    await options.secrets.delete(NAMESPACE, JOURNAL);
+  }
+
   async connect(
     account: EmailAccountContext,
     setup: unknown,
@@ -250,7 +268,7 @@ export class GmailImapConnector implements EmailConnector {
   ): Promise<EmailConnection> {
     this.active(ctx);
 
-    const parsed = setupSchema.safeParse(setup);
+    const parsed = gmailSetupSchema.safeParse(setup);
 
     if (!parsed.success) {
       throw new EmailError('INVALID_QUERY');
@@ -520,8 +538,9 @@ export class GmailImapConnector implements EmailConnector {
     return entry;
   }
 
-  private async reconcile(): Promise<void> {
+  private async reconcile(ctx?: EmailOperationContext): Promise<void> {
     const value = await this.options.secrets.get(NAMESPACE, JOURNAL);
+    if (ctx) checkOperation(ctx);
     const pending =
       value === undefined ? [] : journalSchema.parse(JSON.parse(value));
 
@@ -535,12 +554,14 @@ export class GmailImapConnector implements EmailConnector {
     }
 
     for (const id of pending) {
+      if (ctx) checkOperation(ctx);
       if (!this.options.accounts.get(id)) {
         await this.options.secrets.delete(NAMESPACE, id);
       }
     }
 
     if (pending.length) {
+      if (ctx) checkOperation(ctx);
       await this.saveJournal([]);
     }
   }

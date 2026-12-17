@@ -128,6 +128,11 @@ function useSwipe(
     onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
       const now = press.current;
       if (!now) return;
+      // The button came up without a pointerup reaching us.
+      if (event.buttons === 0) {
+        end();
+        return;
+      }
       const dx = event.clientX - now.x;
       const dy = event.clientY - now.y;
 
@@ -149,25 +154,31 @@ function useSwipe(
       now.lastAt = event.timeStamp;
       setOffset(dx / now.scale);
     },
-    onPointerUp: () => {
-      const now = press.current;
-      press.current = null;
-      if (!now?.dragging) return;
-
-      const flicked =
-        Math.abs(now.speed) > FLICK_SPEED &&
-        Math.abs(offset) > FLICK_DISTANCE &&
-        Math.sign(now.speed) === Math.sign(offset);
-      if (offset < -SWIPE_DISTANCE || (flicked && offset < 0)) fling('next');
-      else if (offset > SWIPE_DISTANCE || (flicked && offset > 0))
-        fling('back');
-      else setOffset(0);
-    },
+    onPointerUp: () => end(),
+    // Letting go outside the window, or losing the pointer, still lets go.
+    onLostPointerCapture: () => end(),
     onPointerCancel: () => {
       press.current = null;
       setOffset(0);
     },
   };
+
+  function end() {
+    const now = press.current;
+    press.current = null;
+    if (!now?.dragging) {
+      setOffset(0);
+      return;
+    }
+
+    const flicked =
+      Math.abs(now.speed) > FLICK_SPEED &&
+      Math.abs(offset) > FLICK_DISTANCE &&
+      Math.sign(now.speed) === Math.sign(offset);
+    if (offset < -SWIPE_DISTANCE || (flicked && offset < 0)) fling('next');
+    else if (offset > SWIPE_DISTANCE || (flicked && offset > 0)) fling('back');
+    else setOffset(0);
+  }
 
   return { offset, leaving, fling, handlers };
 }

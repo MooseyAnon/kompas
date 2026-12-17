@@ -22,7 +22,6 @@
   --mono: 'Taste Space Mono', ui-monospace, monospace;
   position: relative;
   width: 1120px;
-  margin-right: 260px;
   overflow: hidden;
   border: 3px solid #ffffffe6;
   border-radius: 26px;
@@ -111,8 +110,10 @@
 .taste-find-searchbox {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 18px;
+  gap: 18px;
+  min-height: 84px;
+  box-sizing: border-box;
+  padding: 12px 22px;
   border: 2px solid #ffffff;
   border-radius: 16px;
   background: #ffffffd9;
@@ -122,8 +123,10 @@
 }
 
 .taste-find-searchbox > img {
-  width: 44px;
-  height: 44px;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
   padding-right: 16px;
   border-right: 2px solid #c9d5f1;
 }
@@ -132,6 +135,7 @@
   flex: 1;
 }
 
+.taste-find-quiet,
 .taste-find-searchbox .taste-find-field legend {
   position: absolute;
   width: 1px;
@@ -146,7 +150,13 @@
   box-shadow: none;
 }
 
+.taste-find-searchbox .taste-find-chips {
+  min-height: 60px;
+  padding: 0;
+}
+
 .taste-find-searchbox input {
+  height: 52px;
   font-size: 26px;
 }
 

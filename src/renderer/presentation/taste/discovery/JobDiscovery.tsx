@@ -10,8 +10,18 @@ import { useDiscoveryDeck } from './useDiscoveryDeck';
 import './JobDiscovery.css';
 
 /** Job discovery in the Taste theme: reveal, swipe, then all caught up. */
-export function JobDiscovery() {
+export function JobDiscovery({
+  onDoneForDay,
+}: {
+  /** "Done for the day" on the caught-up card. */
+  onDoneForDay?: () => void;
+}) {
   const deck = useDiscoveryDeck();
+  // How many cards were swiped in the last deck, for the pile beside the
+  // caught-up card (the deck itself empties when it reloads).
+  const swiped = useRef(0);
+  if (deck.phase === 'deck') swiped.current = deck.position;
+  if (deck.phase === 'done' && deck.total) swiped.current = deck.total;
   // Opened the roles that were ready before the search finished.
   const [browsing, setBrowsing] = useState(false);
   // Just pressed "Click to reveal": the first card arrives with a flourish.
@@ -108,9 +118,10 @@ export function JobDiscovery() {
     return (
       <CaughtUp
         onGrow={() => setFinding(true)}
+        onDone={() => onDoneForDay?.()}
         onOpenSearch={() => setFinding(true)}
         overlay={finder}
-        doneCount={deck.total}
+        doneCount={swiped.current}
         filedCount={deck.filedCount}
         problem={
           search.state.phase === 'no-search'

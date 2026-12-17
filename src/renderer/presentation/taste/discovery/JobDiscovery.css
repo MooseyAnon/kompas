@@ -852,15 +852,31 @@
   margin: 0;
 }
 
-/* The chrome "All caught up." letters, shrunk onto the card. */
-.taste-caught-letters {
+/* Everything on the caught-up card sits in a centred column. */
+.taste-caught-inner {
   position: absolute;
-  left: 63px;
-  top: -136px;
-  width: 1728px;
-  height: 1117px;
+  inset: 40px 60px 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.taste-caught-buddy {
+  width: 170px;
+  animation: taste-find-bob 3.2s ease-in-out infinite;
+}
+
+/* The chrome "All caught up." letters (1060 × 497 as designed), shrunk. */
+.taste-caught-letters {
+  position: relative;
+  display: block;
+  width: 1060px;
+  height: 497px;
+  margin: -95px -201px;
   transform: scale(0.62);
-  transform-origin: 0 0;
   pointer-events: none;
 }
 
@@ -870,68 +886,65 @@
 
 /* The caught-up card sits where a role card would. */
 .taste-caught-card {
-  left: 284px;
-  top: 295px;
+  inset: 295px auto auto 284px;
   width: 1199px;
   height: 925px;
-  inset: 295px auto auto 284px;
   rotate: -1.16deg;
   animation: taste-card-enter 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.1);
 }
 
-.taste-caught-up-mascot {
-  position: absolute;
-  right: 40px;
-  top: 150px;
-  width: 250px;
-  height: auto;
-}
-
-.taste-caught-up-copy {
-  position: absolute;
-  left: 60px;
-  right: 60px;
-  top: 400px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  text-align: center;
-}
-
-.taste-caught-up-copy p {
+.taste-caught-up-line {
   margin: 0;
   font: 500 38px var(--taste-font);
   letter-spacing: -1.4px;
   color: var(--taste-ink-soft);
 }
 
-.taste-caught-up-copy .taste-caught-up-small {
-  font-size: 26px;
-}
-
-.taste-caught-up-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  margin-top: 12px;
-}
-
-.taste-caught-up-break,
-.taste-caught-up-link {
-  padding: 10px 22px;
-  border: 0;
-  border-radius: 999px;
-  background: #ffffffb3;
+.taste-caught-up-problem {
+  margin: 0;
   font: 600 22px var(--taste-font);
-  color: var(--taste-ink-soft);
+  color: #b42318;
+}
+
+/* Under the caught-up card, the action bar holds its two choices. */
+.taste-caught-rail > div {
+  position: absolute;
+  inset: 14px;
+  display: flex;
+  gap: 10px;
+}
+
+.taste-caught-rail button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 1000px;
+  font: 600 22px var(--taste-font);
+  letter-spacing: -0.6px;
   cursor: pointer;
 }
 
-.taste-caught-up-break:hover,
-.taste-caught-up-link:hover {
-  background: white;
+.taste-rail-quiet {
+  border: 2px solid #ffffff;
+  background: linear-gradient(#ffffff, #e6eefc);
+  box-shadow: inset 0 -3px 6px #5e75b62e;
+  color: #023584;
+}
+
+.taste-rail-quiet svg {
+  width: 22px;
+  height: 22px;
+}
+
+.taste-rail-main {
+  border: 2px solid #85ccffc7;
+  background: linear-gradient(#1a9bfd 0%, #0087f6 24%, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -3px 8px #0562da75,
+    inset 0 3px 9px #b7e5ffdb;
+  color: white;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -943,11 +956,6 @@
   .taste-reveal-button {
     transition: none !important;
   }
-}
-
-.taste-caught-up-copy .taste-caught-up-problem {
-  font: 600 22px var(--taste-font);
-  color: #b42318;
 }
 
 /* ---------- Searching ---------- */
@@ -1239,7 +1247,7 @@
   left: 0;
   right: 0;
   bottom: 18%;
-  font: 700 19px var(--taste-font);
+  font: 700 16px var(--taste-font);
   letter-spacing: -0.4px;
   color: white;
   text-align: center;

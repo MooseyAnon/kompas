@@ -302,13 +302,17 @@ describe('Taste job discovery', () => {
     await render();
     expect(container.textContent).toContain('All caught up.');
     expect(container.textContent).toContain('Grow my pool of roles');
+    // Nothing filed yet, so no CV folder.
+    expect(container.querySelector('.taste-folder')).toBeNull();
 
+    const done = vi.fn();
+    await act(async () => root.render(<JobDiscovery onDoneForDay={done} />));
     await act(async () =>
       Array.from(container.querySelectorAll('button'))
-        .find((b) => b.textContent?.startsWith('Take a break'))!
+        .find((b) => b.textContent?.startsWith('Done for the day'))!
         .click(),
     );
-    expect(container.textContent).toContain('Go touch grass');
+    expect(done).toHaveBeenCalled();
   });
 
   it('offers a retry when roles cannot be loaded', async () => {
@@ -355,7 +359,7 @@ describe('Taste saving and failures', () => {
     });
     expect(decisions()).toEqual([[id(2), 'saved']]);
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
-    expect(container.textContent).toContain('1 CV');
+    expect(container.textContent).toContain('1 tailored CV');
     expect(container.textContent).toContain('CV writing isn’t connected yet');
   });
 
@@ -409,7 +413,7 @@ describe('Taste search', () => {
     );
     await act(async () =>
       Array.from(finder.querySelectorAll('button'))
-        .find((b) => b.textContent === 'Find my thing')!
+        .find((b) => b.textContent === 'Find my next role')!
         .click(),
     );
     const update = backend.mock.calls

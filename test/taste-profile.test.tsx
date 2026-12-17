@@ -121,11 +121,14 @@ describe('Taste profile numbers', () => {
   });
 
   it('keeps salary tags to the figures', () => {
-    expect(salaryTag('£47,000 – £55,000 annual salary')).toBe(
-      '£47,000 – £55,000',
-    );
-    expect(salaryTag('Going rate £39,388 a year')).toBe('£39,388');
+    expect(salaryTag('£47,000 – £55,000 annual salary')).toBe('£47k – £55k');
+    expect(salaryTag('Going rate £39,388 a year')).toBe('£40k');
     expect(salaryTag('£26k')).toBe('£26k');
+    expect(salaryTag('51750 - 53250 £/year (est.)')).toBe('£52k – £54k');
+    expect(salaryTag('$120,000-$140,000 USD')).toBe('$120k – $140k');
+    expect(salaryTag('£15.50 per hour')).toBe('£15.50/hr');
+    expect(salaryTag('£450 per day')).toBe('£450/day');
+    expect(salaryTag('Competitive')).toBe('Competitive');
   });
 });
 
@@ -378,6 +381,20 @@ describe('Taste profile with nothing sent yet', () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+  });
+
+  it('throws a little party after a day’s swiping', async () => {
+    const { Profile } =
+      await import('../src/renderer/presentation/taste/profile/Profile');
+    const finished = vi.fn();
+    await act(async () =>
+      root.render(<Profile celebrate onCelebrated={finished} />),
+    );
+    const party = container.querySelector<HTMLElement>('.taste-party')!;
+    expect(party.textContent).toContain('Go touch grass');
+    expect(party.querySelectorAll('.taste-party-balloon')).toHaveLength(11);
+    await act(async () => party.click());
+    expect(finished).toHaveBeenCalled();
   });
 
   it('removes a skill with a crinkle and adds one by typing', async () => {

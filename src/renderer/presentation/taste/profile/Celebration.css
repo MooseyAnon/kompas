@@ -1,0 +1,165 @@
+/* "Done for the day": confetti, balloons and a floating companion over
+   Profile. Drawn on the stage, in design pixels. */
+
+.taste-party {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  cursor: pointer;
+  animation: taste-party-out 0.6s ease-in 8.4s forwards;
+}
+
+@keyframes taste-party-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.taste-party-confetti i {
+  position: absolute;
+  top: -30px;
+  left: var(--x);
+  width: 14px;
+  height: 22px;
+  border-radius: 3px;
+  animation: taste-party-fall 3.4s cubic-bezier(0.3, 0.6, 0.6, 1) var(--delay)
+    both;
+}
+
+.taste-party-confetti i:nth-child(3n) {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+@keyframes taste-party-fall {
+  from {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  to {
+    translate: var(--drift) 1200px;
+    rotate: var(--spin);
+  }
+}
+
+/* Each letter is a shiny balloon on a string, drifting up and swaying. */
+.taste-party-balloons {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 170px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px 54px;
+}
+
+.taste-party-word {
+  display: flex;
+  gap: 10px;
+}
+
+.taste-party-balloon {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 112px;
+  height: 132px;
+  border-radius: 50% 50% 48% 48% / 55% 55% 45% 45%;
+  background: radial-gradient(
+    circle at 32% 28%,
+    #ffffffcc 0 8%,
+    var(--colour) 30%,
+    color-mix(in srgb, var(--colour) 70%, black) 100%
+  );
+  box-shadow: inset -8px -10px 18px #0000002e;
+  font:
+    400 64px 'Taste Pixelify Sans',
+    var(--taste-font);
+  color: white;
+  text-shadow: 3px 3px 0 #0000003d;
+  animation:
+    taste-party-rise 1.6s cubic-bezier(0.2, 0.8, 0.3, 1.1) var(--delay) both,
+    taste-party-sway var(--sway) ease-in-out calc(var(--delay) + 1.6s) infinite
+      alternate;
+}
+
+.taste-party-balloon::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 2px;
+  height: 120px;
+  background: linear-gradient(#ffffffd9, #ffffff00);
+}
+
+@keyframes taste-party-rise {
+  from {
+    translate: 0 900px;
+  }
+}
+
+@keyframes taste-party-sway {
+  from {
+    rotate: -5deg;
+    translate: 0 6px;
+  }
+  to {
+    rotate: 5deg;
+    translate: 0 -10px;
+  }
+}
+
+/* The companion floats in from the left with a speech bubble. */
+.taste-party-buddy {
+  position: absolute;
+  left: 660px;
+  top: 560px;
+  width: 210px;
+  animation:
+    taste-party-float-in 1.4s cubic-bezier(0.2, 0.8, 0.3, 1.1) 1.2s both,
+    taste-find-bob 3s ease-in-out 2.6s infinite;
+}
+
+@keyframes taste-party-float-in {
+  from {
+    translate: -900px 200px;
+    rotate: -20deg;
+  }
+}
+
+.taste-party-buddy .taste-companion {
+  width: 210px;
+}
+
+.taste-party-buddy p {
+  position: absolute;
+  left: 180px;
+  top: -10px;
+  width: 300px;
+  margin: 0;
+  padding: 16px 18px;
+  border: 3px solid white;
+  border-radius: 20px;
+  background: #ffffffeb;
+  box-shadow: 5px 5px 0 #0565f733;
+  font:
+    400 22px/1.3 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #33406a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-party-confetti {
+    display: none;
+  }
+
+  .taste-party-balloon,
+  .taste-party-buddy {
+    animation: none;
+  }
+}

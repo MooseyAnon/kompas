@@ -1,7 +1,7 @@
 import { Search } from 'lucide-react';
-import { JellyButton } from '../JellyButton';
-import React, { useState } from 'react';
-import appleMascot from '../assets/apple-mascot.png';
+import React from 'react';
+import { Companion } from '../companion/Companion';
+import { readHood } from '../companion/hoods';
 import discoBall from '../assets/disco-ball.png';
 import gradCap from '../assets/grad-cap.png';
 import highlighter from '../assets/highlighter.png';
@@ -29,11 +29,13 @@ const MAX_DONE = 6;
 const DONE_STEP = 42;
 
 /**
- * Every new role has been swiped: a card that says so, with a way to
- * widen the search (more roles) or permission to stop for today.
+ * Every new role has been swiped: the last card in the pile says so.
+ * The action bar under it (where Generate CV sits on a role) offers more
+ * roles, or calling it a day.
  */
 export function CaughtUp({
   onGrow,
+  onDone,
   problem,
   doneCount,
   filedCount,
@@ -42,13 +44,14 @@ export function CaughtUp({
 }: {
   /** "Grow my pool of roles": open the search to cast a wider net. */
   onGrow: () => void;
+  /** "Done for the day": off to Profile for a little celebration. */
+  onDone: () => void;
   problem: string | null;
   doneCount: number;
   filedCount: number;
   onOpenSearch: () => void;
   overlay?: React.ReactNode;
 }) {
-  const [resting, setResting] = useState(false);
   const done = Math.min(doneCount, MAX_DONE);
 
   return (
@@ -56,6 +59,19 @@ export function CaughtUp({
       label="All caught up"
       corner={
         <DeckCorner filedCount={filedCount} onOpenSearch={onOpenSearch} />
+      }
+      docked={
+        <div className="taste-action-rail taste-caught-rail">
+          <div>
+            <button type="button" className="taste-rail-quiet" onClick={onGrow}>
+              <Search aria-hidden="true" />
+              Grow my pool of roles
+            </button>
+            <button type="button" className="taste-rail-main" onClick={onDone}>
+              Done for the day 🫶
+            </button>
+          </div>
+        </div>
       }
     >
       <Float
@@ -112,69 +128,35 @@ export function CaughtUp({
 
         <article className="taste-role-card taste-caught-card">
           <div className="taste-role-glass" aria-hidden="true" />
-          <h1 className="taste-caught-up-title">
-            <span className="taste-visually-hidden">All caught up.</span>
-            <span className="taste-caught-letters" aria-hidden="true">
-              {LETTERS.map((letter) => (
-                <img
-                  key={letter.src}
-                  src={letter.src}
-                  alt=""
-                  style={{
-                    left: letter.left,
-                    top: letter.top,
-                    width: letter.width,
-                    height: letter.height,
-                  }}
-                />
-              ))}
-            </span>
-          </h1>
-
-          <img
-            className="taste-caught-up-mascot"
-            src={appleMascot}
-            alt=""
-            aria-hidden="true"
-          />
-
-          {resting ? (
-            <div className="taste-caught-up-copy" role="status">
-              <p>Proud of you 🫶 Go touch grass.</p>
-              <p className="taste-caught-up-small">
-                New roles will be waiting for you tomorrow.
+          <div className="taste-caught-inner">
+            <Companion hood={readHood()} className="taste-caught-buddy" />
+            <h1 className="taste-caught-up-title">
+              <span className="taste-visually-hidden">All caught up.</span>
+              <span className="taste-caught-letters" aria-hidden="true">
+                {LETTERS.map((letter) => (
+                  <img
+                    key={letter.src}
+                    src={letter.src}
+                    alt=""
+                    style={{
+                      left: letter.left - 336,
+                      top: letter.top - 268,
+                      width: letter.width,
+                      height: letter.height,
+                    }}
+                  />
+                ))}
+              </span>
+            </h1>
+            <p className="taste-caught-up-line">
+              You’ve swiped through every new role ✨
+            </p>
+            {problem && (
+              <p className="taste-caught-up-problem" role="alert">
+                {problem}
               </p>
-              <button
-                type="button"
-                className="taste-caught-up-link"
-                onClick={() => setResting(false)}
-              >
-                Actually, I’m not done
-              </button>
-            </div>
-          ) : (
-            <div className="taste-caught-up-copy">
-              <p>You’ve swiped through every new role ✨</p>
-              <div className="taste-caught-up-actions">
-                <JellyButton size="lg" onClick={onGrow}>
-                  <Search aria-hidden="true" />
-                  Grow my pool of roles
-                </JellyButton>
-                <button
-                  type="button"
-                  className="taste-caught-up-break"
-                  onClick={() => setResting(true)}
-                >
-                  Take a break, you’ve done enough ☕
-                </button>
-              </div>
-              {problem && (
-                <p className="taste-caught-up-problem" role="alert">
-                  {problem}
-                </p>
-              )}
-            </div>
-          )}
+            )}
+          </div>
         </article>
       </div>
       {overlay}

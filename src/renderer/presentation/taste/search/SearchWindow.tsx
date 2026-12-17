@@ -1,4 +1,4 @@
-import { ArrowRight, Minus, Square, SquareCheck, X } from 'lucide-react';
+import { Minus, Square, SquareCheck, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { matchPlaces } from '../onboarding/places';
 import {
@@ -20,6 +20,7 @@ const MAX_ROLES = 5;
 /** A list of typed-in values shown as removable chips. */
 function ChipField({
   label,
+  hideLabel = false,
   values,
   onChange,
   placeholder,
@@ -27,6 +28,7 @@ function ChipField({
   max,
 }: {
   label: string;
+  hideLabel?: boolean;
   values: string[];
   onChange: (values: string[]) => void;
   placeholder: string;
@@ -48,7 +50,9 @@ function ChipField({
 
   return (
     <fieldset className="taste-find-field">
-      <legend>{label}</legend>
+      <legend className={hideLabel ? 'taste-find-quiet' : undefined}>
+        {label}
+      </legend>
       <div className="taste-find-chips">
         {values.map((value) => (
           <span key={value} className="taste-find-chip">
@@ -102,18 +106,22 @@ function ChipField({
 /** Toggle buttons for a few fixed choices. */
 function Toggles<T extends string>({
   label,
+  hideLabel = false,
   options,
   values,
   onChange,
 }: {
   label: string;
+  hideLabel?: boolean;
   options: readonly T[];
   values: T[];
   onChange: (values: T[]) => void;
 }) {
   return (
     <fieldset className="taste-find-field">
-      <legend>{label}</legend>
+      <legend className={hideLabel ? 'taste-find-quiet' : undefined}>
+        {label}
+      </legend>
       <div className="taste-find-toggles">
         {options.map((option) => {
           const on = values.includes(option);
@@ -145,7 +153,7 @@ function Toggles<T extends string>({
 }
 
 /** Where the companion floats, in design pixels; she can be dragged. */
-const COMPANION_START = { x: 1340, y: 300 };
+const COMPANION_START = { x: 1330, y: 560 };
 
 /** The companion beside the window, with a word of encouragement. */
 function FloatingCompanion() {
@@ -267,7 +275,7 @@ export function SearchWindow({
         onKeyDown={(event) => event.stopPropagation()}
       >
         <header className="taste-find-title">
-          <h2>FIND / YOUR NEXT THING</h2>
+          <h2>FIND / YOUR NEXT ROLE</h2>
           <div className="taste-find-window-buttons">
             <button type="button" aria-label="Minimise" onClick={onClose}>
               <Minus aria-hidden="true" />
@@ -304,15 +312,6 @@ export function SearchWindow({
 
             <div className="taste-find-columns">
               <div>
-                <ChipField
-                  label="Location"
-                  placeholder="City, country or Remote"
-                  values={spec.locations}
-                  suggest={(query) =>
-                    matchPlaces(query).map((place) => place.name)
-                  }
-                  onChange={(locations) => change({ locations })}
-                />
                 <Toggles
                   label="Experience level"
                   options={LEVELS}
@@ -323,23 +322,29 @@ export function SearchWindow({
               <div>
                 <Toggles<WorkSetup>
                   label="How you work"
+                  hideLabel
                   options={WORK_SETUPS}
                   values={spec.setups}
                   onChange={(setups) => change({ setups })}
                 />
-                <p className="taste-find-hint">Choose any that work for you.</p>
+                <ChipField
+                  label="Location"
+                  hideLabel
+                  placeholder="Where? City, country…"
+                  values={spec.locations}
+                  suggest={(query) =>
+                    matchPlaces(query).map((place) => place.name)
+                  }
+                  onChange={(locations) => change({ locations })}
+                />
               </div>
             </div>
 
             <footer className="taste-find-footer">
               <div>
-                {status ? (
+                {status && (
                   <p role="alert" className="taste-find-status">
                     {status}
-                  </p>
-                ) : (
-                  <p className="taste-find-note">
-                    Your picks stay saved for next time.
                   </p>
                 )}
                 <button
@@ -352,8 +357,7 @@ export function SearchWindow({
                 </button>
               </div>
               <JellyButton size="lg" type="submit" disabled={saving}>
-                {saving ? 'Saving…' : 'Find my thing'}
-                <ArrowRight aria-hidden="true" />
+                {saving ? 'Saving…' : 'Find my next role'}
               </JellyButton>
             </footer>
           </form>

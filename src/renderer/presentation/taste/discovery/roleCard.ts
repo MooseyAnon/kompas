@@ -88,11 +88,47 @@ function sticker(text: string): string {
 const SALARY_WORDS =
   /\b(annual salary|salary|per annum|p\.?a\.?|a year|per year|going rate)\b:?/gi;
 
+const CURRENCIES: [RegExp, string][] = [
+  [/£|\bGBP\b/i, '£'],
+  [/\$|\bUSD\b/i, '$'],
+  [/€|\bEUR\b/i, '€'],
+];
+
+/**
+ * A salary as a short, even tag: "£52k – £54k" for yearly pay (rounded up
+ * to the next thousand), "£15.50/hr" or "£450/day" for hourly or daily
+ * rates. Text it can't read figures from is just tidied.
+ */
 export function salaryTag(text: string): string {
-  return text
-    .replace(SALARY_WORDS, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  const figures = [...text.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(k\b)?/gi)]
+    .map(([, digits, thousands]) => {
+      const value = Number(digits.replace(/,/g, ''));
+      return thousands ? value * 1000 : value;
+    })
+    .filter((value) => Number.isFinite(value) && value > 0)
+    .slice(0, 2);
+  if (!figures.length) {
+    return text
+      .replace(SALARY_WORDS, '')
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+  }
+
+  const symbol = CURRENCIES.find(([pattern]) => pattern.test(text))?.[1] ?? '£';
+  const rate = /\b(hour|hourly|hr)\b/i.test(text)
+    ? '/hr'
+    : /\b(day|daily)\b/i.test(text)
+      ? '/day'
+      : null;
+
+  const shown = rate
+    ? figures.map(
+        (value) =>
+          `${symbol}${Number.isInteger(value) ? value : value.toFixed(2)}`,
+      )
+    : figures.map((value) => `${symbol}${Math.ceil(value / 1000)}k`);
+  const range = [...new Set(shown)].join(' – ');
+  return rate ? `${range}${rate}` : range;
 }
 
 function tagsOf(role: OpportunityDetail): RoleTag[] {

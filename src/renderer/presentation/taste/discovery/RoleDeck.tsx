@@ -293,7 +293,9 @@ export function RoleDeck({
   }, [overlay, fullRole, busy, detail, swipe, hint, cv]);
 
   // One glass card behind for each role still to come, spread to the right.
-  const waitingCount = Math.min(remaining, MAX_WAITING);
+  // The roles still to come, plus the card that always ends the pile
+  // ("All caught up", or new roles to reveal).
+  const waitingCount = Math.min(remaining + 1, MAX_WAITING);
   const waitingStep = Math.min(90, WAITING_SPREAD / Math.max(waitingCount, 1));
   // While dragging, a stamp says what letting go will do.
   const pull = swipe.leaving
@@ -383,6 +385,7 @@ export function RoleDeck({
         <DeckCorner
           filedCount={filedCount}
           filing={cv === 'filing'}
+          showFolder={cv !== 'idle'}
           folderRef={folderImage}
           onOpenSearch={onOpenSearch}
         />

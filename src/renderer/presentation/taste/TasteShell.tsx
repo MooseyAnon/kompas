@@ -17,6 +17,7 @@ type TastePage = 'discovery' | 'profile';
 export function TasteShell() {
   const [pages, setPages] = useState<TastePage[]>(['discovery']);
   const page = pages[pages.length - 1];
+  const [celebrating, setCelebrating] = useState(false);
 
   const open = (next: TastePage) =>
     setPages((stack) =>
@@ -28,11 +29,19 @@ export function TasteShell() {
     <div className="taste-shell" data-testid="taste-shell">
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
       <div className="taste-page" hidden={page !== 'discovery'}>
-        <JobDiscovery />
+        <JobDiscovery
+          onDoneForDay={() => {
+            setCelebrating(true);
+            open('profile');
+          }}
+        />
       </div>
       {page === 'profile' && (
         <div className="taste-page">
-          <Profile />
+          <Profile
+            celebrate={celebrating}
+            onCelebrated={() => setCelebrating(false)}
+          />
         </div>
       )}
       <TasteNav

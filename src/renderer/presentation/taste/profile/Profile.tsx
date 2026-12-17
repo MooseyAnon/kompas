@@ -4,8 +4,15 @@ import { QUOTES, quoteOfTheDay } from './quotes';
 import { Companion } from '../companion/Companion';
 import { readHood } from '../companion/hoods';
 import { aimSearch, startSearch } from '../searchSetup';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Stage } from '../Stage';
+import { Celebration } from './Celebration';
 import { FilesWindow } from './FilesWindow';
 import { openClassic } from '../theme';
 import box from './assets/box.png';
@@ -671,6 +678,10 @@ function GardenQuote({ now }: { now: Date }) {
   );
 }
 
+/** Three rows of full-size stickers (plus room for the X). */
+const MAX_SKILLS_HEIGHT = 14 + 3 * 81.2 + 2 * 8 + 2;
+const MIN_SKILL_SCALE = 0.4;
+
 /** How long a removed skill takes to crumple away. */
 const CRINKLE_MS = 450;
 
@@ -691,6 +702,22 @@ function Skills({
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => setShown(skills), [skills]);
+
+  // At most three rows: past that, every sticker shrinks until they fit.
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!element) return;
+    let scale = 1;
+    element.style.setProperty('--skill-scale', '1');
+    while (
+      element.scrollHeight > MAX_SKILLS_HEIGHT &&
+      scale > MIN_SKILL_SCALE
+    ) {
+      scale = Math.round((scale - 0.05) * 100) / 100;
+      element.style.setProperty('--skill-scale', String(scale));
+    }
+  }, [shown, adding]);
 
   const save = async (names: string[]) => {
     setProblem(null);
@@ -725,7 +752,7 @@ function Skills({
   };
 
   return (
-    <ul className="taste-skills" aria-label="Your skills">
+    <ul ref={list} className="taste-skills" aria-label="Your skills">
       {shown.map((skill, index) => {
         const icon = STICKER_ICONS[index % STICKER_ICONS.length];
         return (
@@ -777,7 +804,14 @@ function Skills({
 }
 
 /** Profile: this month's progress, the ID card, targets and history. */
-export function Profile() {
+export function Profile({
+  celebrate = false,
+  onCelebrated,
+}: {
+  /** Just finished for the day: throw a little party. */
+  celebrate?: boolean;
+  onCelebrated?: () => void;
+} = {}) {
   const { data, failed, reload } = useProfileData();
   const [now, setNow] = useState(() => new Date());
   const [filesOpen, setFilesOpen] = useState(false);
@@ -823,6 +857,7 @@ export function Profile() {
           <Targets data={data} onAdded={reload} />
           <StampLog data={data} now={now} />
           <Files count={data.fileCount} onOpen={() => setFilesOpen(true)} />
+          {celebrate && <Celebration onDone={() => onCelebrated?.()} />}
           {filesOpen && (
             <FilesWindow
               onClose={() => setFilesOpen(false)}

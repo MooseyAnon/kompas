@@ -164,6 +164,43 @@ export class SecureStorage {
     }
   }
 
+  /** Restore only a published key, honouring its original protection mode. */
+  static async restore(
+    dataDir: string,
+    protector: KeyProtector,
+  ): Promise<SecureStorage | undefined> {
+    const os = new SecureStorage({
+      dataDir,
+      protection: { mode: 'os', protector },
+    });
+
+    return os.run(async () => {
+      const envelope = os.readKeyEnvelope();
+      if (!envelope) {
+        if (fs.readdirSync(os.records).length > 0) {
+          throw new SecureStorageError('MISSING_KEY');
+        }
+        return undefined;
+      }
+
+      if (envelope.mode === 'os') {
+        await os.unwrapKey(envelope);
+        return os;
+      }
+
+      // A valid local envelope proves that this mode was already provisioned.
+      const local = new SecureStorage({
+        dataDir,
+        protection: {
+          mode: 'local-key',
+          acknowledgeKeyAndCiphertextPermitDecryption: true,
+        },
+      });
+      await local.unwrapKey(envelope);
+      return local;
+    });
+  }
+
   /** Safe trusted-main-process information; no key, path or secret is returned. */
   async protectionInfo(): Promise<ProtectionInfo> {
     const protection = this.options.protection;
@@ -284,9 +321,9 @@ export class SecureStorage {
   }
 
   private async loadKey(initialize = false): Promise<Buffer> {
-    const contents = readPrivateFile(this.masterFile);
+    const envelope = this.readKeyEnvelope();
 
-    if (contents === undefined) {
+    if (!envelope) {
       if (!initialize || fs.readdirSync(this.records).length > 0) {
         throw new SecureStorageError('MISSING_KEY');
       }
@@ -296,14 +333,21 @@ export class SecureStorage {
       return this.loadKey();
     }
 
-    let envelope: KeyEnvelope;
+    return this.unwrapKey(envelope);
+  }
+
+  private readKeyEnvelope(): KeyEnvelope | undefined {
+    const contents = readPrivateFile(this.masterFile);
+    if (contents === undefined) return undefined;
 
     try {
-      envelope = keySchema.parse(JSON.parse(contents));
+      return keySchema.parse(JSON.parse(contents));
     } catch {
       throw new SecureStorageError('CORRUPT_DATA');
     }
+  }
 
+  private async unwrapKey(envelope: KeyEnvelope): Promise<Buffer> {
     const protection = this.options.protection;
 
     if (envelope.mode !== protection.mode) {

@@ -119,6 +119,20 @@ export async function settingsSmoke(harness) {
         await checkViewports(page, page.getByTestId(control));
       }
 
+      await page.getByTestId('settings-nav-email').click();
+      await visible(page.getByRole('heading', { name: 'Email integrations' }));
+      await visible(page.getByText('No email accounts configured.'));
+      const unlock = page.getByRole('button', { name: 'Unlock email storage' });
+      await visible(unlock);
+      const emailRefresh = page.getByRole('button', {
+        name: 'Refresh email settings',
+      });
+      await emailRefresh.click();
+      await checkViewports(page, emailRefresh);
+      await visible(unlock);
+
+      await page.getByTestId('settings-nav-storage').click();
+
       await visible(page.getByTestId('storage-total'));
       await page.getByTestId('storage-open-reset').click();
       const dialog = page.getByRole('dialog');

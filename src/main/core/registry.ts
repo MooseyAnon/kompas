@@ -61,6 +61,8 @@ import {
 } from '../modules/audio/stt/whisper-adapter';
 import { resolveWhisperAssets } from '../modules/audio/stt/whisper-assets';
 import { createStorageModule } from '../modules/storage/storage.module';
+import { createEmailModule } from '../modules/email/email.module';
+import type { EmailRuntime } from '../modules/email/composition';
 
 /** Storage handles required to register the identity and documents modules. */
 export interface StorageHandles {
@@ -111,6 +113,8 @@ export interface AppServices {
    * registered. It needs no durable storage, so it is independent of `storage`.
    */
   web?: WebService;
+
+  email?: EmailRuntime;
 
   /** Discovery-specific adapters; defaults to the shared Web service. */
   jobDiscovery?: {
@@ -414,6 +418,10 @@ export function createAppDispatcher(
 
   if (services.web) {
     modules.push(createWebModule(services.web));
+  }
+
+  if (services.email) {
+    modules.push(createEmailModule(services.email));
   }
 
   if (storage) {

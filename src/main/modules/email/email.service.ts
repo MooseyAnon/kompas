@@ -382,10 +382,7 @@ export class EmailService {
     }
 
     this.disposed = true;
-
-    for (const { controller } of this.active.values()) {
-      controller.abort(new EmailError('CANCELLED'));
-    }
+    this.cancelActive();
 
     this.disposal = this.execute(
       'dispose',
@@ -396,6 +393,13 @@ export class EmailService {
     );
 
     return this.disposal;
+  }
+
+  /** Abort current requests before a trusted application reset drains IPC. */
+  cancelActive(): void {
+    for (const { controller } of this.active.values()) {
+      controller.abort(new EmailError('CANCELLED'));
+    }
   }
 
   private async connectAccount(

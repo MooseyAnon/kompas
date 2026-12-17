@@ -10,13 +10,13 @@ import {
   startCvImport,
   updateProfile,
 } from '../../../api';
-import { CHARACTERS, saveCharacter, type CharacterId } from '../character';
+import { Companion } from '../companion/Companion';
+import { HoodPicker } from '../companion/HoodPicker';
+import { DEFAULT_HOOD, saveHood, type HoodId } from '../companion/hoods';
 import { JellyButton } from '../JellyButton';
 import { aimSearch, startSearch } from '../searchSetup';
 import { Sky } from '../Sky';
 import { Stage } from '../Stage';
-import kopiFront from './assets/kopi-front.png';
-import kopiPointingSmall from './assets/kopi-pointing-small.png';
 import wordmark from './assets/kopi-wordmark.png';
 import { connectBrain, machineHints, type BrainState } from './brain';
 import { matchPlaces, type Place } from './places';
@@ -38,7 +38,7 @@ const STEPS = [
   'location',
   'level',
   'name',
-  'character',
+  'look',
 ] as const;
 type Step = (typeof STEPS)[number];
 
@@ -65,7 +65,7 @@ export type Answers = {
   locations: string[];
   levels: string[];
   name: string;
-  character: CharacterId;
+  hood: HoodId;
 };
 
 /** Kopi's speech bubble; the tail points at Kopi. */
@@ -187,7 +187,7 @@ function BrainStep({ onNext }: { onNext: () => void }) {
         </span>
       ))}
 
-      <img className="taste-ob-brain-kopi" src={kopiFront} alt="" />
+      <Companion hood={DEFAULT_HOOD} className="taste-ob-brain-kopi" />
       <Bubble className="taste-ob-brain-bubble">{line}</Bubble>
 
       <div className="taste-ob-cards" aria-hidden="true">
@@ -256,7 +256,7 @@ function BrainStep({ onNext }: { onNext: () => void }) {
           disabled={state === 'checking' || state === 'ready'}
           onClick={() => void check()}
         >
-          {state === 'checking' ? 'CHECKING…' : 'DONEEEE'}
+          {state === 'checking' ? 'Checking…' : 'All set'}
         </JellyButton>
         {(state === 'no-ollama' || state === 'no-model') && (
           <button type="button" className="taste-ob-link" onClick={onNext}>
@@ -334,7 +334,7 @@ function CvStep({ onNext }: { onNext: () => void }) {
       }}
     >
       <Heading eyebrow="NICE. NOW, YOUR STORY." title="Pass me your CV." />
-      <img className="taste-ob-cv-kopi" src={kopiPointingSmall} alt="" />
+      <Companion hood={DEFAULT_HOOD} className="taste-ob-cv-kopi" />
       <Bubble className="taste-ob-cv-bubble">
         {note ??
           (dragging
@@ -356,7 +356,7 @@ function CvStep({ onNext }: { onNext: () => void }) {
         </p>
         {file ? (
           <JellyButton size="sm" onClick={onNext}>
-            Next
+            Keep going
           </JellyButton>
         ) : (
           <JellyButton
@@ -364,7 +364,7 @@ function CvStep({ onNext }: { onNext: () => void }) {
             disabled={busy}
             onClick={() => void take(() => importDocument('cv'))}
           >
-            {busy ? 'Adding…' : 'Add your file'}
+            {busy ? 'Adding…' : 'Add your CV'}
           </JellyButton>
         )}
       </section>
@@ -540,7 +540,7 @@ function PickManyStep({
       >
         {values.length ? 'That’s it for now' : skipLabel}
       </button>
-      <img className="taste-ob-corner-kopi" src={kopiFront} alt="" />
+      <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         {bubble}
       </Bubble>
@@ -589,13 +589,13 @@ function LevelStep({
       </div>
       <div className="taste-ob-actions">
         <JellyButton disabled={!values.length} onClick={onNext}>
-          That’s me
+          Lock it in
         </JellyButton>
         <button type="button" className="taste-ob-link" onClick={onNext}>
           No clue yet 🤷
         </button>
       </div>
-      <img className="taste-ob-corner-kopi" src={kopiFront} alt="" />
+      <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         No wrong answers. Well… a few 😅
       </Bubble>
@@ -646,7 +646,7 @@ function NameStep({
           That’s me
         </JellyButton>
       </div>
-      <img className="taste-ob-corner-kopi" src={kopiFront} alt="" />
+      <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         {value.trim()
           ? `Nice to meet you, ${value.trim()}! 🫶`
@@ -656,48 +656,26 @@ function NameStep({
   );
 }
 
-function CharacterStep({
+function LookStep({
   value,
   busy,
   problem,
   onChange,
   onFinish,
 }: {
-  value: CharacterId;
+  value: HoodId;
   busy: boolean;
   problem: string | null;
-  onChange: (value: CharacterId) => void;
+  onChange: (value: HoodId) => void;
   onFinish: () => void;
 }) {
   return (
-    <div className="taste-ob-step taste-ob-character">
-      <Heading eyebrow="LAST THING" title="Pick your sidekick." />
-      <div
-        className="taste-ob-characters"
-        role="radiogroup"
-        aria-label="Sidekick"
-      >
-        {CHARACTERS.map((character) => (
-          <button
-            key={character.id}
-            type="button"
-            role="radio"
-            aria-checked={value === character.id}
-            onClick={() => onChange(character.id)}
-          >
-            <img
-              src={character.image}
-              alt=""
-              data-pixelated={character.pixelated || undefined}
-            />
-            <strong>{character.name}</strong>
-            <span>{character.line}</span>
-          </button>
-        ))}
-      </div>
+    <div className="taste-ob-step taste-ob-look">
+      <Heading eyebrow="LAST THING" title="Pick your look." />
+      <HoodPicker value={value} onChange={onChange} />
       <div className="taste-ob-actions">
-        <JellyButton size="lg" disabled={busy} onClick={onFinish}>
-          {busy ? 'SETTING UP…' : 'LETGOOO'}
+        <JellyButton disabled={busy} onClick={onFinish}>
+          {busy ? 'Setting up…' : 'Start the game'}
         </JellyButton>
         {problem && (
           <p className="taste-ob-problem" role="alert">
@@ -726,7 +704,7 @@ export async function saveAnswers(answers: Answers): Promise<string[]> {
     }
   };
 
-  saveCharacter(answers.character);
+  saveHood(answers.hood);
 
   const name = answers.name.trim();
   if (name)
@@ -782,7 +760,7 @@ export function TasteOnboarding({
     locations: [],
     levels: [],
     name: '',
-    character: 'kopi',
+    hood: DEFAULT_HOOD,
   });
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -880,12 +858,12 @@ export function TasteOnboarding({
               onNext={next}
             />
           )}
-          {step === 'character' && (
-            <CharacterStep
-              value={answers.character}
+          {step === 'look' && (
+            <LookStep
+              value={answers.hood}
               busy={busy}
               problem={problem}
-              onChange={(character) => set({ character })}
+              onChange={(hood) => set({ hood })}
               onFinish={() => void finish()}
             />
           )}

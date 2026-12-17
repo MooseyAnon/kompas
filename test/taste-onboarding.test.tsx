@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+import { fakeLottie, lottiePlayers } from './lottie-mock';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 import { TasteOnboarding } from '../src/renderer/presentation/taste/onboarding/TasteOnboarding';
 
 const id = (n: number) =>
@@ -128,12 +131,12 @@ describe('Taste onboarding', () => {
     );
     expect(container.textContent).toContain('lecture halls 📚');
     expect(container.textContent).toContain('Oh,hey.Youmadeit.');
-    await click(button('LETGOOO'));
+    await click(button('Let’s go!'));
 
     // Brain: Ollama is running with a model, so Done picks it.
     expect(container.textContent).toContain('A brain for Kopi.');
     expect(container.textContent).toContain('ollama pull qwen3.5:4b');
-    await click(button('DONEEEE'));
+    await click(button('All set'));
     expect(calls('settings.update')[0].payload).toEqual({
       patch: {
         mode: 'local_only',
@@ -185,18 +188,27 @@ describe('Taste onboarding', () => {
     expect(
       container.querySelectorAll('.taste-ob-badge[aria-pressed="true"]'),
     ).toHaveLength(2);
-    await click(button('That’s me'));
+    await click(button('Lock it in'));
     expect(container.textContent).toContain('we won’t use this on your CV');
     await type(container.querySelector('input')!, 'Cil');
     expect(container.textContent).toContain('Nice to meet you, Cil! 🫶');
     await click(button('That’s me'));
-    expect(container.textContent).toContain('Pick your sidekick.');
+    expect(container.textContent).toContain('Pick your look.');
+    expect(container.textContent).toContain('Tomato');
     await click(
       container.querySelector<HTMLButtonElement>(
-        '[role="radio"]:nth-child(2)',
+        '[aria-label="Try the tangerine hood"]',
       )!,
     );
-    await click(button('LETGOOO'));
+    expect(container.querySelector('.taste-hoods-name')?.textContent).toBe(
+      'Tangerine',
+    );
+    // Only the look on show moves; the rest hold still.
+    const moving = lottiePlayers.filter((player) =>
+      player.calls.some((call) => call[0] === 'playSegments'),
+    );
+    expect(moving.length).toBeGreaterThan(0);
+    await click(button('Start the game'));
 
     expect(calls('profile.update')[0].payload).toEqual({
       patch: { displayName: 'Cil' },
@@ -220,7 +232,7 @@ describe('Taste onboarding', () => {
       location: 'Bristol',
     });
     expect(calls('onboarding.complete')).toHaveLength(1);
-    expect(window.localStorage.getItem('kompas.taste.character')).toBe('bunny');
+    expect(window.localStorage.getItem('kompas.taste.hood')).toBe('tangerine');
     expect(onComplete).toHaveBeenCalled();
   });
 
@@ -249,8 +261,8 @@ describe('Taste onboarding', () => {
     await act(async () =>
       root.render(<TasteOnboarding onComplete={() => undefined} replay />),
     );
-    await click(button('LETGOOO'));
-    await click(button('DONEEEE'));
+    await click(button('Let’s go!'));
+    await click(button('All set'));
     expect(container.textContent).toContain('Can’t find Ollama yet');
     await click(button('Skip for now, I’ll do it later'));
     expect(container.textContent).toContain('Pass me your CV.');

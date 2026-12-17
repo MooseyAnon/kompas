@@ -7,14 +7,14 @@ import laptop from '../assets/laptop.png';
 import pen from '../assets/pen.png';
 import starCharm from '../assets/star-charm.png';
 import { JellyButton } from '../JellyButton';
-import kopiFront from './assets/kopi-front.png';
-import pointing from './assets/kopi-pointing.png';
+import { Companion } from '../companion/Companion';
+import { DEFAULT_HOOD } from '../companion/hoods';
 import megaphone from './assets/megaphone.png';
 import wordmark from './assets/kopi-wordmark.png';
 
 const HEADLINE = ['Oh,', 'hey.', 'You', 'made', 'it.'];
 
-/** Kopi grows up: lecture halls, then interviews, then the first big job. */
+/** She grows up: lecture halls, then interviews, then the first big job. */
 const CHAPTERS = [
   'lecture halls 📚',
   'first interviews 😬',
@@ -34,11 +34,11 @@ const BURST = [
 const CENTRE = { x: 624, y: 450 };
 
 /**
- * A short film before hello. Inside a little window, Kopi goes from uni
+ * A short film before hello. Inside a little window she walks from uni
  * (grad cap, highlighter) to interviews (laptop) to work (coffee). Each
  * prop grows at the camera as it leaves and the next one zips back in.
- * Then the window swells away, Kopi points at LETGOOO and everything
- * bursts out around them. Clicking anywhere skips to the end.
+ * Then the window swells away, she lands centre stage and everything
+ * bursts out around her. Clicking anywhere skips to the end.
  */
 export function Intro({ onBegin }: { onBegin: () => void }) {
   const [skipped, setSkipped] = useState(false);
@@ -59,7 +59,9 @@ export function Intro({ onBegin }: { onBegin: () => void }) {
             {chapter}
           </span>
         ))}
-        <img className="taste-ob-film-kopi" src={kopiFront} alt="" />
+        <div className="taste-ob-film-kopi">
+          <Companion hood={DEFAULT_HOOD} segment="walk" />
+        </div>
         <img className="taste-ob-film-cap" src={gradCap} alt="" />
         <img className="taste-ob-film-highlighter" src={highlighter} alt="" />
         <img className="taste-ob-film-pen" src={pen} alt="" />
@@ -69,7 +71,9 @@ export function Intro({ onBegin }: { onBegin: () => void }) {
       </div>
 
       <img className="taste-ob-intro-wordmark" src={wordmark} alt="Kopi" />
-      <img className="taste-ob-intro-pointing" src={pointing} alt="" />
+      <div className="taste-ob-intro-pointing">
+        <Companion hood={DEFAULT_HOOD} label="Your new companion" />
+      </div>
       {BURST.map((item, index) => (
         <img
           key={index}
@@ -109,7 +113,7 @@ export function Intro({ onBegin }: { onBegin: () => void }) {
         }}
       >
         <img src={megaphone} alt="" />
-        LETGOOO
+        Let’s go!
       </JellyButton>
     </div>
   );

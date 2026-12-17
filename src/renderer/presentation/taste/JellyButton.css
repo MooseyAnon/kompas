@@ -1,10 +1,10 @@
 .taste-jelly {
-  --jelly-h: 54px;
+  --jelly-h: 46px;
   display: inline-grid;
-  min-width: 196px;
+  min-width: 168px;
   height: var(--jelly-h);
   box-sizing: border-box;
-  padding: 4px;
+  padding: 3px;
   border: 1.2px solid #788b9d;
   border-radius: 999px;
   background: linear-gradient(#fafdff, #a2b6c9);
@@ -18,13 +18,13 @@
 }
 
 .taste-jelly-sm {
-  --jelly-h: 50px;
-  min-width: 188px;
+  --jelly-h: 42px;
+  min-width: 156px;
 }
 
 .taste-jelly-lg {
-  --jelly-h: 64px;
-  min-width: 360px;
+  --jelly-h: 54px;
+  min-width: 280px;
 }
 
 .taste-jelly-face {
@@ -32,7 +32,7 @@
   align-items: center;
   justify-content: center;
   gap: 9px;
-  padding: 0 26px;
+  padding: 0 22px;
   border: 2px solid #eff7ffd9;
   border-radius: 999px;
   background: linear-gradient(#51a6fa, #225fd9);
@@ -40,12 +40,12 @@
     inset 0 -3px 8px #0562da75,
     inset 0 3px 9px #b7e5ffdb;
   color: white;
-  font: 600 14.4px var(--taste-font);
+  font: 600 13.5px var(--taste-font);
   white-space: nowrap;
 }
 
 .taste-jelly-lg .taste-jelly-face {
-  font-size: 22px;
+  font-size: 18px;
   letter-spacing: -0.6px;
 }
 

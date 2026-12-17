@@ -116,15 +116,15 @@
 
 .taste-ob-corner-kopi {
   position: absolute;
-  left: 1012px;
-  top: 532px;
-  width: 208px;
-  height: 208px;
+  left: 1066px;
+  top: 524px;
+  width: 136px;
+  height: 221px;
   animation: taste-ob-bob 3.6s ease-in-out infinite;
 }
 
 .taste-ob-corner-bubble {
-  left: 820px;
+  left: 836px;
   top: 524px;
   width: 230px;
   rotate: -4deg;
@@ -284,10 +284,10 @@
 }
 
 .taste-ob-film-kopi {
-  left: 539px;
-  top: 330px;
-  width: 170px;
-  height: 170px;
+  left: 554px;
+  top: 282px;
+  width: 140px;
+  height: 228px;
   animation-name: taste-ob-film-kopi;
 }
 
@@ -336,10 +336,10 @@
 
 /* Each prop grows at the camera as its chapter ends. */
 .taste-ob-film-cap {
-  left: 566px;
-  top: 292px;
-  width: 116px;
-  height: 116px;
+  left: 576px;
+  top: 250px;
+  width: 96px;
+  height: 96px;
   rotate: -10deg;
   animation-name: taste-ob-film-cap;
 }
@@ -550,10 +550,10 @@
 
 .taste-ob-intro-pointing {
   position: absolute;
-  left: 284px;
-  top: 270px;
-  width: 576px;
-  height: 384px;
+  left: 529px;
+  top: 236px;
+  width: 190px;
+  height: 309px;
   animation:
     taste-ob-pop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) var(--hello) both,
     taste-ob-bob 4s ease-in-out calc(var(--hello) + 0.6s) infinite;
@@ -633,21 +633,22 @@
 
 .taste-ob-intro-go {
   position: absolute;
-  left: 546px;
-  top: 462px;
+  left: 50%;
+  top: 578px;
+  translate: -50% 0;
   rotate: -1.43deg;
   animation: taste-ob-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1)
     calc(var(--hello) + 1.4s) both;
 }
 
 .taste-ob-intro-go .taste-jelly-face {
-  font-size: 25px;
-  letter-spacing: -1px;
+  font-size: 19px;
+  letter-spacing: -0.6px;
 }
 
 .taste-ob-intro-go img {
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
 }
 
 /* Skipped: jump to the end of every animation and stop the drifting. */
@@ -672,11 +673,11 @@
 
 .taste-ob-brain-kopi {
   position: absolute;
-  left: 352px;
-  top: 112px;
-  width: 301px;
-  height: 301px;
-  rotate: -4.24deg;
+  left: 420px;
+  top: 92px;
+  width: 160px;
+  height: 260px;
+  rotate: -4deg;
   animation: taste-ob-peek 0.8s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 
@@ -881,16 +882,16 @@
 
 .taste-ob-cv-kopi {
   position: absolute;
-  left: 207px;
-  top: 281px;
-  width: 275px;
-  height: 263px;
+  left: 262px;
+  top: 300px;
+  width: 150px;
+  height: 244px;
   animation: taste-ob-bob 3.8s ease-in-out infinite;
 }
 
 .taste-ob-cv-bubble {
-  left: 287px;
-  top: 214px;
+  left: 196px;
+  top: 206px;
   width: 190px;
   rotate: -13.7deg;
   padding: 10px 14px;
@@ -1391,92 +1392,19 @@
   top: 520px;
 }
 
-/* ---------- Pick your sidekick ---------- */
-.taste-ob-characters {
+/* ---------- Pick your look ---------- */
+.taste-ob-look .taste-ob-heading {
+  top: 104px;
+}
+
+.taste-ob-look .taste-hoods {
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 262px;
-  display: flex;
-  justify-content: center;
-  gap: 20px;
+  left: 244px;
+  top: 214px;
 }
 
-.taste-ob-characters button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  width: 210px;
-  height: 240px;
-  box-sizing: border-box;
-  padding: 18px 14px;
-  border: 2px solid #ffffffbd;
-  border-radius: 30px;
-  background: linear-gradient(#f9f9ff, #e6eaf9);
-  box-shadow: 0 4px 12px #42679b3d;
-  color: var(--ob-text);
-  cursor: pointer;
-  transition:
-    translate 0.2s ease,
-    rotate 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-
-.taste-ob-characters button:nth-child(odd) {
-  rotate: -2deg;
-}
-
-.taste-ob-characters button:nth-child(even) {
-  rotate: 2deg;
-}
-
-.taste-ob-characters button:hover {
-  translate: 0 -6px;
-}
-
-.taste-ob-characters button[aria-checked='true'] {
-  border-color: #51a6fa;
-  box-shadow:
-    0 0 0 4px #51a6fa66,
-    0 10px 22px #225fd94d;
-  rotate: 0deg;
-  translate: 0 -10px;
-}
-
-.taste-ob-characters img {
-  width: 130px;
-  height: 130px;
-  object-fit: contain;
-}
-
-.taste-ob-characters img[data-pixelated] {
-  image-rendering: pixelated;
-}
-
-.taste-ob-characters button[aria-checked='true'] img {
-  animation: taste-ob-hop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-
-@keyframes taste-ob-hop {
-  40% {
-    translate: 0 -18px;
-  }
-}
-
-.taste-ob-characters strong {
-  margin-top: 10px;
-  font: 800 22px var(--taste-font);
-  letter-spacing: -0.8px;
-}
-
-.taste-ob-characters span {
-  margin-top: 4px;
-  color: var(--ob-soft);
-  font: 400 12.5px/1.35 var(--taste-font);
-  text-align: center;
-}
-
-.taste-ob-character .taste-ob-actions {
-  top: 548px;
+.taste-ob-look .taste-ob-actions {
+  top: 662px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1486,4 +1414,10 @@
     animation-duration: 0.01s !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+.taste-ob-film-kopi > .taste-companion,
+.taste-ob-intro-pointing > .taste-companion {
+  width: 100%;
+  height: 100%;
 }

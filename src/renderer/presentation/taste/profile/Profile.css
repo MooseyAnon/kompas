@@ -471,15 +471,17 @@
 
 .taste-id-portrait {
   position: absolute;
-  left: 168.8px;
-  top: 58px;
-  width: 136.5px;
-  height: 137.6px;
-  object-fit: contain;
+  left: 146px;
+  top: 52px;
+  width: 180px;
+  height: 160px;
+  overflow: hidden;
 }
 
-.taste-id-portrait[data-pixelated] {
-  image-rendering: pixelated;
+/* Head and shoulders: the full figure, cropped at the chest. */
+.taste-id-portrait .taste-companion {
+  width: 180px;
+  height: 292px;
 }
 
 /* Name and dream job, filled in by hand on dotted lines. */
@@ -605,7 +607,15 @@
   top: 22.4px;
   width: 157.6px;
   height: 145.9px;
+  overflow: hidden;
   border-radius: 18.8px;
+  background: linear-gradient(#ff9fd0, #f36fae);
+}
+
+.taste-targets-avatar .taste-companion {
+  width: 157.6px;
+  height: 256px;
+  margin-top: 4px;
 }
 
 .taste-targets-badge {

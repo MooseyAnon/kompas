@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
+import { fakeLottie } from './lottie-mock';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 import type { Application } from '../src/shared/contracts/applications';
 import { TasteShell } from '../src/renderer/presentation/taste/TasteShell';
 import { salaryTag } from '../src/renderer/presentation/taste/discovery/roleCard';

@@ -1,11 +1,11 @@
 import { ChevronDown, ChevronUp, Pencil, Settings } from 'lucide-react';
 import { createTarget } from '../../../api';
-import { characterImage, readCharacter } from '../character';
+import { Companion } from '../companion/Companion';
+import { readHood } from '../companion/hoods';
 import { aimSearch, startSearch } from '../searchSetup';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Stage } from '../Stage';
 import { openClassic } from '../theme';
-import avatar from './assets/avatar.png';
 import box from './assets/box.png';
 import coral from './assets/coral.png';
 import dots from './assets/dots.png';
@@ -384,7 +384,7 @@ function IdCard({ data, now }: { data: ProfileData; now: Date }) {
   const { profile, targets, applications } = data;
   const name = profile.displayName.trim() || 'You';
   const dreamJob = targets[0]?.roleTitle ?? profile.currentRole ?? '—';
-  const character = characterImage(readCharacter());
+  const hood = readHood();
 
   return (
     <section className="taste-id" aria-label="Profile ID">
@@ -397,12 +397,9 @@ function IdCard({ data, now }: { data: ProfileData; now: Date }) {
         <span className="taste-id-slot" aria-hidden="true" />
         <div className="taste-id-face">
           <p className="taste-id-since">since {shortDate(profile.createdAt)}</p>
-          <img
-            className="taste-id-portrait"
-            src={character.image}
-            data-pixelated={character.pixelated || undefined}
-            alt=""
-          />
+          <div className="taste-id-portrait">
+            <Companion hood={hood} label="Your companion" />
+          </div>
           <dl className="taste-id-fields">
             <div>
               <dt>NAME</dt>
@@ -471,7 +468,9 @@ function Targets({
 
   return (
     <section className="taste-targets" aria-label="What you’re looking for">
-      <img className="taste-targets-avatar" src={avatar} alt="" />
+      <div className="taste-targets-avatar">
+        <Companion hood={readHood()} />
+      </div>
       <p className="taste-targets-badge">
         What you’re
         <br />

@@ -35,6 +35,7 @@ function toItem(row: Row): TailoredCv {
     pdfDocumentId: row.pdf_document_id,
     docxDocumentId: row.docx_document_id,
     usedModel: row.used_model === 1,
+    missing: [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

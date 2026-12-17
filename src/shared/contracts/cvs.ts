@@ -71,6 +71,11 @@ export const tailoredCvSchema = z.strictObject({
   docxDocumentId: id.nullable(),
   /** Written with the local model (true) or by Kompas's own rules. */
   usedModel: z.boolean(),
+  /**
+   * What the role asks for that the CV doesn't show yet (most important
+   * first), for the companion to ask about. Answers rewrite the CV.
+   */
+  missing: z.array(z.string().max(2000)).max(10),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

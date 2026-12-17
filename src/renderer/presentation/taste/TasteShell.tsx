@@ -14,7 +14,10 @@ type TastePage = 'discovery' | 'profile';
  * goes back one. Job discovery stays mounted underneath so the deck keeps
  * its place while Profile is open.
  */
-export function TasteShell() {
+export function TasteShell({ dawn = false }: { dawn?: boolean }) {
+  // Straight after onboarding the app opens at night and brightens into
+  // the sky, on the first job found.
+  const [rising, setRising] = useState(dawn);
   const [pages, setPages] = useState<TastePage[]>(['discovery']);
   const page = pages[pages.length - 1];
   const [celebrating, setCelebrating] = useState(false);
@@ -26,7 +29,11 @@ export function TasteShell() {
   const back = () => setPages((stack) => stack.slice(0, -1));
 
   return (
-    <div className="taste-shell" data-testid="taste-shell">
+    <div
+      className="taste-shell"
+      data-testid="taste-shell"
+      data-dawn={rising || undefined}
+    >
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
       <div className="taste-page" hidden={page !== 'discovery'}>
         <JobDiscovery
@@ -51,6 +58,13 @@ export function TasteShell() {
         onProfile={() => open('profile')}
       />
       <TasteMenu />
+      {rising && (
+        <div
+          className="taste-dawn"
+          aria-hidden="true"
+          onAnimationEnd={() => setRising(false)}
+        />
+      )}
     </div>
   );
 }

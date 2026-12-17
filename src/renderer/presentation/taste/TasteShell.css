@@ -155,3 +155,48 @@
     animation: none;
   }
 }
+
+/* Dawn: after onboarding the app opens dark, then the sky brightens and
+   the first job comes into view. */
+.taste-dawn {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #0a0f2c;
+  pointer-events: none;
+  animation: taste-dawn 2.8s cubic-bezier(0.5, 0, 0.3, 1) 0.2s both;
+}
+
+.taste-shell[data-dawn] .taste-sky {
+  animation: taste-dawn-sky 3.4s ease-out both;
+}
+
+@keyframes taste-dawn {
+  0% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.7;
+    background: #3a2a6b;
+  }
+  70% {
+    background: #f6b8a8;
+  }
+  100% {
+    opacity: 0;
+    background: #f6d8c8;
+  }
+}
+
+@keyframes taste-dawn-sky {
+  from {
+    filter: brightness(0.35) saturate(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-dawn,
+  .taste-shell[data-dawn] .taste-sky {
+    animation-duration: 0.01s;
+  }
+}

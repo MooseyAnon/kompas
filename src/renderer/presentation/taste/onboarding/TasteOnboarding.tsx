@@ -130,12 +130,31 @@ function Bubble({
   );
 }
 
-function Heading({ eyebrow, title }: { eyebrow?: string; title: string }) {
+function Heading({ title }: { title: string }) {
   return (
     <header className="taste-ob-heading">
-      {eyebrow && <p className="taste-ob-eyebrow">{eyebrow}</p>}
       <h1>{title}</h1>
     </header>
+  );
+}
+
+/**
+ * The bottom of every step: the main button always sits in the same spot,
+ * and only shows once the step has what it needs. A quieter way out sits
+ * just under it.
+ */
+function Actions({
+  primary,
+  secondary,
+}: {
+  primary?: React.ReactNode;
+  secondary?: React.ReactNode;
+}) {
+  return (
+    <div className="taste-ob-actions">
+      <div className="taste-ob-primary">{primary}</div>
+      <div className="taste-ob-secondary">{secondary}</div>
+    </div>
   );
 }
 
@@ -191,6 +210,9 @@ function BrainStep({ onNext }: { onNext: () => void }) {
     if (result.state === 'ready') window.setTimeout(onNext, 1200);
   };
 
+  const missing =
+    state === 'no-ollama' || state === 'no-model' || state === 'wrong-model';
+
   const line = {
     idle: (
       <>
@@ -200,9 +222,27 @@ function BrainStep({ onNext }: { onNext: () => void }) {
       </>
     ),
     checking: 'Hmm, lemme look… 👀',
-    'no-ollama': 'Can’t find Ollama yet 🥲 Is it installed and open?',
-    'no-model': `Ollama’s here! Now grab ${model} with the last command 🧠`,
-    'wrong-model': `I see other models, but I work best with ${model} 🧠`,
+    'no-ollama': (
+      <>
+        Hmm, no Ollama yet 🥲
+        <br />
+        Install it, open it, then hit Check again
+      </>
+    ),
+    'no-model': (
+      <>
+        Ollama{found.version ? ` ${found.version}` : ''}’s here! 🙌
+        <br />
+        Now grab {model} ({MODEL_SIZES[model] ?? 'a few GB'}) with the last
+        command
+      </>
+    ),
+    'wrong-model': (
+      <>
+        I see other models, but
+        <br />I work best with {model} 🧠
+      </>
+    ),
     ready: 'Brain connected. I feel smarter already 🤓',
   }[state];
 
@@ -235,8 +275,17 @@ function BrainStep({ onNext }: { onNext: () => void }) {
         </span>
       ))}
 
-      <Companion hood={DEFAULT_HOOD} className="taste-ob-brain-kopi" />
-      <Bubble tail="side" className="taste-ob-brain-bubble">
+      {/* When something's missing Kopi pops up to say what. */}
+      <Companion
+        key={`kopi-${missing ? state : 'calm'}`}
+        hood={DEFAULT_HOOD}
+        className={`taste-ob-brain-kopi${missing ? ' taste-ob-pop' : ''}`}
+      />
+      <Bubble
+        key={state}
+        tail="side"
+        className={`taste-ob-brain-bubble${missing ? ' taste-ob-pop' : ''}`}
+      >
         {line}
       </Bubble>
 
@@ -314,35 +363,39 @@ function BrainStep({ onNext }: { onNext: () => void }) {
         )}
       </section>
 
-      <div className="taste-ob-brain-actions">
-        <JellyButton
-          size="lg"
-          disabled={state === 'checking' || state === 'ready'}
-          onClick={() => void check()}
-        >
-          {state === 'checking'
-            ? 'Checking…'
-            : state === 'idle'
-              ? 'Continue'
-              : 'Check again'}
-        </JellyButton>
-        {state === 'wrong-model' && found.installed[0] && (
-          <button
-            type="button"
-            className="taste-ob-link"
-            onClick={() => void check(true)}
+      <Actions
+        primary={
+          <JellyButton
+            size="lg"
+            disabled={state === 'checking' || state === 'ready'}
+            onClick={() => void check()}
           >
-            Use {found.installed[0]} anyway
-          </button>
-        )}
-        {(state === 'no-ollama' ||
-          state === 'no-model' ||
-          state === 'wrong-model') && (
-          <button type="button" className="taste-ob-link" onClick={onNext}>
-            Skip for now, I’ll do it later
-          </button>
-        )}
-      </div>
+            {state === 'checking'
+              ? 'Checking…'
+              : state === 'idle'
+                ? 'Continue'
+                : 'Check again'}
+          </JellyButton>
+        }
+        secondary={
+          <>
+            {state === 'wrong-model' && found.installed[0] && (
+              <button
+                type="button"
+                className="taste-ob-link"
+                onClick={() => void check(true)}
+              >
+                Use {found.installed[0]} anyway
+              </button>
+            )}
+            {missing && (
+              <button type="button" className="taste-ob-link" onClick={onNext}>
+                Skip for now, I’ll do it later
+              </button>
+            )}
+          </>
+        }
+      />
     </div>
   );
 }
@@ -412,7 +465,7 @@ function CvStep({ onNext }: { onNext: () => void }) {
           void take(() => importDroppedDocument('cv', dropped));
       }}
     >
-      <Heading eyebrow="NICE. NOW, YOUR STORY." title="Pass me your CV." />
+      <Heading title="Pass me your CV." />
       <Companion hood={DEFAULT_HOOD} className="taste-ob-cv-kopi" />
       <Bubble className="taste-ob-cv-bubble">
         {note ??
@@ -452,22 +505,22 @@ function CvStep({ onNext }: { onNext: () => void }) {
         )}
       </section>
 
-      {file && (
-        <div className="taste-ob-actions taste-ob-cv-actions">
-          <JellyButton size="lg" onClick={onNext}>
-            Continue
-          </JellyButton>
-        </div>
-      )}
-      {!file && (
-        <button
-          type="button"
-          className="taste-ob-link taste-ob-cv-skip"
-          onClick={onNext}
-        >
-          No CV yet? We can start from scratch.
-        </button>
-      )}
+      <Actions
+        primary={
+          file && (
+            <JellyButton size="lg" onClick={onNext}>
+              Continue
+            </JellyButton>
+          )
+        }
+        secondary={
+          !file && (
+            <button type="button" className="taste-ob-link" onClick={onNext}>
+              No CV yet? We can start from scratch.
+            </button>
+          )
+        }
+      />
       <div className="taste-ob-dropzone" aria-hidden="true" />
     </div>
   );
@@ -478,7 +531,6 @@ function CvStep({ onNext }: { onNext: () => void }) {
  * the suggestions. With `suggest`, a dropdown offers matches as you type.
  */
 function PickManyStep({
-  eyebrow,
   title,
   placeholder,
   ideas,
@@ -491,7 +543,6 @@ function PickManyStep({
   onChange,
   onNext,
 }: {
-  eyebrow: string;
   title: string;
   placeholder: string;
   ideas: string[];
@@ -541,7 +592,7 @@ function PickManyStep({
 
   return (
     <div className="taste-ob-step taste-ob-answer">
-      <Heading eyebrow={eyebrow} title={title} />
+      <Heading title={title} />
       <form
         className="taste-ob-input"
         data-tone={tone}
@@ -614,27 +665,33 @@ function PickManyStep({
         ))}
       </div>
       {ideasNote && <p className="taste-ob-ideas-note">{ideasNote}</p>}
-      <div className="taste-ob-actions taste-ob-answer-actions">
-        <JellyButton
-          size="lg"
-          disabled={!values.length && !text.trim()}
-          onClick={() => {
-            const typed = matches[highlight]?.name ?? text;
-            onNext(typed.trim() ? add(typed) : values);
-          }}
-        >
-          Continue
-        </JellyButton>
-        {!values.length && (
-          <button
-            type="button"
-            className="taste-ob-link"
-            onClick={() => onNext(values)}
-          >
-            {skipLabel}
-          </button>
-        )}
-      </div>
+      <Actions
+        primary={
+          (values.length > 0 || text.trim() !== '') && (
+            <JellyButton
+              size="lg"
+              onClick={() => {
+                const typed = matches[highlight]?.name ?? text;
+                onNext(typed.trim() ? add(typed) : values);
+              }}
+            >
+              Continue
+            </JellyButton>
+          )
+        }
+        secondary={
+          !values.length &&
+          !text.trim() && (
+            <button
+              type="button"
+              className="taste-ob-link"
+              onClick={() => onNext(values)}
+            >
+              {skipLabel}
+            </button>
+          )
+        }
+      />
       <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         {bubble}
@@ -654,10 +711,7 @@ function LevelStep({
 }) {
   return (
     <div className="taste-ob-step taste-ob-level">
-      <Heading
-        eyebrow="YOUR DIRECTION · LEVEL"
-        title="What level are we aiming for?"
-      />
+      <Heading title="What level are we aiming for?" />
       <div className="taste-ob-badges" role="group" aria-label="Levels">
         {LEVELS.map((level, index) => (
           <button
@@ -682,14 +736,22 @@ function LevelStep({
           </button>
         ))}
       </div>
-      <div className="taste-ob-actions">
-        <JellyButton size="lg" disabled={!values.length} onClick={onNext}>
-          Lock it in
-        </JellyButton>
-        <button type="button" className="taste-ob-link" onClick={onNext}>
-          No clue yet 🤷
-        </button>
-      </div>
+      <Actions
+        primary={
+          values.length > 0 && (
+            <JellyButton size="lg" onClick={onNext}>
+              Lock it in
+            </JellyButton>
+          )
+        }
+        secondary={
+          !values.length && (
+            <button type="button" className="taste-ob-link" onClick={onNext}>
+              No clue yet 🤷
+            </button>
+          )
+        }
+      />
       <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         No wrong answers. Well… a few 😅
@@ -736,11 +798,15 @@ function NameStep({
         Pst… we won’t use this on your CV. It’s just so we know what to call you
         😗
       </p>
-      <div className="taste-ob-actions">
-        <JellyButton size="lg" disabled={!value.trim()} onClick={onNext}>
-          That’s me
-        </JellyButton>
-      </div>
+      <Actions
+        primary={
+          value.trim() && (
+            <JellyButton size="lg" onClick={onNext}>
+              That’s me
+            </JellyButton>
+          )
+        }
+      />
       <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
       <Bubble tail="right" className="taste-ob-corner-bubble">
         {value.trim()
@@ -766,18 +832,22 @@ function LookStep({
 }) {
   return (
     <div className="taste-ob-step taste-ob-look">
-      <Heading eyebrow="LAST THING" title="Pick your character." />
+      <Heading title="Pick your character." />
       <HoodPicker value={value} onChange={onChange} />
-      <div className="taste-ob-actions">
-        <JellyButton size="lg" disabled={busy} onClick={onFinish}>
-          {busy ? 'Setting up…' : 'Select character'}
-        </JellyButton>
-        {problem && (
-          <p className="taste-ob-problem" role="alert">
-            {problem}
-          </p>
-        )}
-      </div>
+      <Actions
+        primary={
+          <JellyButton size="lg" disabled={busy} onClick={onFinish}>
+            {busy ? 'Setting up…' : 'Select character'}
+          </JellyButton>
+        }
+        secondary={
+          problem && (
+            <p className="taste-ob-problem" role="alert">
+              {problem}
+            </p>
+          )
+        }
+      />
     </div>
   );
 }
@@ -910,7 +980,6 @@ export function TasteOnboarding({
           {step === 'cv' && <CvStep onNext={next} />}
           {step === 'role' && (
             <PickManyStep
-              eyebrow="YOUR DIRECTION · ROLES"
               title="Where are we heading?"
               placeholder="Product designer"
               ideas={cvRoles.roles.length ? cvRoles.roles : ROLE_IDEAS}
@@ -934,7 +1003,6 @@ export function TasteOnboarding({
           )}
           {step === 'location' && (
             <PickManyStep
-              eyebrow="YOUR DIRECTION · PLACES"
               title="Where should we look?"
               placeholder="Type a city or country"
               ideas={PLACE_IDEAS}

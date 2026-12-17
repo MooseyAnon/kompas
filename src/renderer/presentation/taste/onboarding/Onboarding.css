@@ -59,7 +59,7 @@
 }
 
 .taste-ob-heading h1 {
-  margin-top: 21px;
+  margin-top: 32px;
   color: var(--ob-ink);
   font: 800 50px/50px var(--taste-font);
   letter-spacing: -2.8px;
@@ -133,12 +133,39 @@
 
 .taste-ob-actions {
   position: absolute;
+  z-index: 3;
   left: 0;
   right: 0;
+  /* The same spot on every step, so the button never jumps around. */
+  top: 676px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.taste-ob-actions > * {
+  pointer-events: auto;
+}
+
+/* Holds its place when empty, so the link under it stays put too. */
+.taste-ob-primary {
+  display: flex;
+  justify-content: center;
+  min-height: 52px;
+}
+
+.taste-ob-primary > * {
+  animation: taste-ob-bubble-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.taste-ob-secondary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 15px;
 }
 
 .taste-ob-problem {
@@ -723,7 +750,7 @@
 
 .taste-ob-brain-bubble {
   left: 586px;
-  top: 70px;
+  top: 66px;
   width: 246px;
   min-height: 82px;
 }
@@ -735,7 +762,7 @@
 }
 
 .taste-ob-card-back {
-  top: 244px;
+  top: 230px;
   width: 615px;
   height: 412px;
   margin-left: -322px;
@@ -745,7 +772,7 @@
 }
 
 .taste-ob-card-middle {
-  top: 238px;
+  top: 224px;
   width: 624px;
   height: 430px;
   margin-left: -295px;
@@ -765,7 +792,7 @@
 
 .taste-ob-brain-card {
   left: 309px;
-  top: 252px;
+  top: 238px;
   width: 630px;
   height: 428px;
   display: flex;
@@ -913,17 +940,6 @@
   height: 20px;
 }
 
-.taste-ob-brain-actions {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 692px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-}
-
 /* ---------- Pass me your CV ---------- */
 .taste-ob-cv .taste-ob-heading {
   top: 112px;
@@ -1024,15 +1040,6 @@
 
 .taste-ob-drop .taste-ob-eyebrow {
   margin: 14px 0 20px;
-}
-
-.taste-ob-cv-skip {
-  position: absolute;
-  z-index: 2;
-  /* Centred under the drop card, not the page. */
-  left: 608px;
-  top: 564px;
-  translate: -50% 0;
 }
 
 /* The whole page takes a drop; while a file is over it, it says so. */
@@ -1237,10 +1244,6 @@
   top: 410px;
 }
 
-.taste-ob-answer-actions {
-  top: 590px;
-}
-
 /* ---------- Level badges: stickers in a row; pick several ---------- */
 .taste-ob-badges {
   position: absolute;
@@ -1366,10 +1369,6 @@
   top: 410px;
 }
 
-.taste-ob-level .taste-ob-actions {
-  top: 470px;
-}
-
 /* ---------- Name: a little ID card filled in by hand ---------- */
 .taste-ob-id {
   position: absolute;
@@ -1452,10 +1451,6 @@
   top: 482px;
 }
 
-.taste-ob-name .taste-ob-actions {
-  top: 520px;
-}
-
 /* ---------- Pick your look ---------- */
 .taste-ob-look .taste-ob-heading {
   top: 104px;
@@ -1468,11 +1463,8 @@
 }
 
 .taste-ob-look .taste-hoods {
-  top: 196px;
-}
-
-.taste-ob-look .taste-ob-actions {
-  top: 668px;
+  /* Room to breathe under the title. */
+  top: 236px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1497,10 +1489,6 @@
   color: #0565f7;
 }
 
-.taste-ob-cv-actions {
-  top: 610px;
-}
-
 /* "No clue yet" is a real answer, so it reads like one. */
 .taste-ob-level .taste-ob-link {
   font-size: 15px;
@@ -1510,7 +1498,43 @@
 .taste-ob-finale {
   position: absolute;
   inset: 0;
-  cursor: pointer;
+}
+
+/* The button arrives once the card has settled, locked, then unlocks. */
+.taste-ob-unlock .taste-ob-primary > * {
+  animation-delay: 1.7s;
+}
+
+.taste-ob-padlock {
+  margin-right: 6px;
+  vertical-align: -4px;
+  overflow: visible;
+}
+
+.taste-ob-padlock-shackle {
+  transform-origin: 16.5px 11px;
+  animation: taste-ob-unlatch 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 2.3s both;
+}
+
+@keyframes taste-ob-unlatch {
+  to {
+    transform: translateY(-3px) rotate(28deg);
+  }
+}
+
+/* Pressed: night falls, then the app opens at dawn. */
+.taste-dusk {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #0a0f2c;
+  animation: taste-dusk 0.8s ease-in both;
+}
+
+@keyframes taste-dusk {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The Profile ID card, drawn on Profile's 1728 × 1117 board, scaled and
@@ -1557,12 +1581,30 @@
   }
 }
 
-.taste-ob-finale-line {
-  position: absolute;
-  right: 120px;
-  top: 330px;
-  color: var(--ob-ink);
-  font: 800 44px var(--taste-font);
-  letter-spacing: -2px;
-  animation: taste-ob-bubble-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) 1.2s both;
+/* Something's missing: Kopi springs up from behind the card to say so. */
+.taste-ob-brain-kopi.taste-ob-pop {
+  animation: taste-ob-spring 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+.taste-ob-brain-bubble.taste-ob-pop {
+  width: 280px;
+  animation: taste-ob-bubble-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.35s both;
+}
+
+@keyframes taste-ob-spring {
+  0% {
+    translate: 0 90px;
+  }
+  45% {
+    translate: 0 -22px;
+    rotate: -4deg;
+  }
+  70% {
+    translate: 0 6px;
+    rotate: 2deg;
+  }
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
 }

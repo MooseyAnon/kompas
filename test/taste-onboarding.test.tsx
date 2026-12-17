@@ -257,8 +257,10 @@ describe('Taste onboarding', () => {
       'NAMECil',
     );
     expect(onComplete).not.toHaveBeenCalled();
+    await click(button('See my first job'));
+    expect(document.querySelector('.taste-dusk')).not.toBeNull();
     await act(async () => {
-      vi.advanceTimersByTime(4300);
+      vi.advanceTimersByTime(900);
     });
     expect(onComplete).toHaveBeenCalled();
   });
@@ -290,7 +292,7 @@ describe('Taste onboarding', () => {
     );
     await click(button('Let’s go!'));
     await click(button('Continue'));
-    expect(container.textContent).toContain('Can’t find Ollama yet');
+    expect(container.textContent).toContain('Hmm, no Ollama yet');
     await click(button('Skip for now, I’ll do it later'));
     expect(container.textContent).toContain('Pass me your CV.');
   });

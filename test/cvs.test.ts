@@ -291,6 +291,7 @@ describe('CvsService', () => {
     const renderPdf = vi.fn(async (html: string) =>
       Buffer.from(`%PDF-1.4 /Type /Page ${html.length}`),
     );
+    const track = vi.fn();
     const service = new CvsService({
       repository: new CvsRepository(storage.db),
       sources: () => sources,
@@ -298,13 +299,23 @@ describe('CvsService', () => {
         ({
           title: 'Senior Product Designer',
           company: 'Monzo',
-          extraction: null,
+          extraction: {
+            jd: {
+              requiredSkills: [{ text: 'Figma' }, { text: 'Kubernetes' }],
+              preferredSkills: [{ text: 'Mandarin' }],
+            },
+          },
         }) as unknown as OpportunityDetail,
       files: documents,
       renderPdf,
+      track,
     });
 
-    expect(service.tailor(opportunityId).status).toBe('writing');
+    // While it's written, it says what the role asks for that the CV
+    // doesn't show, for Kopi to ask about.
+    const writing = service.tailor(opportunityId);
+    expect(writing.status).toBe('writing');
+    expect(writing.missing).toEqual(['Kubernetes', 'Mandarin']);
     await service.idle();
     const first = service.get(opportunityId)!;
     expect(first).toMatchObject({
@@ -316,15 +327,30 @@ describe('CvsService', () => {
     const names = documents.list().map((doc) => doc.originalName);
     expect(names).toEqual(
       expect.arrayContaining([
-        'Cil Poon CV - Senior Product Designer at Monzo.pdf',
-        'Cil Poon CV - Senior Product Designer at Monzo.docx',
+        'Monzo - Senior Product Designer.pdf',
+        'Monzo - Senior Product Designer.docx',
       ]),
     );
 
+    expect(track).toHaveBeenCalledWith({
+      opportunityId,
+      pdfDocumentId: first.pdfDocumentId,
+      previousPdfDocumentId: null,
+    });
+
+    // An answer about Kubernetes counts at once, and the rewrite swaps the
+    // CV attached to the application.
+    sources = { ...sources, confirmedSkills: ['Kubernetes'] };
+    expect(service.get(opportunityId)!.missing).toEqual(['Mandarin']);
     service.tailor(opportunityId);
     await service.idle();
     const second = service.get(opportunityId)!;
     expect(second.pdfDocumentId).not.toBe(first.pdfDocumentId);
+    expect(track).toHaveBeenLastCalledWith({
+      opportunityId,
+      pdfDocumentId: second.pdfDocumentId,
+      previousPdfDocumentId: first.pdfDocumentId,
+    });
     expect(documents.list()).toHaveLength(2);
 
     sources = { ...sources, cvImport: null as never };
@@ -336,5 +362,57 @@ describe('CvsService', () => {
     });
     expect(service.list()).toHaveLength(1);
     storage.close();
+  });
+});
+
+describe('a tailored CV in the application history', () => {
+  it('tracks the role once and swaps the attached CV on a rewrite', async () => {
+    const { trackWithCv } = await import('../src/main/core/registry');
+    const links: {
+      id: string;
+      documentId: string;
+      unlinkedAt: string | null;
+    }[] = [];
+    let applicationId: string | null = null;
+    const runs = {
+      applyPreview: vi.fn(() => ({
+        applicationId,
+        manualMatchId: null,
+        snapshot: 'no_verified_jd',
+      })),
+      apply: vi.fn(() => (applicationId = 'app-1')),
+    };
+    const applications = {
+      get: () => ({ documents: links }),
+      link: vi.fn(({ documentId }: { documentId: string }) =>
+        links.push({ id: `link-${documentId}`, documentId, unlinkedAt: null }),
+      ),
+      unlink: vi.fn(({ id }: { id: string }) => {
+        links.find((link) => link.id === id)!.unlinkedAt = 'now';
+      }),
+    };
+    const track = trackWithCv(runs as never, applications as never);
+
+    track({
+      opportunityId: 'opp',
+      pdfDocumentId: 'pdf-1',
+      previousPdfDocumentId: null,
+    });
+    track({
+      opportunityId: 'opp',
+      pdfDocumentId: 'pdf-2',
+      previousPdfDocumentId: 'pdf-1',
+    });
+
+    expect(runs.apply).toHaveBeenCalledTimes(1);
+    expect(runs.apply).toHaveBeenCalledWith({
+      opportunityId: 'opp',
+      confirmUnverified: true,
+      withoutSnapshot: true,
+      allowDuplicate: false,
+    });
+    expect(links.filter((link) => !link.unlinkedAt)).toEqual([
+      { id: 'link-pdf-2', documentId: 'pdf-2', unlinkedAt: null },
+    ]);
   });
 });

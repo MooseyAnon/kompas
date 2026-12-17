@@ -122,6 +122,13 @@ export function SkillChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step.kind]);
 
+  // New questions turned up after she'd gone (e.g. the CV writer found
+  // gaps): come back for them.
+  const pending = unasked(skills).join('\n');
+  useEffect(() => {
+    if (step.kind === 'gone' && pending) setStep({ kind: 'waiting' });
+  }, [step.kind, pending]);
+
   useEffect(() => () => recorder.current?.dispose(), []);
 
   const learn = async (

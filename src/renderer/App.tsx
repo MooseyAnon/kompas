@@ -43,6 +43,8 @@ export function App() {
   const [theme, setTheme] = useState<ThemeName>(readTheme);
   useEffect(() => onThemeChange(setTheme), []);
   const [replay, setReplay] = useState(startOnboarding);
+  // Fresh out of onboarding: the app opens with a dawn.
+  const [dawn, setDawn] = useState(false);
   useEffect(() => onReplayOnboarding(() => setReplay(true)), []);
 
   return (
@@ -57,16 +59,27 @@ export function App() {
         )}
         {status === 'incomplete' &&
           (theme === 'taste' ? (
-            <TasteOnboarding onComplete={() => setStatus('complete')} />
+            <TasteOnboarding
+              onComplete={() => {
+                setDawn(true);
+                setStatus('complete');
+              }}
+            />
           ) : (
             <Onboarding onComplete={() => setStatus('complete')} />
           ))}
         {status === 'complete' &&
           (theme === 'taste' ? (
             replay ? (
-              <TasteOnboarding replay onComplete={() => setReplay(false)} />
+              <TasteOnboarding
+                replay
+                onComplete={() => {
+                  setDawn(true);
+                  setReplay(false);
+                }}
+              />
             ) : (
-              <TasteShell />
+              <TasteShell dawn={dawn} />
             )
           ) : (
             <Shell />

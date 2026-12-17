@@ -137,10 +137,22 @@ export function JobDiscovery({
   ) : null;
   const overlay = finder ?? folder;
 
+  // What to ask while the CV is written: what the CV writer found missing
+  // for this role, then what the match flagged.
+  const followUpSkills = followUp
+    ? [
+        ...new Set([
+          ...(cvs.items.find(
+            (item) => item.opportunityId === followUp.opportunityId,
+          )?.missing ?? []),
+          ...followUp.missing,
+        ]),
+      ]
+    : [];
   const followUpChat = followUp ? (
     <SkillChat
       key={followUp.opportunityId}
-      skills={followUp.missing}
+      skills={followUpSkills}
       roleTitle={followUp.title}
       eager
       onLearned={() => {
@@ -160,15 +172,11 @@ export function JobDiscovery({
         match?.status === 'scored' && (match.coverage ?? 1) < 1
           ? match.unmatched
           : [];
-      setFollowUp(
-        missing.length
-          ? {
-              opportunityId: role.opportunityId,
-              title: deck.detail?.title ?? role.title,
-              missing,
-            }
-          : null,
-      );
+      setFollowUp({
+        opportunityId: role.opportunityId,
+        title: deck.detail?.title ?? role.title,
+        missing,
+      });
     }
     void deck.fileRole();
   };

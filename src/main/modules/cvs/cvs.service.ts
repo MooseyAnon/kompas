@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/contracts';
 import { AppError } from '../../ipc/errors';
 import { buildBaseCv, type BaseCvSources } from './base-cv';
+import { gapsFor } from './gaps';
 import type { CvsRepository } from './cvs.repository';
 import { cvDocx, cvHtml, fitBudget, pdfPages } from './render';
 import {
@@ -36,6 +37,15 @@ export interface CvsServiceDeps {
   files: CvFiles;
   renderPdf?: (html: string) => Promise<Buffer>;
   inference?: TailorInference;
+  /**
+   * Puts the role in the application history (once) with the new CV
+   * attached, replacing the previous version's link.
+   */
+  track?: (input: {
+    opportunityId: string;
+    pdfDocumentId: string;
+    previousPdfDocumentId: string | null;
+  }) => void;
   clock?: () => Date;
 }
 
@@ -83,11 +93,38 @@ export class CvsService {
   }
 
   list(): TailoredCv[] {
-    return this.deps.repository.list();
+    return this.withGaps(this.deps.repository.list());
   }
 
   get(opportunityId: string): TailoredCv | null {
-    return this.deps.repository.byOpportunity(opportunityId);
+    const item = this.deps.repository.byOpportunity(opportunityId);
+    return item ? this.withGaps([item])[0] : null;
+  }
+
+  /**
+   * Checks each role against the CV as it stands now (so an answer just
+   * given counts straight away) and notes what it doesn't show yet.
+   */
+  private withGaps(items: TailoredCv[]): TailoredCv[] {
+    if (!items.length) return items;
+    const { sourceImportId: _, ...sources } = this.deps.sources();
+    const base = buildBaseCv(sources);
+    if (!base) return items;
+    return items.map((item) => {
+      if (item.status === 'failed') return item;
+      try {
+        return {
+          ...item,
+          missing: gapsFor(
+            base,
+            briefOf(this.deps.opportunity(item.opportunityId)),
+          ),
+        };
+      } catch {
+        // The role was removed meanwhile; nothing to ask about.
+        return item;
+      }
+    });
   }
 
   /** Starts (or queues another pass of) a CV for this role. */
@@ -100,10 +137,12 @@ export class CvsService {
       return this.deps.repository.byOpportunity(opportunityId)!;
     }
 
-    const item = this.deps.repository.startWriting(
-      opportunityId,
-      this.clock().toISOString(),
-    );
+    const item = this.get(
+      this.deps.repository.startWriting(
+        opportunityId,
+        this.clock().toISOString(),
+      ).opportunityId,
+    )!;
     const job = { again: false };
     this.running.set(opportunityId, job);
     void this.work(opportunityId, job).finally(() =>
@@ -164,10 +203,9 @@ export class CvsService {
     }
     const docx = await cvDocx(content);
 
+    // Named for the company and the role, e.g. "Dojo - Lead Designer".
     const name = safeName(
-      `${content.name || 'My'} CV - ${role.title}${
-        role.company ? ` at ${role.company}` : ''
-      }`,
+      role.company ? `${role.company} - ${role.title}` : `${role.title} CV`,
     );
     const pdfDoc = this.deps.files.storeGenerated({
       bytes: pdf,
@@ -193,6 +231,7 @@ export class CvsService {
       },
       this.clock().toISOString(),
     );
+    this.trackRole(opportunityId, pdfDoc.id, previous?.pdfDocumentId ?? null);
     // The new files replace the last version for this role.
     for (const old of [previous?.pdfDocumentId, previous?.docxDocumentId])
       if (old && old !== pdfDoc.id && old !== docxDoc.id) {
@@ -202,6 +241,23 @@ export class CvsService {
           // Already removed by the person; nothing to tidy.
         }
       }
+  }
+
+  private trackRole(
+    opportunityId: string,
+    pdfDocumentId: string,
+    previousPdfDocumentId: string | null,
+  ) {
+    try {
+      this.deps.track?.({
+        opportunityId,
+        pdfDocumentId,
+        previousPdfDocumentId,
+      });
+    } catch {
+      // The CV is still written; the role can be tracked by hand (e.g. a
+      // dismissed role is refused until it's restored).
+    }
   }
 
   private async pdf(content: CvContent): Promise<Buffer> {

@@ -53,7 +53,7 @@ import { createAudioModule } from '../modules/audio/audio.module';
 import { createWebModule } from '../modules/web/web.module';
 import { CompanyBriefService } from '../modules/job-discovery/company-brief';
 import { CvsRepository } from '../modules/cvs/cvs.repository';
-import { CvsService } from '../modules/cvs/cvs.service';
+import { CvsService, type CvsServiceDeps } from '../modules/cvs/cvs.service';
 import { createCvsModule } from '../modules/cvs/cvs.module';
 import { SkillQuestionService } from '../modules/job-discovery/skill-questions';
 import { RoleSuggestService } from '../modules/job-discovery/role-suggestions';
@@ -358,14 +358,12 @@ function registerDiscoveryModule(
     identity,
   );
   if (documents)
-    registerCvsModule(
-      modules,
-      services,
-      storage,
-      identity,
-      opportunities,
+    registerCvsModule(modules, services, storage, identity, opportunities, {
       documents,
-    );
+      track: applications
+        ? trackWithCv(discoveryRuns, applications)
+        : undefined,
+    });
   modules.push(
     createJobDiscoveryModule(
       searches,
@@ -384,6 +382,42 @@ function registerDiscoveryModule(
   );
 }
 
+type CvTracker = NonNullable<CvsServiceDeps['track']>;
+
+/**
+ * A tailored CV puts its role in the application history (as Saved, once)
+ * with the CV attached; a rewrite swaps the attachment.
+ */
+export function trackWithCv(
+  runs: DiscoveryRunsService,
+  applications: ApplicationsService,
+): CvTracker {
+  return ({ opportunityId, pdfDocumentId, previousPdfDocumentId }) => {
+    const preview = runs.applyPreview(opportunityId);
+    const applicationId =
+      preview.applicationId ??
+      preview.manualMatchId ??
+      runs.apply({
+        opportunityId,
+        confirmUnverified: true,
+        withoutSnapshot: preview.snapshot !== 'available',
+        allowDuplicate: false,
+      });
+    for (const link of applications.get(applicationId).documents)
+      if (!link.unlinkedAt && link.documentId === previousPdfDocumentId)
+        applications.unlink({
+          applicationId,
+          id: link.id,
+          reason: 'Replaced by a newer tailored CV',
+        });
+    applications.link({
+      applicationId,
+      documentId: pdfDocumentId,
+      purpose: 'supporting',
+    });
+  };
+}
+
 /** Tailored CVs: base CV from the latest CV import and the profile. */
 function registerCvsModule(
   modules: ModuleManifest[],
@@ -391,7 +425,7 @@ function registerCvsModule(
   storage: StorageHandles,
   identity: IdentityService,
   opportunities: OpportunitiesService,
-  documents: DocumentsService,
+  { documents, track }: { documents: DocumentsService; track?: CvTracker },
 ): void {
   const imports = new CvImportsRepository(storage.db);
   const cvs = new CvsService({
@@ -421,6 +455,7 @@ function registerCvsModule(
     },
     opportunity: (opportunityId) => opportunities.get({ opportunityId }),
     files: documents,
+    track,
     renderPdf: services.documentsPlatform?.renderPdf,
     inference: services.inference?.service,
   });

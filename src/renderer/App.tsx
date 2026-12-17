@@ -11,6 +11,7 @@ import {
   onReplayOnboarding,
   onThemeChange,
   readTheme,
+  saveTheme,
   type ThemeName,
 } from './presentation/taste/theme';
 
@@ -32,9 +33,16 @@ export function App() {
     void load();
   }, []);
 
+  // Dev start-up flag: straight onto Taste onboarding.
+  const [startOnboarding] = useState(() => {
+    const wanted =
+      new URLSearchParams(window.location.search).get('start') === 'onboarding';
+    if (wanted) saveTheme('taste');
+    return wanted;
+  });
   const [theme, setTheme] = useState<ThemeName>(readTheme);
   useEffect(() => onThemeChange(setTheme), []);
-  const [replay, setReplay] = useState(false);
+  const [replay, setReplay] = useState(startOnboarding);
   useEffect(() => onReplayOnboarding(() => setReplay(true)), []);
 
   return (

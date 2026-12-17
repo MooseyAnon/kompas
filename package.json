@@ -32,7 +32,8 @@
     "smoke:ui:onboarding": "node scripts/packaged-smoke.mjs onboarding",
     "smoke:ui:settings": "node scripts/packaged-smoke.mjs settings",
     "smoke:ui:interviews": "node scripts/packaged-smoke.mjs interviews",
-    "smoke:ui:reset": "node scripts/packaged-smoke.mjs reset"
+    "smoke:ui:reset": "node scripts/packaged-smoke.mjs reset",
+    "start:onboarding": "KOMPAS_START=onboarding electron-forge start"
   },
   "devDependencies": {
     "@electron-forge/cli": "^8.0.1",

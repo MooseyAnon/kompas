@@ -305,7 +305,13 @@ function createWindow(): void {
   });
 
   if (DEV_SERVER_URL) {
-    mainWindow.loadURL(DEV_SERVER_URL);
+    // Dev only: `npm run start:onboarding` opens straight onto Taste
+    // onboarding (the renderer reads the flag once at start-up).
+    mainWindow.loadURL(
+      process.env.KOMPAS_START === 'onboarding'
+        ? `${DEV_SERVER_URL}?start=onboarding`
+        : DEV_SERVER_URL,
+    );
   } else {
     mainWindow.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),

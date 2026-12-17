@@ -8,7 +8,9 @@ import bookmarkFilled from '../assets/bookmark-filled.svg';
 import bookmark from '../assets/bookmark.svg';
 import highlighter from '../assets/highlighter.png';
 import laptop from '../assets/laptop.png';
+import cardFan from '../assets/card-fan.png';
 import folder from '../assets/folder-blue.png';
+import revealPanel from '../assets/reveal-panel.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 import { FullRole } from './FullRole';
@@ -24,7 +26,7 @@ const FLY_OFF_MS = 450;
 /** Far enough that a saved card leaves even the widest window. */
 const FLY_DISTANCE = 2600;
 /** A passed card only slides out left, then tucks in behind. */
-const TUCK_DISTANCE = 620;
+const TUCK_DISTANCE = 520;
 /** How long "Generating" shows before the card is filed away. */
 const GENERATING_MS = 2200;
 /** How long the card takes to shrink into the folder. */
@@ -129,6 +131,7 @@ export function RoleDeck({
   onRetry,
   onSkip,
   passedCount,
+  revealing = false,
 }: {
   current: OpportunitySummary;
   detail: OpportunityDetail | null;
@@ -144,6 +147,8 @@ export function RoleDeck({
   onRetry: () => void;
   onSkip: () => void;
   passedCount: number;
+  /** Arriving from "Click to reveal": the cover card swipes away first. */
+  revealing?: boolean;
 }) {
   const [fullRole, setFullRole] = useState(false);
   const [hint, setHint] = useState(() => !swipeHintSeen());
@@ -259,14 +264,20 @@ export function RoleDeck({
       : -TUCK_DISTANCE
     : swipe.offset;
   const passedShown = Math.min(passedCount, MAX_PASSED);
+  // Passing swings the card out to the left and shrinks it, ready to tuck
+  // in behind; saving flings it off to the right.
+  const tucking = swipe.leaving === 'dismissed';
   const cardStyle = {
     ...genie,
-    opacity: swipe.leaving === 'dismissed' ? 0 : 1,
-    transform: `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
+    transform: tucking
+      ? `translateX(${drift}px) rotate(-10deg) scale(0.92)`
+      : `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
     transition:
       swipe.offset && !swipe.leaving
         ? 'none'
-        : `transform ${FLY_OFF_MS}ms cubic-bezier(0.5, 0, 0.75, 0.3), opacity ${FLY_OFF_MS}ms ease-in`,
+        : tucking
+          ? `transform ${FLY_OFF_MS}ms cubic-bezier(0.45, 0, 0.3, 1)`
+          : `transform ${FLY_OFF_MS}ms cubic-bezier(0.5, 0, 0.75, 0.3)`,
   };
 
   return (
@@ -307,7 +318,14 @@ export function RoleDeck({
         <h1 className="taste-role-title">{current.title}</h1>
       </header>
 
-      <div className="taste-content">
+      <div className="taste-content" data-revealing={revealing || undefined}>
+        {revealing && (
+          <div className="taste-cover" aria-hidden="true">
+            <img className="taste-reveal-panel" src={revealPanel} alt="" />
+            <img className="taste-reveal-fan" src={cardFan} alt="" />
+            <span>Click to reveal</span>
+          </div>
+        )}
         {Array.from(
           { length: waitingCount },
           (_, index) => waitingCount - index,
@@ -317,6 +335,9 @@ export function RoleDeck({
             className="taste-waiting-card"
             aria-hidden="true"
             style={{
+              animationDelay: revealing
+                ? `${0.08 * (waitingCount - depth)}s`
+                : undefined,
               translate: `${depth * waitingStep}px ${depth * WAITING_DROP}px`,
               rotate: `${-1.16 + depth * WAITING_TILT}deg`,
               opacity: 1 - (depth / (waitingCount + 1)) * 0.6,

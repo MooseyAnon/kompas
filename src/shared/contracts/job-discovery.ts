@@ -749,3 +749,26 @@ export const opportunityDetailOutput = z.strictObject({
 export const opportunityDecideOutput = z.strictObject({
   item: opportunitySummarySchema,
 });
+
+// --- companies.describe -----------------------------------------------------
+
+/** What a company is and does, in two sentences, from a web search. */
+export const COMPANY_BRIEF_LIMITS = Object.freeze({
+  maxNameChars: 200,
+  maxSummaryChars: 400,
+});
+
+export const companyDescribeInput = z.strictObject({
+  name: z.string().trim().min(1).max(COMPANY_BRIEF_LIMITS.maxNameChars),
+});
+export type CompanyDescribeInput = z.infer<typeof companyDescribeInput>;
+
+/** `null` when there's no local model, no web, or nothing clear to say. */
+export const companyDescribeOutput = z.strictObject({
+  summary: z
+    .string()
+    .min(1)
+    .max(COMPANY_BRIEF_LIMITS.maxSummaryChars)
+    .nullable(),
+});
+export type CompanyDescribeOutput = z.infer<typeof companyDescribeOutput>;

@@ -472,16 +472,15 @@
 .taste-id-portrait {
   position: absolute;
   left: 146px;
-  top: 52px;
+  top: 50px;
   width: 180px;
-  height: 160px;
-  overflow: hidden;
+  height: 162px;
 }
 
-/* Head and shoulders: the full figure, cropped at the chest. */
+/* Her whole head and headpiece, cut under the chin like a passport photo. */
 .taste-id-portrait .taste-companion {
-  width: 180px;
-  height: 292px;
+  width: 100%;
+  height: 100%;
 }
 
 /* Name and dream job, filled in by hand on dotted lines. */
@@ -612,10 +611,10 @@
   background: linear-gradient(#ff9fd0, #f36fae);
 }
 
+/* Standing, head to boots. */
 .taste-targets-avatar .taste-companion {
-  width: 157.6px;
-  height: 256px;
-  margin-top: 4px;
+  height: 138px;
+  margin: 6px auto 0;
 }
 
 .taste-targets-badge {
@@ -796,6 +795,8 @@
   position: absolute;
   left: 1174.1px;
   top: 387.1px;
+  transform: scale(1.22);
+  transform-origin: 0 0;
   width: 231.8px;
   height: 317.6px;
   filter: drop-shadow(0 6px 12px #1d3b6426);
@@ -920,6 +921,8 @@
   position: absolute;
   left: 1461px;
   top: 391px;
+  transform: scale(0.78);
+  transform-origin: 100% 0;
   width: 193px;
   height: 193px;
   padding: 0;
@@ -1006,10 +1009,11 @@
 
 /* ---------- Skills ---------- */
 .taste-skills {
-  position: absolute;
-  left: 69px;
-  top: 872px;
+  --pixel: 'Taste Pixelify Sans', var(--taste-font);
   width: 1565px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
   max-height: 178px;
   display: flex;
   flex-wrap: wrap;
@@ -1084,4 +1088,10 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* The skills stick to the bottom of the window, however tall it is. */
+.taste-docked:has(> .taste-skills-dock) {
+  bottom: 18px;
+  transform: translateX(-50%) scale(var(--taste-scale, 1));
 }

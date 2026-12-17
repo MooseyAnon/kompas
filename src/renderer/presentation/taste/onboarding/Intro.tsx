@@ -104,17 +104,18 @@ export function Intro({ onBegin }: { onBegin: () => void }) {
       </h1>
       <p className="taste-ob-intro-sub">Let’s figure out your next move ✨</p>
 
-      <JellyButton
-        size="lg"
-        className="taste-ob-intro-go"
-        onClick={(event) => {
-          event.stopPropagation();
-          onBegin();
-        }}
-      >
-        <img src={megaphone} alt="" />
-        Let’s go!
-      </JellyButton>
+      <div className="taste-ob-intro-go">
+        <JellyButton
+          size="lg"
+          onClick={(event) => {
+            event.stopPropagation();
+            onBegin();
+          }}
+        >
+          <img src={megaphone} alt="" />
+          Let’s go!
+        </JellyButton>
+      </div>
     </div>
   );
 }

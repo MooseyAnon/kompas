@@ -221,6 +221,7 @@ describe('Taste profile with nothing sent yet', () => {
   let root: ReturnType<typeof createRoot>;
   let backend: ReturnType<typeof vi.fn>;
   let targets: { id: string; roleTitle: string }[];
+  let documents: { id: string; [key: string]: unknown }[];
   const created = new Date(2026, 0, 1).toISOString();
 
   beforeEach(() => {
@@ -282,6 +283,14 @@ describe('Taste profile with nothing sent yet', () => {
           return ok({ item: target(20, String(payload.roleTitle)) });
         }
         if (action === 'skills.list') return ok({ names: [] });
+        if (module === 'documents' && action === 'list')
+          return ok({ items: documents });
+        if (module === 'documents' && action === 'remove') {
+          documents = documents.filter((doc) => doc.id !== payload.id);
+          return ok({ removed: true });
+        }
+        if (module === 'documents' && action === 'open')
+          return ok({ opened: true });
         if (module === 'applications' || action === 'list')
           return ok({ items: [], nextCursor: null });
         if (action === 'savedSearches.list')
@@ -292,6 +301,27 @@ describe('Taste profile with nothing sent yet', () => {
         };
       },
     );
+    documents = [
+      {
+        id: id(40),
+        category: 'cv',
+        originalName: 'My CV.pdf',
+        mediaType: 'application/pdf',
+        sizeBytes: 2048,
+        sha256: 'x',
+        createdAt: created,
+      },
+      {
+        id: id(41),
+        category: 'cover_letter',
+        originalName: 'Letter.docx',
+        mediaType:
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        sizeBytes: 1024,
+        sha256: 'y',
+        createdAt: created,
+      },
+    ];
     vi.stubGlobal('career', { request: backend });
     window.localStorage.clear();
     container = document.createElement('div');
@@ -303,6 +333,47 @@ describe('Taste profile with nothing sent yet', () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+  });
+
+  it('opens your files as a little explorer: edit opens, delete asks first', async () => {
+    const { Profile } =
+      await import('../src/renderer/presentation/taste/profile/Profile');
+    await act(async () => root.render(<Profile />));
+    expect(container.querySelector('.taste-stamps-controls')).toBeNull();
+
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.taste-files')!.click(),
+    );
+    const explorer = container.querySelector('[role="dialog"]')!;
+    expect(explorer.getAttribute('aria-label')).toBe('Your files');
+    expect(explorer.textContent).toContain('My CV.pdf');
+    expect(explorer.textContent).toContain('Letter.docx');
+
+    const button = (name: string) =>
+      explorer.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
+    await act(async () => button('Edit My CV.pdf').click());
+    await act(async () =>
+      Array.from(explorer.querySelectorAll('button'))
+        .find((b) => b.textContent?.includes('CVs'))!
+        .click(),
+    );
+    expect(explorer.textContent).not.toContain('Letter.docx');
+
+    await act(async () => button('Delete My CV.pdf').click());
+    expect(explorer.textContent).toContain('Delete for good?');
+    await act(async () =>
+      Array.from(explorer.querySelectorAll('button'))
+        .find((b) => b.textContent === 'Yes')!
+        .click(),
+    );
+    const calls = backend.mock.calls.map(([input]) => [
+      input.module,
+      input.action,
+    ]);
+    expect(calls).toContainEqual(['documents', 'open']);
+    expect(calls).toContainEqual(['documents', 'remove']);
+    expect(explorer.textContent).toContain('Binned My CV.pdf');
+    expect(explorer.querySelector('[aria-label="Edit My CV.pdf"]')).toBeNull();
   });
 
   it('shows an angry face, skulls on missed days, and adds a role inline', async () => {

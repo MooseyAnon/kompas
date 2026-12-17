@@ -1,0 +1,387 @@
+/* "Your files" as an XP-era explorer window, recoloured in Taste blues,
+   pinks and glass. Drawn on the stage, so sizes are design pixels. */
+
+.taste-files-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: #1d3b6433;
+  animation: taste-xp-fade 0.2s ease-out;
+}
+
+@keyframes taste-xp-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.taste-xp {
+  --pixel: 'Taste Pixelify Sans', var(--taste-font);
+  display: flex;
+  flex-direction: column;
+  width: 1220px;
+  height: 680px;
+  overflow: hidden;
+  border: 3px solid #0447b5;
+  border-radius: 18px 18px 6px 6px;
+  background: #f6f4ff;
+  box-shadow:
+    0 24px 60px #1d3b6459,
+    inset 0 0 0 2px #7fb2ff;
+  font: 400 19px var(--taste-font);
+  color: #09090b;
+  animation: taste-xp-open 0.35s cubic-bezier(0.2, 0.8, 0.3, 1.2);
+  transition:
+    width 0.25s,
+    height 0.25s;
+}
+
+.taste-xp[data-big] {
+  width: 1560px;
+  height: 960px;
+}
+
+@keyframes taste-xp-open {
+  from {
+    scale: 0.6;
+    opacity: 0;
+    translate: 300px 220px;
+  }
+}
+
+/* Title bar: glossy Luna blue. */
+.taste-xp-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  padding: 0 10px 0 18px;
+  background: linear-gradient(
+    #3d8bff 0%,
+    #0565f7 12%,
+    #0453d6 55%,
+    #0565f7 88%,
+    #0447b5 100%
+  );
+  color: white;
+}
+
+.taste-xp-title > span {
+  font-size: 28px;
+}
+
+.taste-xp-title h2 {
+  flex: 1;
+  margin: 0;
+  font: 400 30px var(--pixel);
+  letter-spacing: 0.5px;
+  text-shadow: 2px 2px 0 #022a6b;
+}
+
+.taste-xp-window-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.taste-xp-window-buttons button {
+  display: grid;
+  place-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid white;
+  border-radius: 7px;
+  background: linear-gradient(#5aa0ff, #0565f7 60%, #2f7dff);
+  color: white;
+  cursor: pointer;
+}
+
+.taste-xp-window-buttons svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 3.5;
+}
+
+.taste-xp-window-buttons .taste-xp-close {
+  background: linear-gradient(#ff9a7a, #e8432a 60%, #ff6a4a);
+}
+
+.taste-xp-window-buttons button:hover {
+  filter: brightness(1.12);
+}
+
+.taste-xp-menu {
+  display: flex;
+  gap: 22px;
+  padding: 6px 16px;
+  border-bottom: 1px solid #d6d0f0;
+  font-size: 17px;
+  color: #3a3a4a;
+}
+
+/* Toolbar and address bar. */
+.taste-xp-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #d6d0f0;
+  background: linear-gradient(#ffffff, #eeeafc);
+}
+
+.taste-xp-toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  font: 600 18px var(--taste-font);
+  color: #023584;
+  cursor: pointer;
+}
+
+.taste-xp-toolbar button:hover:not(:disabled) {
+  border-color: #b9cdf5;
+  background: #ffffff;
+}
+
+.taste-xp-toolbar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.taste-xp-toolbar svg {
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 50%;
+  background: #12b76a;
+  color: white;
+  stroke-width: 3;
+}
+
+.taste-xp-toolbar button:last-child svg {
+  background: #f36fae;
+}
+
+.taste-xp-divider {
+  width: 1px;
+  height: 34px;
+  margin: 0 6px;
+  background: #d6d0f0;
+}
+
+.taste-xp-address {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #d6d0f0;
+  font-size: 16px;
+  color: #6b6b80;
+}
+
+.taste-xp-address p {
+  flex: 1;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid #b9cdf5;
+  border-radius: 4px;
+  background: white;
+  font:
+    400 17px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #09090b;
+}
+
+/* Folder tree on the left; files on the right. */
+.taste-xp-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.taste-xp-tree {
+  width: 240px;
+  padding: 14px 10px;
+  border-right: 1px solid #d6d0f0;
+  background: linear-gradient(#7fb2ff, #b8a9ff 55%, #f3c2e0);
+}
+
+.taste-xp-tree > p {
+  margin: 0 0 10px 10px;
+  font: 400 22px var(--pixel);
+  color: white;
+  text-shadow: 1px 1px 0 #023584;
+}
+
+.taste-xp-tree ul,
+.taste-xp-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-xp-tree li[data-child] {
+  margin-left: 22px;
+  border-left: 2px dotted #ffffffb3;
+}
+
+.taste-xp-tree button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: 600 18px var(--taste-font);
+  color: #09090b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taste-xp-tree button small {
+  margin-left: auto;
+  font-size: 15px;
+  color: #3a3a4a;
+}
+
+.taste-xp-tree button[aria-current] {
+  background: #0565f7;
+  color: white;
+}
+
+.taste-xp-tree button[aria-current] small {
+  color: #ffffffcc;
+}
+
+.taste-xp-list {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  background: white;
+}
+
+.taste-xp-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 80px 130px 250px;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 14px;
+  border-bottom: 1px solid #f0edfa;
+}
+
+.taste-xp-list li:hover {
+  background: #eef4ff;
+}
+
+.taste-xp-head {
+  position: sticky;
+  top: 0;
+  min-height: 38px;
+  border-bottom: 1px solid #d6d0f0;
+  background: linear-gradient(#ffffff, #f1eefc);
+  font-size: 16px;
+  color: #6b6b80;
+}
+
+.taste-xp-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.taste-xp-icon {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 38px;
+  height: 44px;
+  border-radius: 4px 12px 4px 4px;
+  background: #e8432a;
+  font: 700 12px var(--taste-font);
+  color: white;
+}
+
+.taste-xp-icon[data-type='Word'] {
+  background: #0565f7;
+  font-size: 20px;
+}
+
+.taste-xp-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.taste-xp-actions em {
+  font-size: 15px;
+  color: #b42318;
+  white-space: nowrap;
+}
+
+.taste-xp-actions button {
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid #b9cdf5;
+  border-radius: 17px;
+  background: linear-gradient(#ffffff, #e6efff);
+  font: 600 15px var(--taste-font);
+  color: #023584;
+  cursor: pointer;
+}
+
+.taste-xp-actions .taste-xp-danger {
+  border-color: #ffc2d8;
+  background: linear-gradient(#ffffff, #ffe4ef);
+  color: #b42318;
+}
+
+.taste-xp-actions button:hover {
+  filter: brightness(0.96);
+}
+
+.taste-xp-empty {
+  margin: 60px 0;
+  text-align: center;
+  font: 400 26px var(--pixel);
+  color: #6b6b80;
+}
+
+.taste-xp-status {
+  display: flex;
+  gap: 24px;
+  padding: 8px 16px;
+  border-top: 1px solid #d6d0f0;
+  background: #eeeafc;
+  font-size: 16px;
+  color: #3a3a4a;
+}
+
+.taste-xp button:focus-visible {
+  outline: 3px solid #f36fae;
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-files-backdrop,
+  .taste-xp {
+    animation: none;
+    transition: none;
+  }
+}

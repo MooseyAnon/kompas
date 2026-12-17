@@ -102,14 +102,13 @@ export function CaughtUp({
         </p>
       </div>
 
-      <JellyButton
-        size="lg"
-        className="taste-check-again"
-        onClick={onFindRoles}
-      >
-        <Search aria-hidden="true" />
-        Find new roles
-      </JellyButton>
+      {/* A row centres the button, so its hover lift never moves it. */}
+      <div className="taste-check-again-row">
+        <JellyButton size="lg" onClick={onFindRoles}>
+          <Search aria-hidden="true" />
+          Find new roles
+        </JellyButton>
+      </div>
       {problem && (
         <p className="taste-caught-up-problem" role="alert">
           {problem}

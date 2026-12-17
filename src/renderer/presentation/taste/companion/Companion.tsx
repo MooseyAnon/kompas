@@ -10,6 +10,12 @@ type Player = {
   destroy(): void;
 };
 
+/**
+ * Head and headpiece only, cut just under the chin: the union of every
+ * hood's outline (the octopus is widest, the squid tallest) plus the neck.
+ */
+const HEAD_VIEW_BOX = '20 20 980 1050';
+
 /** How often (in idle loops) she does a little fidget instead. */
 const FIDGET_EVERY = 4;
 
@@ -22,12 +28,15 @@ export function Companion({
   hood,
   segment = 'idle',
   still = false,
+  framing = 'full',
   className,
   label,
 }: {
   hood: HoodId;
   segment?: Segment;
   still?: boolean;
+  /** The whole figure, or a portrait of her head and headpiece. */
+  framing?: 'full' | 'head';
   className?: string;
   label?: string;
 }) {
@@ -65,7 +74,13 @@ export function Companion({
           loop: false,
           autoplay: false,
           animationData: companionAnimation(hood),
-          rendererSettings: { preserveAspectRatio: 'xMidYMax meet' },
+          rendererSettings:
+            framing === 'head'
+              ? {
+                  preserveAspectRatio: 'xMidYMid meet',
+                  viewBoxSize: HEAD_VIEW_BOX,
+                }
+              : { preserveAspectRatio: 'xMidYMax meet' },
         }) as unknown as Player;
         player.current = created;
 
@@ -89,7 +104,7 @@ export function Companion({
       player.current?.destroy();
       player.current = null;
     };
-  }, [hood]);
+  }, [hood, framing]);
 
   // Moving or holding still doesn't rebuild the drawing.
   useEffect(() => play.current(), [segment, still]);
@@ -102,6 +117,7 @@ export function Companion({
       aria-label={label}
       aria-hidden={label ? undefined : true}
       data-hood={hood}
+      data-framing={framing}
     />
   );
 }

@@ -364,7 +364,7 @@ describe('Taste search', () => {
     const actions = backend.mock.calls.map(([input]) => input.action);
     expect(actions).toContain('runs.start');
     expect(actions).toContain('runs.workflow.execute');
-    expect(container.textContent).toContain('1 of 3 roles read so far…');
+    expect(container.textContent).toContain('1 of 3 roles ready to swipe');
 
     records = [summary(1, 0.5)];
     await act(async () =>

@@ -131,6 +131,15 @@ import {
   STORAGE_MODULE_ID,
 } from '../shared/contracts';
 
+/** What a company is and does in two sentences; null when unknown. */
+export async function describeCompany(name: string): Promise<string | null> {
+  const data = await jobDiscovery<{ summary: string | null }>(
+    'companies.describe',
+    { name },
+  );
+  return data.summary;
+}
+
 function jobDiscovery<T>(action: string, payload: unknown): Promise<T> {
   return call<T>({
     module: JOB_DISCOVERY_MODULE_ID,

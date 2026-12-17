@@ -37,7 +37,10 @@ import {
   opportunityApplyInput,
   opportunityApplyOutput,
   opportunityApplyPreviewOutput,
+  companyDescribeInput,
+  companyDescribeOutput,
 } from '../../../shared/contracts';
+import type { CompanyBriefService } from './company-brief';
 import { defineCommand, type ModuleManifest } from '../../ipc/dispatcher';
 import type { SavedSearchesService } from './saved-searches.service';
 import type { DiscoveryRunsService } from './runs.service';
@@ -49,6 +52,7 @@ export function createJobDiscoveryModule(
   service: SavedSearchesService,
   runs: DiscoveryRunsService,
   opportunities?: OpportunitiesService,
+  companyBrief?: CompanyBriefService,
 ): ModuleManifest {
   return {
     id: JOB_DISCOVERY_MODULE_ID,
@@ -58,6 +62,15 @@ export function createJobDiscoveryModule(
       ...savedSearchCommands(service),
       ...runLifecycleCommands(runs),
       ...runPipelineCommands(runs),
+      ...(companyBrief
+        ? {
+            'companies.describe': defineCommand({
+              input: companyDescribeInput,
+              output: companyDescribeOutput,
+              handle: (input) => companyBrief.describe(input.name),
+            }),
+          }
+        : {}),
     },
   };
 }

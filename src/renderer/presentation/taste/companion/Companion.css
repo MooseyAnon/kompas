@@ -13,3 +13,7 @@
 .taste-companion image {
   image-rendering: pixelated;
 }
+
+.taste-companion[data-framing='head'] {
+  aspect-ratio: auto;
+}

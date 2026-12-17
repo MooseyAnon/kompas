@@ -5,6 +5,7 @@ import { readHood } from '../companion/hoods';
 import { aimSearch, startSearch } from '../searchSetup';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Stage } from '../Stage';
+import { FilesWindow } from './FilesWindow';
 import { openClassic } from '../theme';
 import box from './assets/box.png';
 import coral from './assets/coral.png';
@@ -398,7 +399,7 @@ function IdCard({ data, now }: { data: ProfileData; now: Date }) {
         <div className="taste-id-face">
           <p className="taste-id-since">since {shortDate(profile.createdAt)}</p>
           <div className="taste-id-portrait">
-            <Companion hood={hood} label="Your companion" />
+            <Companion hood={hood} framing="head" label="Your companion" />
           </div>
           <dl className="taste-id-fields">
             <div>
@@ -469,7 +470,12 @@ function Targets({
   return (
     <section className="taste-targets" aria-label="What you’re looking for">
       <div className="taste-targets-avatar">
-        <Companion hood={readHood()} />
+        {/* Stands still; only bursts into life when a role is added. */}
+        <Companion
+          hood={readHood()}
+          segment={fresh ? 'walk' : 'idle'}
+          still={!fresh}
+        />
       </div>
       <p className="taste-targets-badge">
         What you’re
@@ -586,35 +592,33 @@ function StampLog({ data, now }: { data: ProfileData; now: Date }) {
           ))}
         </ol>
       )}
-      <div className="taste-stamps-controls">
-        <button
-          type="button"
-          aria-label="Newer applications"
-          disabled={start === 0}
-          onClick={() => setStart(Math.max(0, start - STAMP_ROWS))}
-        >
-          <ChevronUp aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-label="Older applications"
-          disabled={start + STAMP_ROWS >= items.length}
-          onClick={() => setStart(start + STAMP_ROWS)}
-        >
-          <ChevronDown aria-hidden="true" />
-        </button>
-      </div>
+      {items.length > STAMP_ROWS && (
+        <div className="taste-stamps-controls">
+          <button
+            type="button"
+            aria-label="Newer applications"
+            disabled={start === 0}
+            onClick={() => setStart(Math.max(0, start - STAMP_ROWS))}
+          >
+            <ChevronUp aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-label="Older applications"
+            disabled={start + STAMP_ROWS >= items.length}
+            onClick={() => setStart(start + STAMP_ROWS)}
+          >
+            <ChevronDown aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </section>
   );
 }
 
-function Files({ count }: { count: number }) {
+function Files({ count, onOpen }: { count: number; onOpen: () => void }) {
   return (
-    <button
-      type="button"
-      className="taste-files"
-      onClick={() => openClassic('profile')}
-    >
+    <button type="button" className="taste-files" onClick={onOpen}>
       <img className="taste-files-back" src={folderBackSheet} alt="" />
       <img className="taste-files-front" src={folderFrontSheet} alt="" />
       <img className="taste-files-face" src={folderFace} alt="" />
@@ -669,6 +673,7 @@ function Skills({ skills }: { skills: string[] }) {
 export function Profile() {
   const { data, failed, reload } = useProfileData();
   const [now, setNow] = useState(() => new Date());
+  const [filesOpen, setFilesOpen] = useState(false);
 
   // Keep "12 MIN AGO" honest while the page stays open.
   useEffect(() => {
@@ -682,7 +687,16 @@ export function Profile() {
   );
 
   return (
-    <Stage label="Profile">
+    <Stage
+      label="Profile"
+      docked={
+        data && !failed ? (
+          <div className="taste-skills-dock">
+            <Skills skills={data.skills} />
+          </div>
+        ) : undefined
+      }
+    >
       {failed ? (
         <div className="taste-profile-problem" role="alert">
           <p>Your profile couldn’t be loaded.</p>
@@ -701,8 +715,13 @@ export function Profile() {
           <IdCard data={data} now={now} />
           <Targets data={data} onAdded={reload} />
           <StampLog data={data} now={now} />
-          <Files count={data.fileCount} />
-          <Skills skills={data.skills} />
+          <Files count={data.fileCount} onOpen={() => setFilesOpen(true)} />
+          {filesOpen && (
+            <FilesWindow
+              onClose={() => setFilesOpen(false)}
+              onChanged={() => void reload()}
+            />
+          )}
         </div>
       )}
     </Stage>

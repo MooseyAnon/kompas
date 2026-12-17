@@ -20,11 +20,13 @@ function progressLine(progress: DiscoveryWorkflowState | null): string {
   if (!progress) return 'Starting your search…';
 
   const { admitted, jdReady } = progress.counts;
-  if (!admitted) return 'Looking across job boards…';
+  if (!admitted) return 'Scouting the job boards… 🔭';
   if (!jdReady)
-    return `Found ${admitted} ${admitted === 1 ? 'role' : 'roles'}. Reading the listings…`;
+    return admitted === 1
+      ? 'Spotted a role 👀 Reading the full job post…'
+      : `Spotted ${admitted} roles 👀 Reading the full job posts…`;
 
-  return `${jdReady} of ${admitted} roles read so far…`;
+  return `${jdReady} of ${admitted} roles ready to swipe ✨`;
 }
 
 /**

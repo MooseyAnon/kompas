@@ -51,6 +51,7 @@ import { AudioRepository } from '../modules/audio/audio.repository';
 import { RecordingService } from '../modules/audio/audio.service';
 import { createAudioModule } from '../modules/audio/audio.module';
 import { createWebModule } from '../modules/web/web.module';
+import { CompanyBriefService } from '../modules/job-discovery/company-brief';
 import type { WebService } from '../modules/web/web.service';
 import type { AtsTransport } from '../modules/job-discovery/ats-transport';
 import { TranscriptionRepository } from '../modules/audio/stt/transcription.repository';
@@ -344,6 +345,10 @@ function registerDiscoveryModule(
         new OpportunitiesRepository(storage.db),
         undefined,
         identity,
+      ),
+      new CompanyBriefService(
+        services.jobDiscovery?.web ?? services.web,
+        services.inference?.service,
       ),
     ),
   );

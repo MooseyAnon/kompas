@@ -1,4 +1,5 @@
 import { MousePointer2 } from 'lucide-react';
+import { useCompanyBrief } from './useCompanyBrief';
 import React from 'react';
 import starCharm from '../assets/star-charm.png';
 import starCircle from '../assets/star-circle.svg';
@@ -56,9 +57,18 @@ const LOW_MATCH = 50;
  * with a cursor, a tag with a dot and a cloud, each at its own angle.
  */
 const STICKERS = ['burst', 'pink', 'blue', 'cloud'] as const;
+/** Longer than this, a starburst's points would clip the words. */
+const BURST_MAX_CHARS = 22;
+
+function stickerShape(skill: string, index: number) {
+  const shape = STICKERS[index % STICKERS.length];
+  return shape === 'burst' && skill.length > BURST_MAX_CHARS ? 'blue' : shape;
+}
 
 /** The big frosted-glass card for the role being shown. */
 export function RoleCardView({ card }: { card: RoleCard }) {
+  const companyBrief = useCompanyBrief(card.company);
+
   return (
     <article className="taste-role-card" aria-label={`${card.title} details`}>
       <div className="taste-role-glass" aria-hidden="true" />
@@ -89,6 +99,11 @@ export function RoleCardView({ card }: { card: RoleCard }) {
             </ul>
           )}
           {card.summary && <p className="taste-role-summary">{card.summary}</p>}
+          {companyBrief && (
+            <p className="taste-role-company">
+              <strong>Who’s {card.company}? 🏢</strong> {companyBrief}
+            </p>
+          )}
         </div>
 
         <div className="taste-role-columns">
@@ -113,10 +128,11 @@ export function RoleCardView({ card }: { card: RoleCard }) {
               {card.lookingFor.length ? (
                 <ul className="taste-stickers">
                   {card.lookingFor.map((skill, index) => {
-                    const shape = STICKERS[index % STICKERS.length];
+                    const shape = stickerShape(skill, index);
                     return (
                       <li
                         key={skill}
+                        style={{ zIndex: card.lookingFor.length - index }}
                         className={`taste-sticker taste-sticker-${shape}`}
                       >
                         {shape === 'pink' && (

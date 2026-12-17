@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useCompanyBrief } from './useCompanyBrief';
 import type { OpportunityDetail } from '../../../../shared/contracts/job-discovery';
 
 /** The whole posting, over the deck, for when the card isn't enough. */
@@ -10,6 +11,7 @@ export function FullRole({
   onClose: () => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
+  const companyBrief = useCompanyBrief(role.company);
 
   useEffect(() => {
     close.current?.focus();
@@ -39,6 +41,11 @@ export function FullRole({
             Close
           </button>
         </header>
+        {companyBrief && (
+          <p className="taste-full-role-company">
+            <strong>About {role.company}</strong> {companyBrief}
+          </p>
+        )}
         <div className="taste-full-role-text">
           {role.postingText ?? 'The full listing isn’t available.'}
         </div>

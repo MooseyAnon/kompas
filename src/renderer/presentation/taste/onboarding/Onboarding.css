@@ -633,9 +633,11 @@
 
 .taste-ob-intro-go {
   position: absolute;
-  left: 50%;
+  left: 0;
+  right: 0;
   top: 578px;
-  translate: -50% 0;
+  display: flex;
+  justify-content: center;
   rotate: -1.43deg;
   animation: taste-ob-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1)
     calc(var(--hello) + 1.4s) both;

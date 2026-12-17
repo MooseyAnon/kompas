@@ -103,6 +103,7 @@ exports[`complete registered IPC catalogue > pins production actions and major v
   "interviews@1.workflow.pause",
   "interviews@1.workflow.results.request",
   "interviews@1.workflow.state.get",
+  "jobDiscovery@1.companies.describe",
   "jobDiscovery@1.opportunities.apply",
   "jobDiscovery@1.opportunities.apply.preview",
   "jobDiscovery@1.opportunities.decide",

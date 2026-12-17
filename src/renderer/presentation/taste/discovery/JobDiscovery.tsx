@@ -13,6 +13,8 @@ export function JobDiscovery() {
   const deck = useDiscoveryDeck();
   // Opened the roles that were ready before the search finished.
   const [browsing, setBrowsing] = useState(false);
+  // Just pressed "Click to reveal": the first card arrives with a flourish.
+  const [revealing, setRevealing] = useState(false);
   // The search finished while a card was open: reload once the deck ends.
   const reloadWhenDone = useRef(false);
   const swiping = deck.phase === 'deck';
@@ -40,7 +42,10 @@ export function JobDiscovery() {
     setBrowsing(false);
   }, [deck.phase, deck.reload]);
 
-  if (searching && !browsing)
+  // A search can run behind the cards: only show it when there's nothing
+  // to swipe yet.
+  const nothingToSwipe = deck.phase === 'done' || deck.phase === 'loading';
+  if (searching && !browsing && nothingToSwipe)
     return (
       <Searching
         progress={
@@ -75,7 +80,15 @@ export function JobDiscovery() {
     );
 
   if (deck.phase === 'reveal')
-    return <RevealScreen count={deck.total} onReveal={deck.reveal} />;
+    return (
+      <RevealScreen
+        count={deck.total}
+        onReveal={() => {
+          setRevealing(true);
+          deck.reveal();
+        }}
+      />
+    );
 
   if (deck.phase === 'done' || !deck.current)
     return (
@@ -106,6 +119,7 @@ export function JobDiscovery() {
       onGenerateCv={() => void deck.fileRole()}
       filedCount={deck.filedCount}
       passedCount={deck.passedCount}
+      revealing={revealing && deck.position === 0}
       onRetry={deck.retry}
       onSkip={deck.skip}
     />

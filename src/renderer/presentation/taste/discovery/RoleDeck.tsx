@@ -30,7 +30,7 @@ const FLICK_DISTANCE = 24;
 /** Movement before a press on the card becomes a drag (not a click). */
 const DRAG_SLOP = 6;
 /** How long the card takes to fly off before the next one arrives. */
-const FLY_OFF_MS = 450;
+const FLY_OFF_MS = 320;
 /** Going back, the card slides right onto the stack behind. */
 const BACK_DISTANCE = 140;
 /** A passed card only slides out left, then tucks in behind. */
@@ -81,34 +81,89 @@ function CompanyMark({ name }: { name: string | null }) {
   );
 }
 
+/** The card at rest, leaning slightly, with `drift` px of drag. */
+const restingTransform = (drift: number) =>
+  `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`;
+const SETTLE = `transform ${FLY_OFF_MS}ms cubic-bezier(0.45, 0, 0.3, 1), opacity ${FLY_OFF_MS}ms ease-in`;
+
+/**
+ * Dragging moves the card directly (once a frame), without re-rendering
+ * the deck: only letting go updates React.
+ */
 function useSwipe(
+  card: React.RefObject<HTMLDivElement | null>,
+  stamp: React.RefObject<HTMLSpanElement | null>,
   onSwipe: (direction: Direction) => void,
   disabled: boolean,
   canGoBack: boolean,
 ) {
-  const [offset, setOffset] = useState(0);
   const [leaving, setLeaving] = useState<Direction | null>(null);
-  // Where the press began, the stage's scale, and the last move (for speed).
+  // Where the press began, the stage's scale, the drag so far, and the
+  // last move (for speed).
   const press = useRef<{
     x: number;
     y: number;
     scale: number;
     dragging: boolean;
+    offset: number;
     lastX: number;
     lastAt: number;
     speed: number;
   } | null>(null);
+  const frame = useRef(0);
 
+  const paint = (offset: number) => {
+    const element = card.current;
+    if (!element) return;
+    element.style.transition = 'none';
+    element.style.transform = restingTransform(offset);
+    // While dragging, a stamp says what letting go will do.
+    const pull = Math.max(
+      -1,
+      Math.min(canGoBack ? 1 : 0, offset / SWIPE_DISTANCE),
+    );
+    const label = stamp.current;
+    if (label) {
+      label.style.opacity = String(Math.abs(pull));
+      label.dataset.kind = pull > 0 ? 'back' : 'next';
+      label.textContent = pull > 0 ? '↩ BACK' : 'NEXT →';
+    }
+  };
+
+  const settle = () => {
+    window.cancelAnimationFrame(frame.current);
+    const element = card.current;
+    if (element) {
+      element.style.transition = SETTLE;
+      element.style.transform = restingTransform(0);
+    }
+    if (stamp.current) stamp.current.style.opacity = '0';
+  };
+
+  useEffect(() => () => window.cancelAnimationFrame(frame.current), []);
+
+  const flying = useRef(false);
   const fling = (direction: Direction) => {
+    if (flying.current) return;
+    window.cancelAnimationFrame(frame.current);
     if (direction === 'back' && !canGoBack) {
-      setOffset(0);
+      settle();
       return;
     }
+    if (stamp.current) {
+      stamp.current.style.opacity = '1';
+      stamp.current.dataset.kind = direction === 'back' ? 'back' : 'next';
+      stamp.current.textContent = direction === 'back' ? '↩ BACK' : 'NEXT →';
+    }
+    // React takes the card from here (the fly-off transform).
+    if (card.current) card.current.style.transition = SETTLE;
+    flying.current = true;
     setLeaving(direction);
     window.setTimeout(() => {
+      flying.current = false;
       onSwipe(direction);
       setLeaving(null);
-      setOffset(0);
+      if (stamp.current) stamp.current.style.opacity = '0';
     }, FLY_OFF_MS);
   };
 
@@ -122,6 +177,7 @@ function useSwipe(
         y: event.clientY,
         scale: box.width / (event.currentTarget.offsetWidth || box.width) || 1,
         dragging: false,
+        offset: 0,
         lastX: event.clientX,
         lastAt: event.timeStamp,
         speed: 0,
@@ -154,35 +210,35 @@ function useSwipe(
       if (elapsed > 0) now.speed = (event.clientX - now.lastX) / elapsed;
       now.lastX = event.clientX;
       now.lastAt = event.timeStamp;
-      setOffset(dx / now.scale);
+      now.offset = dx / now.scale;
+      window.cancelAnimationFrame(frame.current);
+      frame.current = window.requestAnimationFrame(() => paint(now.offset));
     },
     onPointerUp: () => end(),
     // Letting go outside the window, or losing the pointer, still lets go.
     onLostPointerCapture: () => end(),
     onPointerCancel: () => {
       press.current = null;
-      setOffset(0);
+      settle();
     },
   };
 
   function end() {
     const now = press.current;
     press.current = null;
-    if (!now?.dragging) {
-      setOffset(0);
-      return;
-    }
+    if (!now?.dragging) return;
 
+    const { offset } = now;
     const flicked =
       Math.abs(now.speed) > FLICK_SPEED &&
       Math.abs(offset) > FLICK_DISTANCE &&
       Math.sign(now.speed) === Math.sign(offset);
     if (offset < -SWIPE_DISTANCE || (flicked && offset < 0)) fling('next');
     else if (offset > SWIPE_DISTANCE || (flicked && offset > 0)) fling('back');
-    else setOffset(0);
+    else settle();
   }
 
-  return { offset, leaving, fling, handlers };
+  return { leaving, fling, handlers };
 }
 
 /**
@@ -258,8 +314,10 @@ export function RoleDeck({
     setHint(false);
   };
   const [cv, setCv] = useState<'idle' | 'generating' | 'filing'>('idle');
-  const swipe = useSwipe(onSwipe, busy || !detail || cv !== 'idle', canGoBack);
   const slot = useRef<HTMLDivElement>(null);
+  const stamp = useRef<HTMLSpanElement>(null);
+  // Swiping works as soon as the card shows, even before its details load.
+  const swipe = useSwipe(slot, stamp, onSwipe, cv !== 'idle', canGoBack);
   const folderImage = useRef<HTMLImageElement>(null);
   const [genie, setGenie] = useState<React.CSSProperties>({});
 
@@ -308,7 +366,7 @@ export function RoleDeck({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (overlay || fullRole || busy || !detail || cv !== 'idle') return;
+      if (overlay || fullRole || cv !== 'idle') return;
       // Typing an answer to the companion isn't swiping.
       if (
         event.target instanceof HTMLElement &&
@@ -323,19 +381,13 @@ export function RoleDeck({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [overlay, fullRole, busy, detail, swipe, hint, cv]);
+  }, [overlay, fullRole, swipe, hint, cv]);
 
   // One glass card behind for each role still to come, spread to the right.
   // The roles still to come, plus the card that always ends the pile
   // ("All caught up", or new roles to reveal).
   const waitingCount = Math.min(remaining + 1, MAX_WAITING);
   const waitingStep = Math.min(90, WAITING_SPREAD / Math.max(waitingCount, 1));
-  // While dragging, a stamp says what letting go will do.
-  const pull = swipe.leaving
-    ? swipe.leaving === 'back'
-      ? 1
-      : -1
-    : Math.max(-1, Math.min(canGoBack ? 1 : 0, swipe.offset / SWIPE_DISTANCE));
 
   const actionRail = (
     <div className="taste-action-rail">
@@ -376,7 +428,6 @@ export function RoleDeck({
       <button
         type="button"
         className="taste-visually-hidden"
-        disabled={busy || !detail}
         onClick={() => swipe.fling('next')}
       >
         Next role
@@ -390,7 +441,7 @@ export function RoleDeck({
     ? swipe.leaving === 'back'
       ? BACK_DISTANCE
       : -TUCK_DISTANCE
-    : swipe.offset;
+    : 0;
   const passedShown = Math.min(doneCount, MAX_PASSED);
   // Passing swings the card out to the left and shrinks it, ready to tuck
   // in behind; saving flings it off to the right.
@@ -402,12 +453,9 @@ export function RoleDeck({
       ? `translateX(${drift}px) rotate(-10deg) scale(0.92)`
       : returning
         ? `translate(${drift}px, 28px) rotate(3deg) scale(0.94)`
-        : `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`,
+        : restingTransform(drift),
     opacity: returning ? 0 : 1,
-    transition:
-      swipe.offset && !swipe.leaving
-        ? 'none'
-        : `transform ${FLY_OFF_MS}ms cubic-bezier(0.45, 0, 0.3, 1), opacity ${FLY_OFF_MS}ms ease-in`,
+    transition: SETTLE,
   };
 
   return (
@@ -447,6 +495,20 @@ export function RoleDeck({
       <header className="taste-role-header">
         <CompanyMark name={current.company} />
         <h1 className="taste-role-title">{current.title}</h1>
+        <p className="taste-swipe-how">
+          <span>
+            <kbd aria-hidden="true">←</kbd> Swipe left for the next role
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Swipe right to go back <kbd aria-hidden="true">→</kbd>
+          </span>
+          {hint && card && (
+            <button type="button" onClick={dismissHint}>
+              Got it
+            </button>
+          )}
+        </p>
       </header>
 
       <div className="taste-content" data-revealing={revealing || undefined}>
@@ -502,16 +564,13 @@ export function RoleDeck({
           data-testid="taste-role-card"
           {...swipe.handlers}
         >
-          {pull !== 0 && (
-            <span
-              className="taste-swipe-stamp"
-              data-kind={pull > 0 ? 'back' : 'next'}
-              aria-hidden="true"
-              style={{ opacity: Math.abs(pull) }}
-            >
-              {pull > 0 ? '↩ BACK' : 'NEXT →'}
-            </span>
-          )}
+          <span
+            ref={stamp}
+            className="taste-swipe-stamp"
+            data-kind="next"
+            aria-hidden="true"
+            style={{ opacity: 0 }}
+          />
           {card ? (
             <RoleCardView card={card} />
           ) : failure ? (
@@ -543,7 +602,7 @@ export function RoleDeck({
         </p>
       )}
 
-      {hint && card && <SwipeHint onDismiss={dismissHint} />}
+      {hint && card && <SwipeHint />}
 
       {fullRole && detail && (
         <FullRole role={detail} onClose={() => setFullRole(false)} />

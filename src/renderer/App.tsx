@@ -37,7 +37,11 @@ export function App() {
   const [startOnboarding] = useState(() => {
     const wanted =
       new URLSearchParams(window.location.search).get('start') === 'onboarding';
-    if (wanted) saveTheme('taste');
+    if (wanted) {
+      saveTheme('taste');
+      // Only this start: a reload opens the app as usual.
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     return wanted;
   });
   const [theme, setTheme] = useState<ThemeName>(readTheme);
@@ -79,7 +83,7 @@ export function App() {
                 }}
               />
             ) : (
-              <TasteShell dawn={dawn} />
+              <TasteShell opening={dawn ? 'dawn' : 'welcome'} />
             )
           ) : (
             <Shell />

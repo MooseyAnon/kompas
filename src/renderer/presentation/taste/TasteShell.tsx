@@ -2,7 +2,9 @@ import React, { useState } from 'react';
 import { JobDiscovery } from './discovery/JobDiscovery';
 import { TasteMenu, TasteNav } from './nav/TasteNav';
 import { Profile } from './profile/Profile';
+import { Finale } from './onboarding/Finale';
 import { Sky } from './Sky';
+import { Stage } from './Stage';
 import './fonts.css';
 import './nav/TasteNav.css';
 import './TasteShell.css';
@@ -14,10 +16,19 @@ type TastePage = 'discovery' | 'profile';
  * goes back one. Job discovery stays mounted underneath so the deck keeps
  * its place while Profile is open.
  */
-export function TasteShell({ dawn = false }: { dawn?: boolean }) {
-  // Straight after onboarding the app opens at night and brightens into
-  // the sky, on the first job found.
-  const [rising, setRising] = useState(dawn);
+export function TasteShell({
+  opening = null,
+}: {
+  /**
+   * How the app opens: `welcome` (their ID card drops in, then dawn) when
+   * it starts up; `dawn` straight after onboarding, which already showed
+   * the card.
+   */
+  opening?: 'welcome' | 'dawn' | null;
+}) {
+  const [welcome, setWelcome] = useState(opening === 'welcome');
+  // Night brightens into the sky, on the first job found.
+  const [rising, setRising] = useState(opening === 'dawn');
   const [pages, setPages] = useState<TastePage[]>(['discovery']);
   const page = pages[pages.length - 1];
   const [celebrating, setCelebrating] = useState(false);
@@ -58,6 +69,20 @@ export function TasteShell({ dawn = false }: { dawn?: boolean }) {
         onProfile={() => open('profile')}
       />
       <TasteMenu />
+      {welcome && (
+        <div className="taste-welcome">
+          <Sky area="onboarding" />
+          <Stage label="Welcome back" width={1248} height={766}>
+            <Finale
+              auto
+              onDone={() => {
+                setWelcome(false);
+                setRising(true);
+              }}
+            />
+          </Stage>
+        </div>
+      )}
       {rising && (
         <div
           className="taste-dawn"

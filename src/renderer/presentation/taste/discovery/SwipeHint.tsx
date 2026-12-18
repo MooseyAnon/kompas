@@ -21,20 +21,13 @@ export function markSwipeHintSeen(): void {
 
 /**
  * First-time hint: a hand drags the real card left and right (the card's
- * own demo animation runs in step), with a short label above it. Any
- * swipe, key or click on "Got it" puts it away for good.
+ * own demo animation runs in step), under the how-to line by the title.
+ * Any swipe, key or "Got it" puts it away for good.
  */
-export function SwipeHint({ onDismiss }: { onDismiss: () => void }) {
+export function SwipeHint() {
   return (
-    <div className="taste-swipe-hint">
-      <p className="taste-swipe-hint-label" role="status">
-        <strong>Swipe left</strong> for the next role · <strong>right</strong>{' '}
-        to go back
-        <button type="button" onClick={onDismiss}>
-          Got it
-        </button>
-      </p>
-      <Pointer className="taste-swipe-hint-hand" aria-hidden="true" />
+    <div className="taste-swipe-hint" aria-hidden="true">
+      <Pointer className="taste-swipe-hint-hand" />
     </div>
   );
 }

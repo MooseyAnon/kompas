@@ -201,57 +201,63 @@ export function useDiscoveryDeck() {
    * then the deck moves on. CV writing itself isn't built yet, so the
    * folder only holds the saved role for now.
    */
+  // Swipes move the deck at once; their decisions are written behind, in
+  // order, so a quick next-then-back still lands right.
+  const writes = useRef(Promise.resolve());
+  const write = useCallback((work: () => Promise<unknown>, problem: string) => {
+    writes.current = writes.current.then(work).then(
+      () => undefined,
+      () => setNotice(problem),
+    );
+  }, []);
+
   /** On to the next role; passes on this one unless it's bookmarked. */
   const next = useCallback(async () => {
-    if (!current || busy) return;
+    if (!current) return;
 
     const id = current.opportunityId;
-    setBusy(true);
     setNotice(null);
-    try {
-      if (!savedIds.has(id)) {
-        await decideReviewOpportunity(id, 'dismissed');
-        passed.current.add(id);
-        setPassedCount((count) => count + 1);
-      }
-      setArrival('front');
-      setState((deck) => {
-        const index = deck.index + 1;
-        if (index >= deck.roles.length) swipedAll.current = true;
-        return {
-          ...deck,
-          index,
-          phase: index >= deck.roles.length ? 'done' : 'deck',
-        };
-      });
-    } catch {
-      setNotice('That didn’t go through. Try again.');
-    } finally {
-      setBusy(false);
+    if (!savedIds.has(id)) {
+      passed.current.add(id);
+      setPassedCount((count) => count + 1);
+      write(
+        () => decideReviewOpportunity(id, 'dismissed'),
+        'Passing on that role didn’t save. It may come back later.',
+      );
     }
-  }, [current, busy, savedIds]);
+    setArrival('front');
+    setState((deck) => {
+      const index = deck.index + 1;
+      if (index >= deck.roles.length) swipedAll.current = true;
+      return {
+        ...deck,
+        index,
+        phase: index >= deck.roles.length ? 'done' : 'deck',
+      };
+    });
+  }, [current, savedIds, write]);
 
   /** Back to the previous role, taking back the pass on it. */
   const back = useCallback(async () => {
-    if (busy || state.index === 0) return;
+    if (state.index === 0) return;
 
     const previous = state.roles[state.index - 1];
-    setBusy(true);
     setNotice(null);
-    try {
-      if (passed.current.has(previous.opportunityId)) {
-        await decideReviewOpportunity(previous.opportunityId, 'new');
-        passed.current.delete(previous.opportunityId);
-        setPassedCount((count) => Math.max(0, count - 1));
-      }
-      setArrival('back');
-      setState((deck) => ({ ...deck, index: deck.index - 1, phase: 'deck' }));
-    } catch {
-      setNotice('Couldn’t go back to that role. Try again.');
-    } finally {
-      setBusy(false);
+    if (passed.current.has(previous.opportunityId)) {
+      passed.current.delete(previous.opportunityId);
+      setPassedCount((count) => Math.max(0, count - 1));
+      write(
+        () => decideReviewOpportunity(previous.opportunityId, 'new'),
+        'Couldn’t bring that role back. Try again.',
+      );
     }
-  }, [busy, state.index, state.roles]);
+    setArrival('back');
+    setState((deck) => ({
+      ...deck,
+      index: Math.max(0, deck.index - 1),
+      phase: 'deck',
+    }));
+  }, [state.index, state.roles, write]);
 
   /** Re-scores the current role after a skill was added, and shows it. */
   const refreshMatch = useCallback(async (opportunityId: string) => {

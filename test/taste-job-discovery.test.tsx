@@ -278,7 +278,11 @@ describe('Taste job discovery', () => {
     // → (or dragging left) moves on, passing on the role.
     await press('ArrowRight');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
-    expect(container.textContent).not.toContain('Swipe left');
+    // The first-time demo goes; the how-to line under the title stays.
+    expect(container.querySelector('.taste-swipe-hint')).toBeNull();
+    expect(container.querySelector('.taste-swipe-how')?.textContent).toContain(
+      'Swipe left for the next role',
+    );
     expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
 
     // ← (or dragging right) brings it back and takes back the pass.

@@ -200,3 +200,12 @@
     animation-duration: 0.01s;
   }
 }
+
+/* Opening the app: their ID card drops in over the sky first. */
+.taste-welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #cfe0f6;
+  cursor: pointer;
+}

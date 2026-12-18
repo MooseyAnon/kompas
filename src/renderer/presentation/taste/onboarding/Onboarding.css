@@ -1494,49 +1494,6 @@
   font-size: 15px;
 }
 
-/* ---------- Finale: the new ID card drops in on its strap ---------- */
-.taste-ob-finale {
-  position: absolute;
-  inset: 0;
-}
-
-/* The button arrives once the card has settled, locked, then unlocks. */
-.taste-ob-unlock .taste-ob-primary > * {
-  animation-delay: 1.7s;
-}
-
-.taste-ob-padlock {
-  margin-right: 6px;
-  vertical-align: -4px;
-  overflow: visible;
-}
-
-.taste-ob-padlock-shackle {
-  transform-origin: 16.5px 11px;
-  animation: taste-ob-unlatch 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 2.3s both;
-}
-
-@keyframes taste-ob-unlatch {
-  to {
-    transform: translateY(-3px) rotate(28deg);
-  }
-}
-
-/* Pressed: night falls, then the app opens at dawn. */
-.taste-dusk {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: #0a0f2c;
-  animation: taste-dusk 0.8s ease-in both;
-}
-
-@keyframes taste-dusk {
-  from {
-    opacity: 0;
-  }
-}
-
 /* The Profile ID card, drawn on Profile's 1728 × 1117 board, scaled and
    centred here. */
 .taste-ob-finale-board {

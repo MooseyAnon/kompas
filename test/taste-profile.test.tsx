@@ -256,6 +256,24 @@ describe('Taste profile page and navigation', () => {
     expect(container.textContent).not.toContain('Jellybelly123');
     expect(back().disabled).toBe(true);
   });
+
+  it('opens with their ID card dropping in, then dawn on the roles', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    await act(async () => root.render(<TasteShell opening="welcome" />));
+    const welcome = () => container.querySelector('.taste-welcome');
+    expect(welcome()?.textContent).toContain('NAMEJellybelly123');
+    // Night falls by itself once the card has settled.
+    await act(async () => {
+      vi.advanceTimersByTime(2700);
+    });
+    expect(document.querySelector('.taste-dusk')).not.toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(900);
+    });
+    expect(welcome()).toBeNull();
+    expect(container.querySelector('.taste-dawn')).not.toBeNull();
+    vi.useRealTimers();
+  });
 });
 
 describe('Taste profile with nothing sent yet', () => {

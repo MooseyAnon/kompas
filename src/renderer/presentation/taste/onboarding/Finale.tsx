@@ -4,9 +4,12 @@ import { JellyButton } from '../JellyButton';
 import { IdCard } from '../profile/Profile';
 import { loadProfileData, type ProfileData } from '../profile/useProfileData';
 import '../profile/Profile.css';
+import './Finale.css';
 
 /** How long the dusk takes before the app opens. */
 const DUSK_MS = 800;
+/** On the way in (`auto`), how long the card hangs there first. */
+const HANG_MS = 2600;
 
 /** A padlock whose shackle swings open once the button lands. */
 function Padlock() {
@@ -43,8 +46,16 @@ function Padlock() {
  * The end of onboarding: their new ID card drops in on its strap and
  * bounces, showing their name, dream role and character. Then a button
  * unlocks; pressing it dims everything to night before the app opens.
+ * With `auto` (opening the app again), night falls by itself once the
+ * card has settled, or straight away on a click.
  */
-export function Finale({ onDone }: { onDone: () => void }) {
+export function Finale({
+  onDone,
+  auto = false,
+}: {
+  onDone: () => void;
+  auto?: boolean;
+}) {
   const [data, setData] = useState<ProfileData | null>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -60,13 +71,24 @@ export function Finale({ onDone }: { onDone: () => void }) {
   }, []);
 
   useEffect(() => {
+    if (!auto || !data) return;
+    const timer = window.setTimeout(() => setLeaving(true), HANG_MS);
+    return () => window.clearTimeout(timer);
+  }, [auto, data]);
+
+  useEffect(() => {
     if (!leaving) return;
     const timer = window.setTimeout(onDone, DUSK_MS);
     return () => window.clearTimeout(timer);
   }, [leaving, onDone]);
 
   return (
-    <div className="taste-ob-finale" role="status" aria-label="You're all set">
+    <div
+      className="taste-ob-finale"
+      role="status"
+      aria-label={auto ? 'Welcome back' : 'You’re all set'}
+      onClick={auto ? () => setLeaving(true) : undefined}
+    >
       {data && (
         <div className="taste-ob-finale-board">
           <div className="taste-profile">
@@ -74,7 +96,7 @@ export function Finale({ onDone }: { onDone: () => void }) {
           </div>
         </div>
       )}
-      {data && (
+      {data && !auto && (
         <div className="taste-ob-actions taste-ob-unlock">
           <div className="taste-ob-primary">
             <JellyButton

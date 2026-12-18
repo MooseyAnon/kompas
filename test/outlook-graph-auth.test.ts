@@ -8,6 +8,9 @@ import {
   InteractionRequiredAuthError,
 } from '@azure/msal-node';
 import { OutlookAuth } from '../src/main/modules/email/outlook-graph/auth';
+import { OutlookGraphConnector } from '../src/main/modules/email/outlook-graph/outlook-graph';
+import { EmailService } from '../src/main/modules/email/email.service';
+import { EmailConnectorRegistry } from '../src/main/modules/email/registries';
 import { InMemoryEmailAccountRegistry } from '../src/main/modules/email/registries';
 import { SecureStorage } from '../src/main/modules/secure-storage/secure-storage';
 
@@ -196,6 +199,52 @@ it('uses real MSAL PKCE, delegated scopes, minimal Graph GETs and encrypted rest
   expect(await reopened.acquire(f.id, ctx())).toBe('access:' + f.flow.uid);
   expect(f.transport).toHaveBeenCalledTimes(calls);
   expect(f.openBrowser).toHaveBeenCalledTimes(1);
+});
+
+it('connects through the service, rolls back duplicate and cancelled setup, reopens and retries removal', async () => {
+  const f = await fixture();
+  const compose = (connector: OutlookGraphConnector) =>
+    new EmailService({
+      accounts: f.accounts,
+      connectors: new EmailConnectorRegistry([connector]),
+    });
+  const service = compose(new OutlookGraphConnector(f.accounts, f.auth));
+  const request = { connectorId: namespace, setup: {} };
+  const { id: accountId } = await service.connect(request);
+  const remove = vi.spyOn(f.secrets, 'delete');
+  await expect(service.connect(request)).rejects.toMatchObject({
+    code: 'CONFLICT',
+  });
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(remove.mock.calls[0][1]).not.toBe(accountId);
+  f.flow.form = '';
+  const controller = new AbortController();
+  const pending = expect(
+    service.connect(request, { signal: controller.signal }),
+  ).rejects.toMatchObject({ code: 'CANCELLED' });
+  await vi.waitFor(() => expect(f.openBrowser).toHaveBeenCalledTimes(3));
+  controller.abort();
+  await pending;
+  await service.dispose();
+  const calls = f.transport.mock.calls.length;
+  const reopened = compose(await OutlookGraphConnector.open(f.options, ctx()));
+  expect((await reopened.status({ accountId })).state).toBe('connected');
+  expect(f.transport).toHaveBeenCalledTimes(calls);
+  await reopened.testConnection({ accountId });
+  expect(f.openBrowser).toHaveBeenCalledTimes(3);
+  vi.spyOn(f.accounts, 'remove').mockImplementationOnce(() => {
+    throw Error('storage');
+  });
+  await expect(reopened.disconnect({ accountId })).rejects.toMatchObject({
+    code: 'PROVIDER_ERROR',
+  });
+  expect(f.accounts.get(accountId)?.usable).toBe(false);
+  expect(await f.secrets.exists(namespace, accountId)).toBe(false);
+  await reopened.dispose();
+  const retry = compose(await OutlookGraphConnector.open(f.options, ctx()));
+  await retry.disconnect({ accountId });
+  expect(await retry.listAccounts()).toEqual([]);
+  await retry.dispose();
 });
 
 it('serializes rotating refresh tokens and isolates accounts on disconnect', async () => {

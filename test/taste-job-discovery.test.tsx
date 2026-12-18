@@ -506,6 +506,34 @@ describe('Taste role card content', () => {
     ).toBe('Design and ship features in the Emma app with engineers.');
   });
 
+  it('skips menus, footers and hiring steps picked up with the page', () => {
+    // A job board's menu and footer run into the company's first line.
+    expect(
+      summaryOf(
+        'Scroll Launchpad Jobs Search Blog Advertise Blog • Help • Support • Legal © 2026 Peerlist, Inc. We are building the system financial advisors will run on for the next decade. Own the design in your product area, from problem definition to shipping.',
+        { title: 'Product Designer', company: 'Nevis' },
+      ),
+    ).toBe(
+      'We are building the system financial advisors will run on for the next decade.',
+    );
+    // A hiring-process intro, with the title glued on, then the role.
+    expect(
+      summaryOf(
+        'Product Designer\nOur Hiring Process Stage 1 Video Exchange 📽 👋 Our Product Design Lead, Tom, has recorded a quick intro and put together a few questions to help kick things off.\nAbout the role\nYou’ll design the tools our engineers use to ship hardware faster.',
+        { title: 'Product Designer', company: 'Zinc' },
+      ),
+    ).toBe(
+      'You’ll design the tools our engineers use to ship hardware faster.',
+    );
+    // Only menus and hiring steps: nothing rather than junk.
+    expect(
+      summaryOf(
+        'Product Designer Our Hiring Process Stage 1 Video Exchange 📽 👋 Our Product Design Lead, Tom, has recorded a quick intro and put together a few questions to help kick things off.',
+        { title: 'Product Designer', company: 'Zinc' },
+      ),
+    ).toBeNull();
+  });
+
   it('reads tags, sections and match from the extraction', () => {
     const card = roleCardOf({ ...detail(summary(1, 0.79)) });
     expect(card.matchPercent).toBe(79);

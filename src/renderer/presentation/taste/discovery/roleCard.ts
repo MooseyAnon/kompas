@@ -37,10 +37,6 @@ const MAX_LEAD_WORDS = 4;
 
 const SENTENCE_END = /(?<=[.!?])\s+/;
 
-/** Website menus and buttons captured with the posting, not about the role. */
-const PAGE_CHROME =
-  /skip to (main )?content|sign in|log in|create (a )?free account|cookie|home \/|\bjobs \/|apply now/i;
-
 export function roleLine(text: string): RoleLine {
   const clean = text.trim();
   const separator = LEAD_SEPARATOR.exec(clean);
@@ -56,26 +52,93 @@ export function roleLine(text: string): RoleLine {
   };
 }
 
-/** The first sentence or two of the posting, kept short. */
-export function summaryOf(postingText: string | null): string | null {
+/** Website menus and buttons captured with the posting, not about the role. */
+const PAGE_CHROME =
+  /skip to (main )?content|sign in|log in|create (a )?free account|cookie|home \/|\bjobs \/|apply now|©|all rights reserved|privacy policy|terms of (use|service)/i;
+
+/** About applying, not about the role: hiring steps, forms, legal lines. */
+const ABOUT_APPLYING =
+  /hiring process|interview (process|stage|round)|\bstage \d|your application|application (process|form)|\bapply\b|\bapplicants?\b|recruit(er|ment)|equal opportunit|accommodations?\b|right to work|be in touch|closing date/i;
+
+/** Clearly about the work again, after a section about applying. */
+const BACK_TO_THE_ROLE =
+  /\b(you(['’]ll| will)|we(['’]re| are)|join|this role|the role|mission|about (us|the role))\b/i;
+
+/** Lines that read as being about the work or the company. */
+const ABOUT_THE_ROLE =
+  /\b(you(['’]ll| will)?|your|we(['’]re| are)?|our|join|role|team|mission|build(ing)?|help(ing)?)\b/i;
+
+/** Four or more Capitalised Words in a row: a menu, not a sentence. */
+const MENU_RUN = /(?:\b[A-Z][a-z]+\b[\s•|·/]+){4,}/;
+
+/** Menus split on these as well as on full stops. */
+const SEGMENT_BREAK = /(?<=[.!?])\s+|\s+[•|·]\s+/;
+
+const startsWith = (text: string, prefix: string | null | undefined) =>
+  !!prefix && text.toLowerCase().startsWith(prefix.toLowerCase() + ' ');
+
+type Verdict = string | 'applying' | null;
+
+/** A posting sentence worth showing on the card; 'applying' or null if not. */
+function cleanSentence(
+  raw: string,
+  role: { title?: string | null; company?: string | null },
+): Verdict {
+  let sentence = raw.trim();
+  // "Product Designer Our team…": a heading glued to the first sentence.
+  for (const heading of [role.title, role.company])
+    if (startsWith(sentence, heading))
+      sentence = sentence.slice(heading!.length).trim();
+  if (ABOUT_APPLYING.test(sentence)) return 'applying';
+  if (sentence.split(' ').length < 6) return null;
+  if (!/[a-z]/.test(sentence) || !/[.!?]$/.test(sentence)) return null;
+  if (PAGE_CHROME.test(sentence)) return null;
+  if (MENU_RUN.test(sentence)) return null;
+  // Mostly emoji or symbols isn't a description.
+  if ((sentence.match(/[^\w\s.,'’!?&()-]/g) ?? []).length > 4) return null;
+  return sentence;
+}
+
+/**
+ * The first sentence or two of the posting that are about the role or
+ * the company, kept short. Menus, footers, hiring steps and headings
+ * picked up with the page are skipped; nothing suitable gives null.
+ */
+export function summaryOf(
+  postingText: string | null,
+  role: { title?: string | null; company?: string | null } = {},
+): string | null {
   if (!postingText) return null;
 
-  const sentences = postingText
-    .replace(/\s+/g, ' ')
-    .trim()
-    .split(SENTENCE_END)
-    .filter((sentence) => sentence.split(' ').length >= 6)
-    .filter((sentence) => !PAGE_CHROME.test(sentence));
+  const sentences: string[] = [];
+  // After a bit about applying (hiring steps, a video from the lead…),
+  // skip on until it's clearly about the work again.
+  let applying = false;
+  for (const line of postingText.split(/\n+/))
+    for (const raw of line.replace(/\s+/g, ' ').trim().split(SEGMENT_BREAK)) {
+      const verdict = cleanSentence(raw, role);
+      if (verdict === 'applying') applying = true;
+      else if (verdict && (!applying || BACK_TO_THE_ROLE.test(verdict))) {
+        applying = false;
+        sentences.push(verdict);
+      }
+    }
+
+  // Start at the first one that sounds like it's about the job.
+  const first = sentences.findIndex((sentence) =>
+    ABOUT_THE_ROLE.test(sentence),
+  );
+  const picked = sentences.slice(Math.max(first, 0));
 
   let summary = '';
-  for (const sentence of sentences) {
+  for (const sentence of picked) {
     const next = summary ? `${summary} ${sentence}` : sentence;
     if (next.length > MAX_SUMMARY_CHARS) break;
     summary = next;
   }
 
-  if (!summary && sentences[0])
-    return `${sentences[0].slice(0, MAX_SUMMARY_CHARS - 1).trimEnd()}…`;
+  if (!summary && picked[0])
+    return `${picked[0].slice(0, MAX_SUMMARY_CHARS - 1).trimEnd()}…`;
 
   return summary || null;
 }
@@ -158,7 +221,7 @@ export function roleCardOf(role: OpportunityDetail): RoleCard {
     company: role.company,
     matchPercent: coverage === null ? null : Math.round(coverage * 100),
     tags: tagsOf(role),
-    summary: summaryOf(role.postingText),
+    summary: summaryOf(role.postingText, role),
     doing: (jd?.responsibilities ?? [])
       .slice(0, MAX_DOING)
       .map((item) => roleLine(item.text)),

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { EmailError } from '../email.error';
+import { graphJson } from './graph';
 
 const id = z.string().trim().min(1);
 const address = z.email().max(320);
@@ -23,7 +24,8 @@ async function get(path: string, token: string, signal: AbortSignal) {
     throw new EmailError('CONNECTION_FAILED');
   });
 
-  if (response.ok) return response.json();
+  if (response.ok && !response.redirected)
+    return (await graphJson(response, 64 * 1024)).data;
 
   await response.body?.cancel();
 

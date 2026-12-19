@@ -1,5 +1,13 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Activity, Bot, Database, Globe2, Mic, Monitor } from 'lucide-react';
+import {
+  Activity,
+  Bot,
+  Database,
+  Globe2,
+  Mail,
+  Mic,
+  Monitor,
+} from 'lucide-react';
 import type { HardwareProfile } from '../../../shared/contracts';
 import { Card, CardButton } from '../../presentation/components/Card';
 import { MeadowCardCorner } from '../../presentation/meadow/decorations/MeadowCardCorner';
@@ -9,6 +17,7 @@ import { BrowserSettings } from './browsers/BrowserSettings';
 import { SystemSettings } from './system/SystemSettings';
 import { DiagnosticsSettings } from './diagnostics/DiagnosticsSettings';
 import { StorageSettings } from './storage/StorageSettings';
+import { EmailSettings } from './email/EmailSettings';
 import './SettingsPage.css';
 
 const sections = [
@@ -18,6 +27,7 @@ const sections = [
   { id: 'system', label: 'System', icon: Monitor },
   { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
   { id: 'storage', label: 'Data & Storage', icon: Database },
+  { id: 'email', label: 'Email', icon: Mail },
 ] as const;
 type Section = (typeof sections)[number]['id'];
 
@@ -162,6 +172,8 @@ export function SettingsPage() {
                 />
               ) : selected === 'diagnostics' ? (
                 <DiagnosticsSettings />
+              ) : selected === 'email' ? (
+                <EmailSettings />
               ) : (
                 <StorageSettings />
               )}

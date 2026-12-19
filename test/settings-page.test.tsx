@@ -547,8 +547,8 @@ describe('active Settings', () => {
     expect(api.webListBrowsers).not.toHaveBeenCalled();
   });
 
-  it('keeps six subviews local, navigates with arrows, and separates browser states', async () => {
-    expect(container.querySelectorAll('.settings-pill')).toHaveLength(6);
+  it('keeps seven subviews local, navigates with arrows, and separates browser states', async () => {
+    expect(container.querySelectorAll('.settings-pill')).toHaveLength(7);
     const audio = container.querySelector<HTMLButtonElement>(
       '[data-testid="settings-nav-audio"]',
     )!;

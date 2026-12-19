@@ -6,6 +6,7 @@ import {
   ipcMain,
   Menu,
   MenuItem,
+  safeStorage,
   session,
   shell,
 } from 'electron';
@@ -46,6 +47,8 @@ import { JsonlLogger } from './modules/telemetry/jsonl-log';
 import { TelemetryRepository } from './modules/telemetry/telemetry.repository';
 import { TelemetryService } from './modules/telemetry/telemetry.service';
 import { createDefaultWebService } from './modules/web/composition';
+import { EmailRuntime } from './modules/email/composition';
+import { createElectronKeyProtector } from './modules/secure-storage/key-protector';
 import { createDiscoveryDependencies } from './discovery-dependencies';
 import { windowChromeFor } from './window-chrome';
 import {
@@ -101,6 +104,7 @@ let activeRequests = 0;
 
 let inferenceService: InferenceService | null = null;
 let webService: ReturnType<typeof createDefaultWebService> | null = null;
+let emailRuntime: EmailRuntime | undefined;
 let webShutdownStarted = false;
 let quitShutdown: Promise<void> | null = null;
 let quitRequested = false;
@@ -327,7 +331,7 @@ function registerIpc(): void {
       return buildFailure(coerceCorrelationId(raw), 'INTERNAL');
     }
 
-    if (resetPending || updateRestartPending) {
+    if (resetPending || updateRestartPending || quitRequested) {
       return buildFailure(
         coerceCorrelationId(raw),
         'CONFLICT',
@@ -366,6 +370,7 @@ async function startReset(): Promise<void> {
 
   resetPending = true;
   appUpdates?.dispose();
+  emailRuntime?.cancelActive();
 
   try {
     // The reset request itself must remain active. Keep the wait inline so an
@@ -390,6 +395,7 @@ async function startReset(): Promise<void> {
     await inferenceService?.stop();
     await session.defaultSession.clearStorageData();
     await session.defaultSession.clearCache();
+    await emailRuntime?.reset();
     requestStorageReset(dataDir);
     activeStorage?.close();
     activeStorage = null;
@@ -595,6 +601,7 @@ function createMainDispatcher(
     inference: { service: inference.service, devActions: inference.devActions },
     audioTranscription,
     web,
+    email: emailRuntime,
     jobDiscovery: createDiscoveryDependencies(web),
     maintenance,
   });
@@ -610,6 +617,14 @@ function startApplication(): void {
   }
 
   const telemetry = bootStorageAndTelemetry();
+  if (activeStorage) {
+    emailRuntime = new EmailRuntime({
+      db: activeStorage.db,
+      dataDir,
+      protector: createElectronKeyProtector(app, safeStorage),
+      openBrowser: (url) => shell.openExternal(url),
+    });
+  }
   const settingsRepository = activeStorage
     ? new InferenceSettingsRepository(activeStorage.db)
     : undefined;
@@ -653,6 +668,9 @@ function updateRestartBlocked(): boolean {
 
 function shutdownServices(): Promise<void> {
   quitShutdown ??= (async () => {
+    await emailRuntime?.dispose().catch(() => {
+      // Bounded shutdown: any unfinished provisioning is reconciled on restart.
+    });
     await webService?.shutdown();
     await inferenceService?.stop();
     webShutdownStarted = true;

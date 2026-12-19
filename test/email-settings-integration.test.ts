@@ -9,6 +9,9 @@ import {
   requestStorageReset,
 } from '../src/main/core/storage-maintenance';
 import { EmailRuntime } from '../src/main/modules/email/composition';
+import { OutlookAuth } from '../src/main/modules/email/outlook-graph/auth';
+import { SqliteEmailAccountRegistry } from '../src/main/modules/email/sqlite-account-registry';
+import { hit, page } from './fixtures/email/outlook';
 import { SecureStorage } from '../src/main/modules/secure-storage/secure-storage';
 import {
   emailAccountSchema,
@@ -42,6 +45,9 @@ function fixture(osAvailable = false) {
       dataDir,
       protector,
       createClient: server.createClient,
+      openBrowser: async () => {
+        throw new Error('Unexpected login');
+      },
     });
     const logFailure = vi.fn();
     const dispatcher = createAppDispatcher(
@@ -91,8 +97,141 @@ function connectInput(emailAddress = setup.emailAddress) {
 }
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   for (const cleanup of ownerCleanup.splice(0)) await cleanup();
+});
+
+const outlook = {
+  connectorId: 'outlook-graph',
+  setup: {},
+  operationId: crypto.randomUUID(),
+};
+const connection = {
+  accountKey: 'synthetic',
+  emailAddress: 'synthetic@example.test',
+  status: { state: 'connected' as const },
+};
+
+it('rejects injected OAuth parameters and ignores late setup after cancellation and reset', async () => {
+  const prepare = vi.spyOn(OutlookAuth.prototype, 'prepare');
+  const f = fixture(true);
+  expect(await f.call('settings.info')).toMatchObject({
+    outlookAvailable: true,
+  });
+  for (const payload of [
+    { ...outlook, operationId: undefined },
+    { ...outlook, clientId: 'other' },
+    ...['password', 'token', 'authority', 'redirectUri', 'clientId'].map(
+      (key) => ({ ...outlook, setup: { [key]: 'private' } }),
+    ),
+  ]) {
+    expect(await f.dispatch('accounts.connect', payload)).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_INPUT' },
+    });
+  }
+  expect(prepare).not.toHaveBeenCalled();
+  for (const reset of [false, true]) {
+    const late = Promise.withResolvers<typeof connection>();
+    prepare.mockReturnValueOnce(late.promise);
+    const operationId = crypto.randomUUID();
+    const pending = f.dispatch('accounts.connect', { ...outlook, operationId });
+    await vi.waitFor(() =>
+      expect(prepare).toHaveBeenCalledTimes(reset ? 2 : 1),
+    );
+    if (reset) await f.runtime.reset();
+    else await f.call('accounts.cancelConnect', { operationId });
+    late.resolve(connection);
+    expect(await pending).toMatchObject({ ok: false });
+    expect(new SqliteEmailAccountRegistry(f.storage.db).list()).toEqual([]);
+  }
+});
+
+it('restores mixed accounts offline, routes Graph and retries partial reset during token acquisition', async () => {
+  const graph = vi.fn(async () => page([hit]));
+  vi.stubGlobal('fetch', graph);
+  const prepare = vi
+    .spyOn(OutlookAuth.prototype, 'prepare')
+    .mockResolvedValue(connection);
+  const acquire = vi
+    .spyOn(OutlookAuth.prototype, 'acquire')
+    .mockResolvedValue('synthetic-token');
+  const f = fixture(true);
+  await f.call('settings.info');
+  const gmail = emailAccountSchema.parse(
+    await f.call('accounts.connect', connectInput()),
+  );
+  const mail = emailAccountSchema.parse(
+    await f.call('accounts.connect', outlook),
+  );
+  const secrets = (await SecureStorage.restore(f.dataDir, f.protector))!;
+  await secrets.set(outlook.connectorId, mail.id, 'synthetic-cache');
+  await secrets.set('other.integration', mail.id, 'keep');
+  await f.runtime.dispose();
+  f.storage.close();
+  const reopened = f.reopen();
+  await reopened.call('settings.info');
+  expect(await reopened.call('accounts.list')).toEqual(
+    expect.arrayContaining([gmail, mail]),
+  );
+  expect(prepare).toHaveBeenCalledTimes(1);
+  expect(graph).not.toHaveBeenCalled();
+  expect(acquire).not.toHaveBeenCalled();
+  const account = { accountId: mail.id };
+  expect(await reopened.call('list', account)).toMatchObject({
+    items: [{ ...account, subject: hit.subject }],
+  });
+  const late = Promise.withResolvers<string>();
+  acquire.mockReturnValueOnce(late.promise);
+  const work = reopened.dispatch('accounts.test', account);
+  await vi.waitFor(() => expect(acquire).toHaveBeenCalledTimes(2));
+  const original = SecureStorage.prototype.delete;
+  const failure = vi
+    .spyOn(SecureStorage.prototype, 'delete')
+    .mockImplementation(async function (this: SecureStorage, scope, key) {
+      if (scope === namespace && key === gmail.id) throw new Error('private');
+      return original.call(this, scope, key);
+    });
+  await expect(reopened.runtime.reset()).rejects.toMatchObject({
+    code: 'IO_ERROR',
+  });
+  late.resolve('late-token');
+  expect(await work).toMatchObject({ ok: false });
+  expect(await secrets.get(outlook.connectorId, mail.id)).toBeUndefined();
+  expect(finishPendingReset(f.dataDir)).toBe(false);
+  failure.mockRestore();
+  reopened.storage.close();
+  const retry = f.reopen();
+  await retry.call('settings.info');
+  expect(await retry.call('accounts.list')).toMatchObject([{ id: gmail.id }]);
+  await retry.runtime.reset();
+  expect(await secrets.get(namespace, gmail.id)).toBeUndefined();
+  expect(await secrets.get('other.integration', mail.id)).toBe('keep');
+  expect(f.protector.protect).toHaveBeenCalledTimes(1);
+});
+
+it('isolates Outlook startup failure and refuses unknown reset registrations', async () => {
+  vi.spyOn(OutlookAuth, 'open').mockRejectedValueOnce(new Error('private'));
+  const f = fixture(true);
+  expect(await f.call('settings.info')).toMatchObject({
+    outlookAvailable: false,
+    storage: 'os',
+  });
+  expect(await f.dispatch('accounts.connect', outlook)).toMatchObject({
+    ok: false,
+  });
+  const gmail = emailAccountSchema.parse(
+    await f.call('accounts.connect', connectInput()),
+  );
+  const registry = new SqliteEmailAccountRegistry(f.storage.db);
+  registry.add({
+    account: { ...gmail, id: crypto.randomUUID(), connectorId: 'unknown' },
+    accountKey: 'other',
+    usable: true,
+  });
+  await expect(f.runtime.reset()).rejects.toMatchObject({ code: 'IO_ERROR' });
+  expect(registry.list()).toHaveLength(2);
 });
 
 it('runs the nine operations through the app dispatcher with real Gmail protocol and exact account routing', async () => {

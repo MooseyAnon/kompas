@@ -4,6 +4,7 @@ import type {
   EmailAccountStatus,
 } from '../../../../shared/contracts/email';
 import { Button } from '../../../presentation/components/Button';
+import { OUTLOOK_CONNECTOR_ID } from '../../../../shared/contracts/email-settings';
 import { errorText } from '../shared';
 import { emailApi } from './email-api';
 import { EmailDiagnostics } from './EmailDiagnostics';
@@ -94,6 +95,7 @@ export function AccountConnection({
     if (disconnecting && mounted.current) onRemoved();
   }
 
+  const outlook = account.connectorId === OUTLOOK_CONNECTOR_ID;
   const needsCleanup = cleanupPending || cleanupFailed;
   const canTest =
     available && !needsCleanup && status.state !== 'reauthentication_required';
@@ -105,7 +107,9 @@ export function AccountConnection({
         Last known status:{' '}
         {needsCleanup
           ? 'Cleanup failed. Retry disconnect.'
-          : statusLabels[status.state]}
+          : outlook && status.state === 'reauthentication_required'
+            ? 'Access expired or was revoked. Disconnect and reconnect Outlook.'
+            : statusLabels[status.state]}
         {status.lastCheckedAt
           ? ` · ${new Date(status.lastCheckedAt).toLocaleString()}`
           : ''}
@@ -129,9 +133,9 @@ export function AccountConnection({
       {confirm && (
         <div role="group" aria-label="Confirm email disconnect">
           <p>
-            Remove this account and its saved password from Kompas? Your Gmail
-            messages stay in Gmail. You can also revoke the app password in your
-            Google Account.
+            {outlook
+              ? 'Remove this account and its saved credentials from Kompas? This does not delete mail or revoke Microsoft consent.'
+              : 'Remove this account and its saved password from Kompas? Your Gmail messages stay in Gmail. You can also revoke the app password in your Google Account.'}
           </p>
           <div className="email-actions">
             <Button
@@ -156,6 +160,13 @@ export function AccountConnection({
       )}
       {feedback && (
         <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>
+      )}
+      {outlook && canRetrieve && (
+        <p>
+          Outlook text search covers up to 1,000 results before date filtering.
+          If a query fails, narrow the folder or text, or simplify the filters.
+          If access expired, disconnect and reconnect Outlook.
+        </p>
       )}
       {canRetrieve && !confirm && activity !== 'disconnect' && (
         <EmailDiagnostics accountId={account.id} />

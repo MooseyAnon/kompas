@@ -622,6 +622,7 @@ function startApplication(): void {
       db: activeStorage.db,
       dataDir,
       protector: createElectronKeyProtector(app, safeStorage),
+      openBrowser: (url) => shell.openExternal(url),
     });
   }
   const settingsRepository = activeStorage

@@ -121,6 +121,7 @@ export async function settingsSmoke(harness) {
 
       await page.getByTestId('settings-nav-email').click();
       await visible(page.getByRole('heading', { name: 'Email integrations' }));
+      await visible(page.getByRole('heading', { name: 'Outlook' }));
       await visible(page.getByText('No email accounts configured.'));
       const emailRefresh = page.getByRole('button', {
         name: 'Refresh email settings',

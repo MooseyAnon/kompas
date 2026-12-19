@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { EmailAccount } from '../../../../shared/contracts/email';
 import {
   GMAIL_CONNECTOR_ID,
+  OUTLOOK_CONNECTOR_ID,
   type EmailSettingsInfo,
 } from '../../../../shared/contracts/email-settings';
 import { Button } from '../../../presentation/components/Button';
@@ -10,6 +11,7 @@ import { errorText } from '../shared';
 import { emailApi } from './email-api';
 import { AccountConnection } from './AccountConnection';
 import { GmailSetup } from './GmailSetup';
+import { OutlookSetup } from './OutlookSetup';
 import './EmailSettings.css';
 
 export function EmailSettings() {
@@ -95,7 +97,7 @@ export function EmailSettings() {
               System-backed key protection is unavailable. A local key is less
               secure: anyone who copies the full Kompas data directory can
               decrypt the saved credentials. Choose this only if you accept that
-              risk, or leave Gmail unconnected.
+              risk, or leave email unconnected.
             </p>
             <Button
               variant="secondary"
@@ -123,6 +125,23 @@ export function EmailSettings() {
             <GmailSetup onConnected={() => void refresh()} />
           </>
         )}
+      </Card>
+      <Card variant="subtle" padding="regular" className="email-card">
+        <h3>Outlook</h3>
+        <p>
+          Sign in through your system browser to grant read-only Microsoft mail
+          access. Kompas encrypts your credentials locally. Your organisation
+          may require administrator approval or block unverified publishers.
+        </p>
+        {storageReady &&
+          (info.outlookAvailable ? (
+            <OutlookSetup onConnected={() => void refresh()} />
+          ) : (
+            <p role="alert">
+              Outlook setup is unavailable. Check credential storage and restart
+              Kompas with a configured Microsoft application.
+            </p>
+          ))}
       </Card>
       <Card variant="subtle" padding="regular" className="email-card">
         <h3>Configured accounts</h3>
@@ -162,12 +181,17 @@ export function EmailSettings() {
                 <option
                   key={account.id}
                   value={account.id}
-                  disabled={account.connectorId !== GMAIL_CONNECTOR_ID}
+                  disabled={
+                    account.connectorId !== GMAIL_CONNECTOR_ID &&
+                    account.connectorId !== OUTLOOK_CONNECTOR_ID
+                  }
                 >
                   {account.emailAddress} ·{' '}
                   {account.connectorId === GMAIL_CONNECTOR_ID
                     ? 'Gmail'
-                    : 'Connector unavailable'}
+                    : account.connectorId === OUTLOOK_CONNECTOR_ID
+                      ? 'Outlook'
+                      : 'Connector unavailable'}
                 </option>
               ))}
             </select>
@@ -177,7 +201,11 @@ export function EmailSettings() {
           <AccountConnection
             key={selected.id}
             account={selected}
-            available={storageReady}
+            available={
+              storageReady &&
+              (selected.connectorId === GMAIL_CONNECTOR_ID ||
+                info.outlookAvailable)
+            }
             cleanupPending={
               info?.cleanupPendingAccountIds.includes(selected.id) ?? false
             }
@@ -185,7 +213,9 @@ export function EmailSettings() {
             onRemoved={() => {
               setSelectedId('');
               setNotice(
-                'Account disconnected from Kompas. You can revoke its app password in Google Account settings.',
+                selected.connectorId === OUTLOOK_CONNECTOR_ID
+                  ? 'Account disconnected from Kompas. Microsoft consent is still in place.'
+                  : 'Account disconnected from Kompas. You can revoke its app password in Google Account settings.',
               );
               void refresh();
             }}

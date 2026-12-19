@@ -17,7 +17,7 @@ import {
   emailLocalKeyConsentSchema,
   emailSettingsInfoSchema,
   emailSetupOperationSchema,
-  gmailConnectSchema,
+  settingsConnectSchema,
 } from '../../../shared/contracts/email-settings';
 import type { ErrorCode } from '../../../shared/contracts/errors';
 import { defineCommand, type ModuleManifest } from '../../ipc/dispatcher';
@@ -61,7 +61,7 @@ function setupCommands(runtime: Pick<EmailRuntime, 'ready'>) {
 
   return {
     'accounts.connect': defineCommand({
-      input: gmailConnectSchema,
+      input: settingsConnectSchema,
       output: emailAccountSchema,
       handle: ({ operationId, ...input }) =>
         mapErrors(async () => {

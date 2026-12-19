@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { emailConnectRequestSchema, emailIdentifierSchema } from './email';
 
 export const GMAIL_CONNECTOR_ID = 'gmail-imap';
+export const OUTLOOK_CONNECTOR_ID = 'outlook-graph';
 
 export const gmailSetupSchema = z
   .object({
@@ -26,6 +27,14 @@ export const gmailConnectSchema = emailConnectRequestSchema.extend({
   operationId: emailSetupOperationSchema.shape.operationId.optional(),
 });
 
+export const settingsConnectSchema = z.discriminatedUnion('connectorId', [
+  gmailConnectSchema,
+  emailSetupOperationSchema.extend({
+    connectorId: z.literal(OUTLOOK_CONNECTOR_ID),
+    setup: z.strictObject({}),
+  }),
+]);
+
 export const emailLocalKeyConsentSchema = z
   .object({
     acknowledgeKeyAndCiphertextPermitDecryption: z.literal(true),
@@ -36,6 +45,7 @@ export const emailSettingsInfoSchema = z
   .object({
     connectorId: z.literal(GMAIL_CONNECTOR_ID),
     displayName: z.literal('Gmail'),
+    outlookAvailable: z.boolean(),
     storage: z.enum(['os', 'local-key', 'local-choice', 'unavailable']),
     cleanupPendingAccountIds: z.array(emailIdentifierSchema),
   })

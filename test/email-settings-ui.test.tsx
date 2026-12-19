@@ -4,7 +4,10 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EmailSettings } from '../src/renderer/pages/settings/email/EmailSettings';
 import type { RequestInput } from '../src/shared/contracts';
-import type { EmailSettingsInfo } from '../src/shared/contracts/email-settings';
+import {
+  settingsConnectSchema,
+  type EmailSettingsInfo,
+} from '../src/shared/contracts/email-settings';
 
 const stamp = '2026-12-17T13:00:00.000Z';
 const first = {
@@ -15,6 +18,11 @@ const first = {
   status: { state: 'connected' },
 };
 const second = { ...first, id: 'second', emailAddress: 'second@gmail.com' };
+const outlook = {
+  ...second,
+  connectorId: 'outlook-graph',
+  emailAddress: 'second@example.test',
+};
 const summary = {
   id: 'message',
   accountId: first.id,
@@ -51,6 +59,7 @@ beforeEach(() => {
   info = {
     connectorId: 'gmail-imap',
     displayName: 'Gmail',
+    outlookAvailable: true,
     storage: 'os',
     cleanupPendingAccountIds: [],
   };
@@ -156,7 +165,73 @@ it('requires explicit local-key consent, clears the password immediately, and ca
   expect(sessionStorage.length).toBe(0);
 });
 
+it('starts browser setup explicitly, cancels by ID and ignores late success', async () => {
+  const late = deferred<typeof outlook>();
+  handlers['accounts.connect'] = () => late.promise;
+  handlers['accounts.cancelConnect'] = () => null;
+  await render();
+  await click('Connect Outlook');
+  expect(host.textContent).toContain('return to Kompas');
+  expect(host.querySelector('input')).toBeNull();
+  const connect = request.mock.calls.at(-1)?.[0];
+  expect(connect?.payload).toEqual({
+    connectorId: outlook.connectorId,
+    setup: {},
+    operationId: expect.any(String),
+  });
+  await click('Cancel Outlook sign-in');
+  expect(request.mock.calls.at(-1)?.[0]).toMatchObject({
+    action: 'accounts.cancelConnect',
+    payload: {
+      operationId: settingsConnectSchema.parse(connect?.payload).operationId,
+    },
+  });
+  await act(async () => late.resolve(outlook));
+  expect(host.textContent).not.toContain('Outlook connected');
+  expect(request).toHaveBeenCalledTimes(4);
+});
+
+it('adds Outlook alongside Gmail without selecting it and continues an empty page', async () => {
+  accounts = [first];
+  handlers['accounts.connect'] = () => {
+    accounts.push(outlook);
+    return outlook;
+  };
+  handlers.list = () => ({ items: [], nextCursor: 'more' });
+  await render();
+  await click('Connect Outlook');
+  expect(field('Test account').value).toBe('');
+  expect(host.textContent).toContain(`${outlook.emailAddress} · Outlook`);
+  await change('Test account', outlook.id);
+  await click('List messages');
+  expect(host.textContent).toContain('No messages on this page');
+  await click('Next page');
+  expect(request.mock.calls.at(-1)?.[0].payload).toMatchObject({
+    accountId: outlook.id,
+    cursor: 'more',
+  });
+  await click('Disconnect account');
+  expect(host.textContent).toContain('revoke Microsoft consent');
+});
+
+it('offers explicit recovery without opening a browser for expired access', async () => {
+  accounts = [
+    first,
+    { ...outlook, status: { state: 'reauthentication_required' } },
+  ];
+  await render();
+  await change('Test account', outlook.id);
+  expect(host.textContent).toContain('Disconnect and reconnect Outlook');
+  expect(button('Test connection').disabled).toBe(true);
+  expect(request).toHaveBeenCalledTimes(2);
+  info.outlookAvailable = false;
+  await click('Refresh email settings');
+  expect(host.textContent).toContain('Outlook setup is unavailable');
+  expect(button('Connect Gmail').disabled).toBe(false);
+});
+
 it('routes explicit selection, filters and continuations, displays text only, and drops stale reads on account changes', async () => {
+  accounts = [first, outlook];
   const slowRead = deferred<{ bodyText: string }>();
   handlers['accounts.test'] = () => first.status;
   handlers.listFolders = () => [

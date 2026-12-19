@@ -2,6 +2,7 @@ import type { SqliteDatabase } from '../../core/db/connection';
 import { AppError } from '../../ipc/errors';
 import {
   GMAIL_CONNECTOR_ID,
+  OUTLOOK_CONNECTOR_ID,
   type EmailSettingsInfo,
 } from '../../../shared/contracts/email-settings';
 import type { KeyProtector } from '../secure-storage/key-protector';
@@ -10,6 +11,8 @@ import { EmailService } from './email.service';
 import { EmailConnectorRegistry } from './registries';
 import { SqliteEmailAccountRegistry } from './sqlite-account-registry';
 import { GmailImapConnector } from './gmail-imap/gmail-imap';
+import { OutlookGraphConnector } from './outlook-graph/outlook-graph';
+import { outlookClientId } from './outlook-graph/config';
 
 const STORAGE_TIMEOUT_MS = 5_000;
 const RESET_TIMEOUT_MS = 15_000;
@@ -44,6 +47,7 @@ interface EmailRuntimeOptions {
   db: SqliteDatabase;
   dataDir: string;
   protector: KeyProtector;
+  openBrowser: (url: string) => Promise<void>;
   createClient?: Parameters<typeof GmailImapConnector.open>[0]['createClient'];
 }
 
@@ -79,6 +83,11 @@ export class EmailRuntime {
     return {
       connectorId: GMAIL_CONNECTOR_ID,
       displayName: 'Gmail',
+      outlookAvailable:
+        !this.stopped &&
+        this.connectors
+          .list()
+          .some((connector) => connector.id === OUTLOOK_CONNECTOR_ID),
       storage: this.stopped ? 'unavailable' : this.storage,
       cleanupPendingAccountIds: this.stopped
         ? []
@@ -147,6 +156,27 @@ export class EmailRuntime {
         signal.throwIfAborted();
 
         if (secrets) {
+          const unknown = accounts
+            .list()
+            .some(
+              ({ account }) =>
+                account.connectorId !== GMAIL_CONNECTOR_ID &&
+                account.connectorId !== OUTLOOK_CONNECTOR_ID,
+            );
+          if (unknown)
+            throw new AppError('IO_ERROR', EMAIL_STORAGE_UNAVAILABLE);
+
+          // Gmail's existing guard requires only Gmail registrations remain.
+          await OutlookGraphConnector.reset(
+            {
+              accounts,
+              secrets,
+              clientId: outlookClientId,
+              openBrowser: this.options.openBrowser,
+            },
+            { signal, deadline },
+          );
+          signal.throwIfAborted();
           await GmailImapConnector.eraseForReset(
             { accounts, secrets },
             { signal, deadline },
@@ -228,6 +258,25 @@ export class EmailRuntime {
     }
 
     this.connectors.register(connector);
+    const context = {
+      signal: AbortSignal.timeout(STORAGE_TIMEOUT_MS),
+      deadline: Date.now() + STORAGE_TIMEOUT_MS,
+    };
+    // Invalid registration or failed Outlook journal recovery must not lock Gmail.
+    const outlook = await OutlookGraphConnector.open(
+      {
+        accounts: this.accounts,
+        secrets,
+        clientId: outlookClientId,
+        openBrowser: this.options.openBrowser,
+      },
+      context,
+    ).catch(() => undefined);
+    if (this.stopped) {
+      await outlook?.dispose(context);
+      return;
+    }
+    if (outlook) this.connectors.register(outlook);
     this.storage = mode;
   }
 }

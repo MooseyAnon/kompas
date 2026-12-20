@@ -293,7 +293,7 @@ function coachingOutput(): JsonValue {
 function jobDescriptionOutput(
   schemaProperties: Record<string, unknown>,
 ): JsonValue {
-  const field = (text: string) => ({ text, evidence: text });
+  const field = (text: string) => ({ text });
   const absentInference = () => ({ value: '', evidence: '', reason: '' });
 
   const fields = {

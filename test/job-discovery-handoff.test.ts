@@ -133,7 +133,6 @@ function setup() {
       responsibilities: [],
       requiredSkills: ['Python', 'SQL', 'Git'].map((skill) => ({
         text: skill,
-        evidence: skill,
       })),
       preferredSkills: [],
       educationRequirements: [],

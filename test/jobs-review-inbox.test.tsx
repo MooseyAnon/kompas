@@ -348,13 +348,9 @@ describe('Jobs Review inbox', () => {
           responsibilities: [
             {
               text: 'Build reliable services',
-              evidence: 'Build reliable services',
             },
           ],
-          requiredSkills: [
-            { text: 'TypeScript', evidence: 'TypeScript' },
-            { text: 'Rust', evidence: 'Rust' },
-          ],
+          requiredSkills: [{ text: 'TypeScript' }, { text: 'Rust' }],
           preferredSkills: [],
           educationRequirements: [],
           minimumYearsExperience: null,
@@ -363,12 +359,8 @@ describe('Jobs Review inbox', () => {
           employmentType: null,
           workArrangement: null,
           salaryText: null,
-          benefits: [
-            { text: 'Private healthcare', evidence: 'Private healthcare' },
-          ],
-          otherCompensation: [
-            { text: 'Annual bonus', evidence: 'Annual bonus' },
-          ],
+          benefits: [{ text: 'Private healthcare' }],
+          otherCompensation: [{ text: 'Annual bonus' }],
           inferences: [],
           skills: [
             {

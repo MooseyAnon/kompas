@@ -191,7 +191,7 @@ function model() {
           company: null,
           location: null,
           responsibilities: [],
-          requiredSkills: [{ text: 'TypeScript', evidence: 'TypeScript' }],
+          requiredSkills: [{ text: 'TypeScript' }],
           preferredSkills: [],
           educationRequirements: [],
           minimumYearsExperience: null,

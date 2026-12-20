@@ -490,7 +490,6 @@ export const discoveryCandidatesOutput = z.strictObject({
 
 const groundedField = z.strictObject({
   text: z.string().max(1500),
-  evidence: z.string().max(1500),
 });
 
 const inferenceField = z.strictObject({
@@ -522,7 +521,6 @@ export const extractedJdSchema = z.strictObject({
   minimumYearsExperience: z
     .strictObject({
       value: z.number().int().min(0).max(60),
-      evidence: z.string().max(500),
     })
     .nullable(),
   seniority: inferenceField.nullable(),

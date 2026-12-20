@@ -44,15 +44,14 @@ export function matchRequiredSkills(input: {
   // An empty normalized list is authoritative. Only older extractions that
   // lack the field fall back to literal requirement wording.
   const requiredSkills = input.jd?.skills
-    ? input.jd.skills.filter((skill) => skill.type === 'requiredSkill')
+    ? input.jd.skills.filter(
+        (skill) => skill.type === 'requiredSkill' && skill.evidence.trim(),
+      )
     : (input.jd?.requiredSkills ?? []);
 
   for (const skill of requiredSkills) {
-    // Interpretations from 013.6 must carry a real evidence quote. Never count
-    // inferred, preferred, or unsupported skills in the positive denominator.
     const key = skillKey(skill.text);
-    if (key && skill.evidence.trim() && !required.has(key))
-      required.set(key, skill.text);
+    if (key && !required.has(key)) required.set(key, skill.text);
   }
 
   const known = new Set(

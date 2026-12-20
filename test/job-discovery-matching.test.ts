@@ -49,13 +49,12 @@ const jd: ExtractedJd = {
   classification: 'job_description',
   title: null,
   company: null,
-  location: { text: 'London', evidence: 'in London' },
+  location: { text: 'London' },
   responsibilities: [],
   requiredSkills: ['Python', 'SQL', 'Git'].map((text) => ({
     text,
-    evidence: text,
   })),
-  preferredSkills: [{ text: 'Rust', evidence: 'Rust' }],
+  preferredSkills: [{ text: 'Rust' }],
   educationRequirements: [],
   minimumYearsExperience: null,
   seniority: null,
@@ -163,8 +162,8 @@ it('deduplicates explicit required evidence, aliases and punctuation without spe
       ...jd,
       requiredSkills: [
         ...jd.requiredSkills,
-        { text: ' python ', evidence: 'Python' },
-        { text: 'Scala', evidence: '' },
+        { text: ' python ' },
+        { text: '' },
       ],
     },
     confirmedSkills: [' PYTHON ', 'Git', 'Rust'],
@@ -213,13 +212,13 @@ it('scores normalized required skills instead of sentences, excluding preferred 
       requiredSkills: [
         {
           text: 'Strong experience with Python and SQL',
-          evidence: 'Python and SQL',
         },
       ],
       skills: [
         { text: 'Python', type: 'requiredSkill', evidence: 'Python' },
         { text: ' python ', type: 'requiredSkill', evidence: 'Python' },
         { text: 'SQL', type: 'requiredSkill', evidence: 'SQL' },
+        { text: 'Scala', type: 'requiredSkill', evidence: '' },
         { text: 'Rust', type: 'preferredSkills', evidence: 'Rust' },
         {
           text: 'Communication',

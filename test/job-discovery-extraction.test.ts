@@ -41,23 +41,18 @@ const page: PageReadResult = {
   browserId: 'fake',
   truncated: { html: false, text: false },
 };
-const field = (value: string, evidence: string) => ({ text: value, evidence });
+const field = (text: string) => ({ text });
 const output = () => ({
   schemaVersion: 1,
   classification: 'job_description',
-  title: field('Software Intern', 'Software Intern - Acme'),
-  company: field('Acme', 'Acme seeks'),
-  location: field('London', 'in London'),
-  responsibilities: [
-    field('develop reliable software', 'develop reliable software'),
-  ],
-  requiredSkills: [
-    field('TypeScript', 'Requires TypeScript'),
-    field('Rust', 'Requires TypeScript'),
-  ],
-  preferredSkills: [field('Python', 'Python is a plus')],
+  title: field('Software Intern'),
+  company: field('Acme'),
+  location: field('London'),
+  responsibilities: [field('develop reliable software')],
+  requiredSkills: [field('Requires TypeScript'), field('Rust')],
+  preferredSkills: [field('Python is a plus')],
   educationRequirements: [],
-  minimumYearsExperience: field('3', '3+ years of professional experience'),
+  minimumYearsExperience: field('3+ years of professional experience'),
   seniority: {
     value: 'internship',
     evidence: 'Software Intern',
@@ -68,9 +63,9 @@ const output = () => ({
     evidence: 'Software Intern',
     reason: 'Intern roles are often entry-level; estimate only.',
   },
-  employmentType: field('', ''),
-  workArrangement: field('Remote', 'Remote work'),
-  salaryText: field('£40,000', 'Salary £40,000'),
+  employmentType: field(''),
+  workArrangement: field('Remote work'),
+  salaryText: field('£40,000'),
   inferences: [],
 });
 
@@ -209,9 +204,9 @@ it('uses a nested schema, thinking-off, job content and literal evidence for sep
     captureId,
     errorCode: null,
   });
-  expect(attempt.jd?.requiredSkills.map((s) => s.text)).toEqual(['TypeScript']);
-  expect(attempt.jd?.preferredSkills.map((s) => s.text)).toEqual(['Python']);
-  expect(attempt.jd?.minimumYearsExperience?.value).toBe(3);
+  expect(attempt.jd?.requiredSkills).toEqual([{ text: 'Requires TypeScript' }]);
+  expect(attempt.jd?.preferredSkills).toEqual([{ text: 'Python is a plus' }]);
+  expect(attempt.jd?.minimumYearsExperience).toEqual({ value: 3 });
   expect(attempt.jd?.seniority?.evidence).toBe('Software Intern');
   expect(attempt.diagnostics).toContain('requiredSkills.1');
   const [request] = inference.generate.mock.calls[0];
@@ -346,9 +341,9 @@ it('honours a longer global target without exceeding Discovery’s remaining bud
 it('sanitizes malformed fields, unsupported salary and inferred years without failing the overall document', () => {
   const raw = {
     ...output(),
-    salaryText: { text: '£90,000', evidence: 'Salary £40,000' },
-    minimumYearsExperience: field('8', 'Software Intern'),
-    requiredSkills: [null, field('TypeScript', 'Requires TypeScript')],
+    salaryText: field('£90,000'),
+    minimumYearsExperience: field('3'),
+    requiredSkills: [null, field('TypeScript')],
   };
   const { jd, diagnostics } = validateJdOutput(raw, `${page.title}\n${text}`);
   expect(jd.salaryText).toBeNull();
@@ -368,10 +363,8 @@ it('runs seven focused passes and persists skills and compensation', async () =>
   };
   const inference = model({
     ...output(),
-    benefits: [field('Private healthcare', 'Private healthcare.')],
-    otherCompensation: [
-      field('Annual bonus up to 10%', 'Annual bonus up to 10%.'),
-    ],
+    benefits: [field('Private healthcare')],
+    otherCompensation: [field('Annual bonus up to 10%')],
     skills: [
       {
         text: 'TypeScript',
@@ -628,10 +621,8 @@ it('tolerates punctuation changes, short quotes and independent placement infere
     {
       schemaVersion: 1,
       classification: 'job_description',
-      title: field('Student placement - London', 'Student placement - London'),
-      responsibilities: [
-        field('Develop reliable software', 'slightly wrong quote'),
-      ],
+      title: field('Student placement - London'),
+      responsibilities: [field('Develop reliable software')],
       seniority: {
         value: 'internship',
         evidence: 'Student placement',
@@ -642,7 +633,7 @@ it('tolerates punctuation changes, short quotes and independent placement infere
         evidence: 'Currently pursuing a degree',
         reason: 'Student role',
       },
-      minimumYearsExperience: field('0', 'Student placement'),
+      minimumYearsExperience: field('0'),
     },
     source,
   );
@@ -675,7 +666,7 @@ it('deduplicates skill names deterministically and prefers explicit requirements
     {
       schemaVersion: 1,
       classification: 'job_description',
-      responsibilities: [field(source, source)],
+      responsibilities: [field(source)],
       skills: [
         {
           text: 'type script',

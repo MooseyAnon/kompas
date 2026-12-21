@@ -4,6 +4,7 @@ import type {
   OpportunitySummary,
 } from '../../../../shared/contracts/job-discovery';
 import {
+  ApiError,
   decideReviewOpportunity,
   refreshOpportunityMatch,
   getReviewOpportunity,
@@ -273,9 +274,12 @@ export function useDiscoveryDeck() {
     setNotice(null);
     try {
       if (!savedIds.has(id)) await decideReviewOpportunity(id, 'saved');
-    } catch {
-      setNotice('That role wasn’t saved. Try again.');
-      return;
+    } catch (error) {
+      // Already in the application history (its CV was quick and put it
+      // there): that's filed too. Anything else, say so, but the CV is
+      // still being written, so it still leaves the row.
+      if (!(error instanceof ApiError && error.code === 'CONFLICT'))
+        setNotice('That role wasn’t saved, but its CV is on the way.');
     }
     setFiledCount((count) => count + 1);
     setArrival('front');

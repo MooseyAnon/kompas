@@ -132,52 +132,6 @@
   cursor: grab;
 }
 
-/* The roles either side: recognisable at a glance, with a label under
-   each like the reference's titles. */
-.taste-peek .taste-peek-body {
-  position: absolute;
-  inset: 120px 90px auto;
-  display: grid;
-  justify-items: center;
-  gap: 26px;
-  text-align: center;
-}
-
-.taste-peek .taste-company {
-  transform: scale(1.6);
-}
-
-.taste-peek-title {
-  margin: 30px 0 0;
-  font: 800 76px/1.05 var(--taste-font);
-  letter-spacing: -2px;
-  color: #09090b;
-  text-wrap: balance;
-}
-
-.taste-peek-place {
-  padding: 10px 26px;
-  border-radius: 999px;
-  background: #ffffffb3;
-  font: 500 30px var(--taste-font);
-  color: #343e52;
-}
-
-.taste-peek-end .taste-peek-title {
-  margin-top: 220px;
-  color: #023584;
-}
-
-.taste-peek-label {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(100% + 34px);
-  text-align: center;
-  font: 500 40px var(--taste-font);
-  color: #4c5a78;
-}
-
 /* A role arriving at the far end of the row fades in. */
 .taste-flow-card[data-place] {
   animation: taste-peek-in 0.5s ease-out;

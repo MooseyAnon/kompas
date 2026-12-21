@@ -35,6 +35,8 @@ const FLY_OFF_MS = 460;
 const GENERATING_MS = 2200;
 /** How long the card takes to shrink into the folder. */
 const FILING_MS = 800;
+/** After that, how long the role has to leave the row. */
+const FILED_GRACE_MS = 4000;
 
 /**
  * The deck is a cover flow: the current card flat in the middle, the
@@ -263,27 +265,14 @@ function useSwipe(
   return { leaving, fling, handlers };
 }
 
-/** A role either side of the current one: just enough to recognise it. */
-function Peek({ role }: { role: OpportunitySummary | null }) {
+/**
+ * A role either side of the current one: just the glass card, so the row
+ * stays quiet; the role's words appear once it reaches the middle.
+ */
+function Peek() {
   return (
     <div className="taste-role-card taste-peek" aria-hidden="true">
       <div className="taste-role-glass" />
-      {role ? (
-        <div className="taste-peek-body">
-          <CompanyMark name={role.company} />
-          <p className="taste-peek-title">{role.title}</p>
-          {role.location && (
-            <span className="taste-peek-place">{role.location}</span>
-          )}
-        </div>
-      ) : (
-        <div className="taste-peek-body taste-peek-end">
-          <p className="taste-peek-title">That’s all for now ✨</p>
-        </div>
-      )}
-      <span className="taste-peek-label">
-        {role ? (role.company ?? role.title) : 'All caught up'}
-      </span>
     </div>
   );
 }
@@ -367,7 +356,14 @@ export function RoleDeck({
     markSwipeHintSeen();
     setHint(false);
   };
-  const [cv, setCv] = useState<'idle' | 'generating' | 'filing'>('idle');
+  // Generating a CV belongs to one role: when another role comes to the
+  // middle it starts idle (it never inherits the filing animation).
+  const [cvStep, setCvStep] = useState<{
+    id: string;
+    step: 'generating' | 'filing';
+  } | null>(null);
+  const cv =
+    cvStep?.id === current.opportunityId ? cvStep.step : ('idle' as const);
   const slot = useRef<HTMLDivElement>(null);
   const stamp = useRef<HTMLSpanElement>(null);
 
@@ -452,11 +448,10 @@ export function RoleDeck({
         element.style.opacity = opacity;
       }
     }
+    setFullRole(false);
+    setGenie({});
     const frame = window.requestAnimationFrame(() => layout(0, true));
     return () => window.cancelAnimationFrame(frame);
-    setFullRole(false);
-    setCv('idle');
-    setGenie({});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current.opportunityId]);
   const folderImage = useRef<HTMLImageElement>(null);
@@ -485,12 +480,19 @@ export function RoleDeck({
     if (cv !== 'idle') return;
     if (hint) dismissHint();
 
-    setCv('generating');
+    const id = current.opportunityId;
+    setCvStep({ id, step: 'generating' });
     window.setTimeout(() => {
       measureGenie();
-      setCv('filing');
+      setCvStep({ id, step: 'filing' });
     }, GENERATING_MS);
     window.setTimeout(onGenerateCv, GENERATING_MS + FILING_MS);
+    // The role normally leaves the row once filed; if it somehow stays,
+    // it comes back rather than staying hidden in the folder.
+    window.setTimeout(
+      () => setCvStep((known) => (known?.id === id ? null : known)),
+      GENERATING_MS + FILING_MS + FILED_GRACE_MS,
+    );
   };
   // Skills the role asks for that you don't have yet, most important
   // first; each one you tell the companion about nudges the match up.
@@ -620,7 +622,7 @@ export function RoleDeck({
             <span>Click to reveal</span>
           </div>
         )}
-        {row.map(({ key, place, role }) => {
+        {row.map(({ key, place }) => {
           const spot = coverflow(place);
           const style = {
             transform: spot.transform,
@@ -642,7 +644,7 @@ export function RoleDeck({
                 style={style}
               >
                 <div className="taste-flow-face">
-                  <Peek role={role} />
+                  <Peek />
                 </div>
               </div>
             );
@@ -668,7 +670,7 @@ export function RoleDeck({
                 style={{ opacity: 0 }}
               />
               <div className="taste-flow-face" style={{ opacity: 1 }}>
-                <Peek role={role} />
+                <Peek />
               </div>
               <div className="taste-flow-body" style={{ opacity: 0 }}>
                 {card ? (

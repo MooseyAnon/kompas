@@ -94,11 +94,15 @@ export function TailoredCvsWindow({
                     <span aria-hidden="true" /> Writing it for you…
                   </p>
                 )}
-                {item.status === 'failed' && (
+                {/* Not written (or its files are missing): only Try again. */}
+                {(item.status === 'failed' ||
+                  (item.status === 'ready' && !item.pdfDocumentId)) && (
                   <div className="taste-cvs-actions">
                     <p className="taste-cvs-failed">
-                      {FAILED[item.errorCode ?? ''] ??
-                        'Something went wrong writing this one.'}
+                      {item.status === 'ready'
+                        ? 'This CV’s files went missing. Try again?'
+                        : (FAILED[item.errorCode ?? ''] ??
+                          'Something went wrong writing this one.')}
                     </p>
                     <button
                       type="button"
@@ -108,7 +112,7 @@ export function TailoredCvsWindow({
                     </button>
                   </div>
                 )}
-                {item.status === 'ready' && (
+                {item.status === 'ready' && item.pdfDocumentId && (
                   <div className="taste-cvs-actions">
                     <button
                       type="button"
@@ -128,13 +132,15 @@ export function TailoredCvsWindow({
                     >
                       <Download aria-hidden="true" /> PDF
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Download the Word file for ${item.roleTitle}`}
-                      onClick={() => save(item.docxDocumentId, 'Word file')}
-                    >
-                      <Download aria-hidden="true" /> Word
-                    </button>
+                    {item.docxDocumentId && (
+                      <button
+                        type="button"
+                        aria-label={`Download the Word file for ${item.roleTitle}`}
+                        onClick={() => save(item.docxDocumentId, 'Word file')}
+                      >
+                        <Download aria-hidden="true" /> Word
+                      </button>
+                    )}
                   </div>
                 )}
               </li>

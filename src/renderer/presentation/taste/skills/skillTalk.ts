@@ -253,7 +253,8 @@ export async function saveStory(skill: string, story: string): Promise<void> {
 }
 
 const POLL_MS = 1000;
-const MAX_WAIT_MS = 120_000;
+/** A little longer than the engine's own limit (two minutes). */
+const MAX_WAIT_MS = 130_000;
 
 /**
  * Whether this computer can turn speech into text yet (the transcription
@@ -272,11 +273,29 @@ export async function transcribe(recordingId: string): Promise<string> {
   let job = await audioSttJobsStart(recordingId);
   const started = Date.now();
   while (job.status === 'queued' || job.status === 'running') {
-    if (Date.now() - started > MAX_WAIT_MS) throw new Error('timeout');
+    if (Date.now() - started > MAX_WAIT_MS) throw new Error('timed_out');
     await new Promise((done) => window.setTimeout(done, POLL_MS));
     job = await audioSttJobsGet(job.id);
   }
+  if (job.status === 'succeeded' && !job.transcriptId) throw new Error('empty');
   if (job.status !== 'succeeded' || !job.transcriptId)
     throw new Error(job.errorCode ?? 'failed');
   return (await audioSttTranscriptsGet(job.transcriptId)).text.trim();
+}
+
+/** Why voice didn't give words, in her voice. */
+export function voiceTrouble(code: string): string {
+  if (code === 'empty' || code === 'no_audio')
+    return 'I didn’t hear any words 🤔 Is the right mic picked? Try again or type it';
+  if (code === 'timed_out')
+    return 'That took too long to write down ⏳ Try a shorter answer, or type it';
+  if (
+    code === 'executable_missing' ||
+    code === 'model_missing' ||
+    code === 'model_corrupt' ||
+    code === 'provider_unavailable' ||
+    code === 'unsupported_platform'
+  )
+    return 'Voice isn’t set up properly on this computer 🎙️ Type it for now?';
+  return 'Something went wrong writing that down 😅 Try again, or type it';
 }

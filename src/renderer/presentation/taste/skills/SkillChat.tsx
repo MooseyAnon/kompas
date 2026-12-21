@@ -23,6 +23,7 @@ import {
   transcribe,
   unasked,
   voiceReady,
+  voiceTrouble,
   type Place,
   type QuestionKind,
   type Confidence,
@@ -43,7 +44,12 @@ const QUESTION_WAIT_MS = 6000;
 /** Finishing the recording should be quick; past this, let it go. */
 const STOP_WAIT_MS = 10_000;
 /** Longest to wait for the words before offering to type instead. */
-const TRANSCRIBE_WAIT_MS = 60_000;
+const TRANSCRIBE_WAIT_MS = 135_000;
+/** Answers stop themselves at two minutes. */
+const MAX_TALK_S = 120;
+/** No sound this long into a recording: say so while they can fix it. */
+const QUIET_AFTER_S = 3;
+const QUIET_LEVEL = 0.015;
 
 /** The mic was refused (often: macOS still asking for permission). */
 function isPermissionError(error: unknown): boolean {
@@ -122,8 +128,13 @@ export function SkillChat({
   const recorder = useRef<MicrophoneRecorder | null>(null);
   // Bumped to drop a transcription they stopped waiting for.
   const transcription = useRef(0);
-  // How long they've been talking, shown while recording.
+  // How long they've been talking (or she's been writing), shown live.
   const [seconds, setSeconds] = useState(0);
+  // The loudest the mic has been this recording, to spot a silent mic.
+  const loudest = useRef(0);
+  // The last recording, so a failed write-up can be retried without
+  // talking again.
+  const [lastRecording, setLastRecording] = useState<string | null>(null);
   // Why voice didn't work this time, said kindly above the text box.
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   // On her way out: she shrinks, hops into a hole and it closes after her.
@@ -190,13 +201,20 @@ export function SkillChat({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
-  // The recording clock ticks while they talk.
+  // The clock ticks while they talk, and while she writes it down.
   useEffect(() => {
-    if (step.kind !== 'recording') return;
+    if (step.kind !== 'recording' && step.kind !== 'transcribing') return;
     setSeconds(0);
     const timer = window.setInterval(() => setSeconds((n) => n + 1), 1000);
     return () => window.clearInterval(timer);
   }, [step.kind]);
+
+  // Two minutes is plenty: stop there by themselves.
+  useEffect(() => {
+    if (step.kind === 'recording' && seconds >= MAX_TALK_S)
+      void stopRecording(step.skill, step.confidence);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seconds, step.kind]);
 
   // Resting between chats: she tucks away and comes back later.
   useEffect(() => {
@@ -274,9 +292,13 @@ export function SkillChat({
       );
       return;
     }
+    loudest.current = 0;
     const next = new MicrophoneRecorder({
       onError: () =>
         typeInstead(skill, confidence, 'Lost the mic there 😅 Type it?'),
+      onLevel: (level) => {
+        if (level > loudest.current) loudest.current = level;
+      },
     });
     recorder.current = next;
     try {
@@ -295,32 +317,50 @@ export function SkillChat({
     }
   };
 
+  // Turns a saved recording into words; on trouble, says what went wrong
+  // (and keeps the recording to try again).
+  const writeDown = async (
+    recordingId: string,
+    skill: string,
+    confidence: Confidence | undefined,
+  ) => {
+    setStep({ kind: 'transcribing', skill, confidence });
+    const attempt = ++transcription.current;
+    let heard = '';
+    let trouble: string | null = null;
+    try {
+      heard = await withTimeout(transcribe(recordingId), TRANSCRIBE_WAIT_MS);
+    } catch (error) {
+      trouble = voiceTrouble(error instanceof Error ? error.message : '');
+    }
+    // They chose to type instead while this was going on.
+    if (attempt !== transcription.current) return;
+    if (heard) setDraft(heard);
+    setVoiceNote(trouble ?? 'Here’s what I heard, fix anything then send ✨');
+    setStep({ kind: 'typing', skill, confidence });
+  };
+
   const stopRecording = async (skill: string, confidence?: Confidence) => {
     if (step.kind !== 'recording') return;
     const current = recorder.current;
     recorder.current = null;
     setStep({ kind: 'transcribing', skill, confidence });
-    const attempt = ++transcription.current;
-    let heard = '';
     try {
       if (!current) throw new Error('no recording');
       const recording = await withTimeout(current.stop(), STOP_WAIT_MS);
-      heard = await withTimeout(transcribe(recording.id), TRANSCRIBE_WAIT_MS);
+      setLastRecording(recording.id);
+      await writeDown(recording.id, skill, confidence);
     } catch {
-      // A stop that never finished: let the recording go.
+      // Nothing was saved (or stopping never finished): let it go.
       void current?.cancel().catch(() => undefined);
-      heard = '';
+      setLastRecording(null);
+      setVoiceNote(
+        loudest.current < QUIET_LEVEL
+          ? voiceTrouble('no_audio')
+          : 'That recording didn’t save 😅 Try again, or type it',
+      );
+      setStep({ kind: 'typing', skill, confidence });
     }
-    // They chose to type instead while this was going on.
-    if (attempt !== transcription.current) return;
-    setDraft(heard);
-    // What she heard lands in the box to check and send.
-    setVoiceNote(
-      heard
-        ? 'Here’s what I heard, fix anything then send ✨'
-        : 'I couldn’t catch that 😅 Try again or type it',
-    );
-    setStep({ kind: 'typing', skill, confidence });
   };
 
   if (step.kind === 'waiting' || step.kind === 'gone' || step.kind === 'later')
@@ -337,6 +377,14 @@ export function SkillChat({
   const question = (skill: string) =>
     lines?.story ??
     `Ooh, tell me about a time you used ${isSkillName(skill) ? skill : 'it'}?`;
+  // And what it's about: the skill or the line from the job ad, unless
+  // the question already names it.
+  const about = (skill: string) =>
+    question(skill)
+      .toLowerCase()
+      .includes(skill.trim().toLowerCase()) ? null : (
+      <q className="taste-chat-about">{skill}</q>
+    );
 
   // A yes to a yes-or-no question is the whole answer: note it, move on.
   const confirm = async (skill: string, yes: boolean) => {
@@ -427,6 +475,7 @@ export function SkillChat({
     bubble = (
       <>
         <p>Love it 🙌 where was this?</p>
+        <q className="taste-chat-about">{skill}</q>
         <div className="taste-chat-choices taste-chat-stack">
           {places.slice(0, 5).map((place) => (
             <button
@@ -478,6 +527,7 @@ export function SkillChat({
     bubble = (
       <>
         <p>{question(skill)}</p>
+        {about(skill)}
         {voiceNote && <p className="taste-chat-note">{voiceNote}</p>}
         <div className="taste-chat-choices">
           <button
@@ -510,9 +560,16 @@ export function SkillChat({
     bubble = (
       <>
         <p className="taste-chat-question">{question(step.skill)}</p>
+        {about(step.skill)}
         <p className="taste-chat-live">
           <span aria-hidden="true" /> Listening… {clock(seconds)}
         </p>
+        {seconds >= QUIET_AFTER_S && loudest.current < QUIET_LEVEL && (
+          <p className="taste-chat-note" role="alert">
+            I can’t hear anything yet 🤔 Is the right mic picked in your Mac’s
+            sound settings?
+          </p>
+        )}
         <div className="taste-chat-choices">
           <button
             type="button"
@@ -528,7 +585,8 @@ export function SkillChat({
     bubble = (
       <>
         <p className="taste-chat-question">{question(skill)}</p>
-        <p>Writing that down… ✍️</p>
+        {about(skill)}
+        <p>Writing that down… ✍️ {clock(seconds)}</p>
         <button
           type="button"
           className="taste-chat-skip"
@@ -552,7 +610,20 @@ export function SkillChat({
         }}
       >
         <p className="taste-chat-question">{question(skill)}</p>
-        {voiceNote && <p className="taste-chat-note">{voiceNote}</p>}
+        {about(skill)}
+        {voiceNote && (
+          <p className="taste-chat-note">
+            {voiceNote}
+            {lastRecording && !draft.trim() && (
+              <button
+                type="button"
+                onClick={() => void writeDown(lastRecording, skill, confidence)}
+              >
+                Try writing it again
+              </button>
+            )}
+          </p>
+        )}
         <textarea
           aria-label={`Your experience with ${skill}`}
           value={draft}

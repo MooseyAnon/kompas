@@ -414,3 +414,21 @@
 .taste-chat-bubble textarea {
   font-family: var(--mono);
 }
+
+/* What the question is about, kept in view while they answer. */
+.taste-chat .taste-chat-bubble .taste-chat-about {
+  margin: -20px 0 22px;
+  font-size: 14px;
+}
+
+.taste-chat-note button {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid currentColor;
+  background: none;
+  font: 600 14px var(--mono);
+  color: #0565f7;
+  cursor: pointer;
+}

@@ -98,6 +98,7 @@ let backend: ReturnType<typeof vi.fn>;
 let listFails: boolean;
 let runSettled: boolean;
 let detailFails: boolean;
+let tracked: boolean;
 
 const decisions = () =>
   backend.mock.calls
@@ -123,6 +124,7 @@ beforeEach(() => {
   listFails = false;
   runSettled = false;
   detailFails = false;
+  tracked = false;
   tailored = [];
   records = [
     summary(1, 0.5),
@@ -223,6 +225,15 @@ beforeEach(() => {
         )!;
         return { ok: true, data: { item: detail(item) } };
       }
+      if (action === 'opportunities.decide' && tracked)
+        return {
+          ok: false,
+          error: {
+            code: 'CONFLICT',
+            message: 'This opportunity is already tracked as an application.',
+            correlationId: id(99),
+          },
+        };
       if (action === 'opportunities.decide') {
         const item = records.find(
           (r) => r.opportunityId === payload.opportunityId,
@@ -270,12 +281,10 @@ describe('Taste job discovery', () => {
     expect(container.textContent).not.toContain('We’ve picked');
 
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
-    // A cover flow: the next role waits on the right, turned away, and
-    // the row ends with "All caught up".
-    expect(container.querySelector('[data-place="1"]')?.textContent).toContain(
-      'Design Intern 1',
-    );
-    expect(container.textContent).toContain('All caught up');
+    // A cover flow: the roles still to come wait on the right, turned
+    // away (just their cards, no words), ending with the caught-up card.
+    expect(container.querySelector('[data-place="1"]')).not.toBeNull();
+    expect(container.querySelector('[data-place="1"]')?.textContent).toBe('');
     // Just out of onboarding: the swipe demo plays on the card.
     expect(container.querySelector('.taste-swipe-hint')).not.toBeNull();
     expect(container.textContent).toContain('88% match');
@@ -368,6 +377,27 @@ describe('Taste saving and failures', () => {
     await render();
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
     expect(container.querySelector('.taste-swipe-hint')).toBeNull();
+  });
+
+  it('moves on after Generate CV even when the CV already tracked the role', async () => {
+    tracked = true;
+    await render();
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.taste-generate')!.click(),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+    expect(
+      container
+        .querySelector('[data-testid="taste-role-card"]')
+        ?.getAttribute('data-cv'),
+    ).toBe('idle');
+    expect(container.querySelector('.taste-generate')?.textContent).toContain(
+      'Generate CV',
+    );
+    expect(container.textContent).not.toContain('wasn’t saved');
   });
 
   it('a role filed with Generate CV leaves the row for good', async () => {

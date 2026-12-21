@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import type { CvContent, CvEntry } from '../../../shared/contracts';
-import type { CvBudget } from './tailor';
+import { bulletsFor, type CvBudget } from './tailor';
 
 /**
  * The one CV template: clean, single column, black on white, real text
@@ -16,22 +16,24 @@ const SECTION_TITLES: Record<CvEntry['kind'], string> = {
 };
 const SECTION_ORDER: CvEntry['kind'][] = ['work', 'project', 'education'];
 
-/** Trims a CV to a budget: fewer bullets per entry, then fewer entries. */
+/**
+ * Trims a CV to a budget: jobs and projects up to the budget's count
+ * (education always stays), with the most recent job keeping the most
+ * bullets and each older one fewer.
+ */
 export function fitBudget(cv: CvContent, budget: CvBudget): CvContent {
   const education = cv.entries.filter((entry) => entry.kind === 'education');
   const rest = cv.entries.filter((entry) => entry.kind !== 'education');
-  const room = Math.max(1, budget.maxEntries - education.length);
-  return {
-    ...cv,
-    entries: [...rest.slice(0, room), ...education].map((entry) => ({
-      ...entry,
-      bullets: entry.bullets.slice(
-        0,
-        entry.kind === 'education' ? 2 : budget.maxBullets,
-      ),
-    })),
-    skills: cv.skills.slice(0, budget.maxSkills),
-  };
+  const room = Math.max(1, budget.maxEntries);
+
+  let workPosition = 0;
+  const entries = [...rest.slice(0, room), ...education].map((entry) => {
+    const limit = bulletsFor(budget, entry.kind, workPosition);
+    if (entry.kind === 'work') workPosition += 1;
+    return { ...entry, bullets: entry.bullets.slice(0, limit) };
+  });
+
+  return { ...cv, entries, skills: cv.skills.slice(0, budget.maxSkills) };
 }
 
 function groups(cv: CvContent): [string, CvEntry[]][] {

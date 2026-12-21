@@ -23,25 +23,68 @@ export interface RoleBrief {
   preferredSkills: string[];
 }
 
-/** How much fits: one page, or two with 8+ years of work. */
+/**
+ * How much to try to fit: one page, or two with 8+ years of work. These
+ * are starting points; the service renders the CV and trims a step at a
+ * time (`tighter`) until it fits its pages, so a CV fills its page with
+ * whatever the person has to show.
+ */
 export interface CvBudget {
   pages: 1 | 2;
+  /** Jobs and projects shown; education is always shown on top of these. */
   maxEntries: number;
+  /** Bullets for the most recent job; each older job gets one fewer. */
   maxBullets: number;
   maxSkills: number;
 }
 
+const YEARS_FOR_TWO_PAGES = 8;
+const ONE_PAGE: CvBudget = {
+  pages: 1,
+  maxEntries: 6,
+  maxBullets: 5,
+  maxSkills: 16,
+};
+const TWO_PAGES: CvBudget = {
+  pages: 2,
+  maxEntries: 9,
+  maxBullets: 6,
+  maxSkills: 20,
+};
+
+/** No job or project is cut below this many bullets for being older. */
+const MIN_BULLETS = 2;
+/** Projects stay short: the jobs carry the CV. */
+const MAX_PROJECT_BULLETS = 3;
+const MAX_EDUCATION_BULLETS = 2;
+
 export function budgetFor(cv: CvContent, now = new Date()): CvBudget {
-  return yearsOfWork(cv, now) >= 8
-    ? { pages: 2, maxEntries: 7, maxBullets: 5, maxSkills: 18 }
-    : { pages: 1, maxEntries: 4, maxBullets: 4, maxSkills: 14 };
+  return yearsOfWork(cv, now) >= YEARS_FOR_TWO_PAGES ? TWO_PAGES : ONE_PAGE;
 }
+
+/**
+ * Bullets an entry gets: the most recent job the most, each older job one
+ * fewer (down to a floor), projects a few, education a line or two.
+ */
+export function bulletsFor(
+  budget: CvBudget,
+  kind: CvEntry['kind'],
+  workPosition: number,
+): number {
+  if (kind === 'education') return MAX_EDUCATION_BULLETS;
+  if (kind !== 'work') return Math.min(MAX_PROJECT_BULLETS, budget.maxBullets);
+  const floor = Math.min(MIN_BULLETS, budget.maxBullets);
+  return Math.max(floor, budget.maxBullets - workPosition);
+}
+
+/** Trimming stops here: fewer jobs than this and the CV says too little. */
+const MIN_ENTRIES = 2;
 
 /** One step tighter, for when a draft runs over its pages. */
 export function tighter(budget: CvBudget): CvBudget | null {
-  if (budget.maxBullets > 2)
+  if (budget.maxBullets > MIN_BULLETS)
     return { ...budget, maxBullets: budget.maxBullets - 1 };
-  if (budget.maxEntries > 2)
+  if (budget.maxEntries > MIN_ENTRIES)
     return { ...budget, maxEntries: budget.maxEntries - 1 };
   return null;
 }
@@ -94,6 +137,38 @@ function termsOf(role: RoleBrief): Set<string> {
   );
 }
 
+/** Projects that speak to the role can take up to this many places. */
+const MAX_RELEVANT_PROJECTS = 2;
+/** ...but never push the CV below this many jobs. */
+const MIN_JOBS = 3;
+
+/**
+ * Jobs first (most recent first), with room kept for the projects that
+ * speak to the role; any places left go to the other projects.
+ */
+function chooseEntries(
+  work: CvEntry[],
+  projects: { entry: CvEntry; score: number }[],
+  maxEntries: number,
+): CvEntry[] {
+  const room = Math.max(1, maxEntries);
+  const relevant = projects
+    .filter((project) => project.score > 0)
+    .slice(0, MAX_RELEVANT_PROJECTS)
+    .map((project) => project.entry);
+  const jobRoom = Math.max(
+    Math.min(MIN_JOBS, work.length),
+    room - relevant.length,
+  );
+
+  const chosen = [...work.slice(0, jobRoom), ...relevant].slice(0, room);
+  for (const { entry } of projects) {
+    if (chosen.length >= room) break;
+    if (!chosen.includes(entry)) chosen.push(entry);
+  }
+  return chosen;
+}
+
 /**
  * Kompas's own tailoring, used without a local model and as the fallback:
  * keeps every fact as written, but leads each job with the bullets that
@@ -126,21 +201,15 @@ export function tailorByRules(
       entry,
       score: overlap(`${entry.title} ${entry.bullets.join(' ')}`, terms),
     }))
-    .sort((a, b) => b.score - a.score)
-    .map((item) => item.entry);
+    .sort((a, b) => b.score - a.score);
 
-  const room = Math.max(1, budget.maxEntries - education.length);
-  const chosen = work.slice(0, room);
-  for (const project of projects) {
-    if (chosen.length >= room) break;
-    chosen.push(project);
-  }
+  const chosen = chooseEntries(work, projects, budget.maxEntries);
 
   const entries: CvEntry[] = [
     ...chosen.map((entry) => ({ ...entry, bullets: ranked(entry.bullets) })),
     ...education.map((entry) => ({
       ...entry,
-      bullets: entry.bullets.slice(0, 2),
+      bullets: entry.bullets.slice(0, MAX_EDUCATION_BULLETS),
     })),
   ];
 
@@ -264,7 +333,10 @@ export function acceptDraft(
   if (!entries.length) return null;
   for (const entry of cv.entries)
     if (entry.kind === 'education')
-      entries.push({ ...entry, bullets: entry.bullets.slice(0, 2) });
+      entries.push({
+        ...entry,
+        bullets: entry.bullets.slice(0, MAX_EDUCATION_BULLETS),
+      });
 
   const own = new Map(cv.skills.map((skill) => [skill.toLowerCase(), skill]));
   const skills = [

@@ -40,30 +40,97 @@ export function bulletsOf(text: string | null | undefined): string[] {
 const keyOf = (title: string, organisation: string | null) =>
   `${title}|${organisation ?? ''}`.toLowerCase().replace(/\s+/g, ' ');
 
-function draftEntries(draft: CvDraft): CvEntry[] {
-  return draft.experiences
-    .filter((entry) => entry.roleTitle.value)
-    .map((entry) => ({
-      kind: KIND_BY_CATEGORY[entry.category],
-      title: clip(entry.roleTitle.value, 200),
-      organisation: clip(entry.organisation.value, 200) || null,
-      start: clip(entry.startDate.value, 40) || null,
-      end: clip(entry.endDate.value, 40) || null,
-      bullets: bulletsOf(entry.description.value),
-    }));
+const normalised = (text: string) =>
+  text.toLowerCase().replace(/\s+/g, ' ').trim();
+
+type DraftCategory = CvDraft['experiences'][number]['category'];
+
+/** A CV import entry with the full text it was read from. */
+type DraftEntry = { entry: CvEntry; fullText: string };
+
+/**
+ * The full lines behind each draft experience, in draft order. The draft's
+ * own descriptions are clipped (to 1,000 characters each), but the import
+ * keeps every line of work and project detail in `details`. Those lists
+ * follow the employment and project entries in order, so they are only
+ * used when their counts match.
+ */
+function fullLinesOf(draft: CvDraft): (string[] | null)[] {
+  const details = draft.details;
+  const ofCategory = (category: DraftCategory) =>
+    draft.experiences.filter((entry) => entry.category === category).length;
+  const work =
+    details && details.work.length === ofCategory('employment')
+      ? details.work
+      : null;
+  const projects =
+    details && details.projects.length === ofCategory('project')
+      ? details.projects.map((project) => project.description)
+      : null;
+
+  let workIndex = 0;
+  let projectIndex = 0;
+  return draft.experiences.map((entry) => {
+    if (entry.category === 'employment') return work?.[workIndex++] ?? null;
+    if (entry.category === 'project') return projects?.[projectIndex++] ?? null;
+    return null;
+  });
+}
+
+function draftEntries(draft: CvDraft): DraftEntry[] {
+  const fullLines = fullLinesOf(draft);
+  return draft.experiences.flatMap((entry, index) => {
+    if (!entry.roleTitle.value) return [];
+    const lines = fullLines[index];
+    const text = lines?.length
+      ? lines.join('\n')
+      : (entry.description.value ?? '');
+    return [
+      {
+        entry: {
+          kind: KIND_BY_CATEGORY[entry.category],
+          title: clip(entry.roleTitle.value, 200),
+          organisation: clip(entry.organisation.value, 200) || null,
+          start: clip(entry.startDate.value, 40) || null,
+          end: clip(entry.endDate.value, 40) || null,
+          bullets: bulletsOf(text),
+        },
+        fullText: text,
+      },
+    ];
+  });
+}
+
+/**
+ * Whether the person rewrote this job in their profile. Applying a CV
+ * import copies its (clipped) description into the profile, so a profile
+ * description that the import's full text already contains is just that
+ * copy, and the fuller import text is kept.
+ */
+function editedInProfile(experience: Experience, fullText: string): boolean {
+  const description = normalised(experience.description);
+  return Boolean(description) && !normalised(fullText).includes(description);
 }
 
 /**
  * Rebuilds the person's CV as data: their latest CV import gives the
- * shape (jobs with their bullets, education, projects, contact details);
- * the profile adds anything entered since. Experience they told the
- * companion about ("other", with no organisation) becomes evidence for
- * tailoring rather than an entry. Returns null with nothing to work from.
+ * shape (jobs with all their lines, education, projects, contact details);
+ * the profile adds anything entered since, and a job they rewrote in the
+ * profile uses their version. Experience they told the companion about
+ * ("other", with no organisation) becomes evidence for tailoring rather
+ * than an entry. Returns null with nothing to work from.
  */
 export function buildBaseCv(sources: BaseCvSources): CvContent | null {
   const draft = sources.cvImport?.draft ?? null;
-  const entries = draft ? draftEntries(draft) : [];
-  const known = new Set(entries.map((e) => keyOf(e.title, e.organisation)));
+  const imported = draft ? draftEntries(draft) : [];
+  const entries = imported.map((item) => item.entry);
+  const byKey = new Map(
+    imported.map((item) => [
+      keyOf(item.entry.title, item.entry.organisation),
+      item,
+    ]),
+  );
+  const known = new Set(byKey.keys());
   const stories: CvContent['stories'] = [];
 
   for (const experience of sources.experiences) {
@@ -76,6 +143,10 @@ export function buildBaseCv(sources: BaseCvSources): CvContent | null {
       continue;
     }
     const key = keyOf(experience.roleTitle, experience.organisation);
+    const match = byKey.get(key);
+    if (match && editedInProfile(experience, match.fullText))
+      match.entry.bullets = bulletsOf(experience.description);
+
     if (known.has(key)) continue;
     known.add(key);
     entries.push({

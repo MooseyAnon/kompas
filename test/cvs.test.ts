@@ -18,6 +18,7 @@ import {
   budgetFor,
   tailorByRules,
   tailorWithModel,
+  tighter,
   type RoleBrief,
 } from '../src/main/modules/cvs/tailor';
 import { DocumentsRepository } from '../src/main/modules/documents/documents.repository';
@@ -149,6 +150,210 @@ describe('the base CV', () => {
       }),
     ).toBeNull();
     expect(yearsOfWork(cv, new Date(now))).toBeGreaterThan(5);
+  });
+});
+
+// A made-up designer: five jobs over about six years, two education
+// entries and two projects, with long job descriptions.
+const DESIGNER_JOBS = [
+  ['Senior Product Designer', 'Alderlane Payments', 'Jan 2024', null],
+  ['Product Designer', 'Wharf Finch', 'Mar 2022', 'Dec 2023'],
+  ['Product Designer', 'Cedar Finch Studio', 'Jun 2021', 'Feb 2022'],
+  ['UX Designer', 'Moor Elm', 'Jan 2020', 'May 2021'],
+  ['Junior Designer', 'Lattice Orchard', 'Jan 2019', 'Dec 2019'],
+] as const;
+
+/** Six lines per job, the last of them past the draft's 1,000-char clip. */
+const jobLines = (company: string) => [
+  ...Array.from(
+    { length: 5 },
+    (_, line) =>
+      `Designed ${company} flow ${line + 1} with research and prototypes, ` +
+      'working closely with product and engineering partners to ship it ' +
+      'across web and mobile, and measured the change after release.',
+  ),
+  `Mentored two designers at ${company} on design system work`,
+];
+
+function designerImport(): CvImport {
+  const jobs = DESIGNER_JOBS.map(([title, company, start, end]) => ({
+    category: 'employment' as const,
+    roleTitle: candidate(title),
+    organisation: candidate(company),
+    startDate: candidate(start),
+    endDate: candidate(end),
+    description: candidate(jobLines(company).join('\n').slice(0, 1000)),
+  }));
+  const education = ['BA Graphic Design', 'Foundation Diploma'].map(
+    (title) => ({
+      category: 'education' as const,
+      roleTitle: candidate(title),
+      organisation: candidate('Fernwick University'),
+      startDate: candidate('2015'),
+      endDate: candidate('2018'),
+      description: candidate(null),
+    }),
+  );
+  const projects = [
+    ['Checkout prototype', 'Prototyped a checkout flow for a design system'],
+    ['Plant journal app', 'Built a plant care journal for friends'],
+  ].map(([name, text]) => ({
+    category: 'project' as const,
+    roleTitle: candidate(name),
+    organisation: candidate(null),
+    startDate: candidate(null),
+    endDate: candidate(null),
+    description: candidate(text),
+  }));
+
+  const imported = cvImport();
+  return {
+    ...imported,
+    draft: {
+      ...imported.draft!,
+      profile: {
+        ...imported.draft!.profile,
+        displayName: candidate('Rowan Vale'),
+      },
+      experiences: [...jobs, ...education, ...projects],
+      details: {
+        work: DESIGNER_JOBS.map(([, company]) => jobLines(company)),
+        education: [[], []],
+        projects: [
+          {
+            description: ['Prototyped a checkout flow for a design system'],
+            technologies: [],
+          },
+          {
+            description: ['Built a plant care journal for friends'],
+            technologies: [],
+          },
+        ],
+        skills: [],
+        inferences: [],
+      },
+    },
+  };
+}
+
+const profileJob = (
+  title: string,
+  organisation: string,
+  description: string,
+) => ({
+  ...story(title, description),
+  category: 'employment' as const,
+  organisation,
+});
+
+function designerCv(experiences: Experience[] = []): CvContent {
+  return buildBaseCv({
+    profile: null,
+    cvImport: designerImport(),
+    experiences,
+    confirmedSkills: [],
+  })!;
+}
+
+describe('a fuller base CV', () => {
+  it('uses every line of a job, not the 1,000-character draft text', () => {
+    const cv = designerCv();
+    expect(cv.entries[0].bullets).toHaveLength(6);
+    expect(cv.entries[0].bullets.at(-1)).toBe(
+      'Mentored two designers at Alderlane Payments on design system work',
+    );
+  });
+
+  it('falls back to the draft text when the full lines do not line up', () => {
+    const imported = designerImport();
+    imported.draft!.details!.work.pop();
+    const cv = buildBaseCv({
+      profile: null,
+      cvImport: imported,
+      experiences: [],
+      confirmedSkills: [],
+    })!;
+    expect(cv.entries[0].bullets.join('\n').length).toBeLessThanOrEqual(1000);
+    expect(cv.entries[0].bullets.at(-1)).not.toBe(
+      'Mentored two designers at Alderlane Payments on design system work',
+    );
+  });
+
+  it('uses a job as rewritten in the profile, but not the import’s own copy', () => {
+    const copied = jobLines('Wharf Finch').join('\n').slice(0, 1000);
+    const cv = designerCv([
+      profileJob(
+        'Senior Product Designer',
+        'Alderlane Payments',
+        'Led checkout design\nGrew card sign-ups from 40% to 46%',
+      ),
+      profileJob('Product Designer', 'Wharf Finch', copied),
+    ]);
+    expect(cv.entries[0].bullets).toEqual([
+      'Led checkout design',
+      'Grew card sign-ups from 40% to 46%',
+    ]);
+    expect(cv.entries[1].bullets).toHaveLength(6);
+    expect(cv.entries).toHaveLength(9);
+  });
+});
+
+describe('fitting a CV to its pages', () => {
+  const designerRole: RoleBrief = {
+    title: 'Product Designer',
+    company: 'Brookstage',
+    responsibilities: ['Shape the checkout experience'],
+    requiredSkills: ['Design system', 'Prototyping'],
+    preferredSkills: [],
+  };
+
+  it('starts generous on one page, education on top of the jobs', () => {
+    const cv = designerCv();
+    const budget = budgetFor(cv, new Date(now));
+    expect(budget.pages).toBe(1);
+
+    const fitted = fitBudget(tailorByRules(cv, designerRole, budget), budget);
+    const kinds = fitted.entries.map((entry) => entry.kind);
+    expect(
+      kinds.filter((kind) => kind === 'work').length,
+    ).toBeGreaterThanOrEqual(3);
+    expect(kinds.filter((kind) => kind === 'education')).toHaveLength(2);
+  });
+
+  it('gives the most recent job the most bullets', () => {
+    const cv = designerCv();
+    const budget = budgetFor(cv, new Date(now));
+    const fitted = fitBudget(cv, budget);
+    const work = fitted.entries.filter((entry) => entry.kind === 'work');
+    expect(work.map((entry) => entry.bullets.length)).toEqual([5, 4, 3, 2, 2]);
+  });
+
+  it('keeps room for a project that speaks to the role', () => {
+    const cv = designerCv();
+    const tailored = tailorByRules(
+      cv,
+      designerRole,
+      budgetFor(cv, new Date(now)),
+    );
+    const titles = tailored.entries.map((entry) => entry.title);
+    expect(titles).toContain('Checkout prototype');
+    expect(
+      titles.filter((title) => title.includes('Designer')).length,
+    ).toBeGreaterThanOrEqual(3);
+  });
+
+  it('trims a step at a time and stops at two jobs of two bullets', () => {
+    let budget: ReturnType<typeof tighter> = budgetFor(
+      designerCv(),
+      new Date(now),
+    );
+    const steps: string[] = [];
+    while (budget) {
+      steps.push(`${budget.maxEntries}x${budget.maxBullets}`);
+      budget = tighter(budget);
+    }
+    expect(steps[0]).toBe('6x5');
+    expect(steps.at(-1)).toBe('2x2');
   });
 });
 

@@ -12,7 +12,10 @@ import { createJobDiscoveryModule } from '../src/main/modules/job-discovery/job-
 import { createAppDispatcher } from '../src/main/core/registry';
 import type { WebService } from '../src/main/modules/web/web.service';
 import { WebError } from '../src/main/modules/web/web.error';
-import type { JdInference } from '../src/main/modules/job-discovery/jd-extraction';
+import {
+  JD_EXTRACTION_PASS_COUNT,
+  type JdInference,
+} from '../src/main/modules/job-discovery/jd-extraction';
 import {
   newJobDiscoveryConfiguration,
   type GenerationResult,
@@ -352,7 +355,9 @@ it('overlaps serial resolution with ordered extraction and matches only persiste
   const generatePass = generate.getMockImplementation()!;
   generate.mockImplementation(async () => {
     if (generate.mock.calls.length === 1) await firstExtraction.promise;
-    if (generate.mock.calls.length === 8) await secondExtraction.promise;
+    if (generate.mock.calls.length === JD_EXTRACTION_PASS_COUNT + 1) {
+      await secondExtraction.promise;
+    }
 
     return generatePass();
   });
@@ -398,7 +403,9 @@ it('overlaps serial resolution with ordered extraction and matches only persiste
   expect(service.get({ id: run.id }).status).toBe('running');
 
   firstExtraction.resolve();
-  await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(8));
+  await vi.waitFor(() =>
+    expect(generate).toHaveBeenCalledTimes(JD_EXTRACTION_PASS_COUNT + 1),
+  );
 
   const firstResult = repo.currentExtraction(run.id, first.sourceId)!;
   expect(firstResult.status).toBe('extracted');
@@ -420,7 +427,7 @@ it('overlaps serial resolution with ordered extraction and matches only persiste
     status: 'completed',
     stats: { newCandidates: 2, extractions: 2 },
   });
-  expect(generate).toHaveBeenCalledTimes(14);
+  expect(generate).toHaveBeenCalledTimes(2 * JD_EXTRACTION_PASS_COUNT);
   expect(service.matches({ id: run.id })).toHaveLength(2);
 
   for (const match of service.matches({ id: run.id })) {
@@ -466,7 +473,7 @@ it('continues queued extraction after a failed sibling without matching the fail
   expect(service.matches({ id: run.id })).toMatchObject([
     { opportunityId: second.id },
   ]);
-  expect(generate).toHaveBeenCalledTimes(8);
+  expect(generate).toHaveBeenCalledTimes(JD_EXTRACTION_PASS_COUNT + 1);
 });
 
 it('cancels active extraction and skips queued extraction without spending its attempt', async () => {
@@ -637,7 +644,7 @@ it('acknowledges once, completes collection, then verifies, extracts and matches
       searchCalls.find((q) => q.includes('Developer Intern'))!,
     ),
   );
-  expect(generate).toHaveBeenCalledTimes(7);
+  expect(generate).toHaveBeenCalledTimes(JD_EXTRACTION_PASS_COUNT);
   await vi.waitFor(() =>
     expect(service.get({ id: run.id }).status).toBe('completed'),
   );
@@ -696,7 +703,7 @@ it('processes the highest-ranked candidate and retains lower-ranked observations
     targetedPagesRead: 1,
     extractions: 1,
   });
-  expect(generate).toHaveBeenCalledTimes(7);
+  expect(generate).toHaveBeenCalledTimes(JD_EXTRACTION_PASS_COUNT);
   expect(service.candidates({ id: run.id })).toMatchObject([
     { title: 'Software Intern', sourceKey: String(1234567 + 29) },
   ]);
@@ -823,7 +830,7 @@ it('drains thirty persisted candidates over three runs before collecting again',
   }
 
   expect(processed.size).toBe(30);
-  expect(generate).toHaveBeenCalledTimes(30 * 7);
+  expect(generate).toHaveBeenCalledTimes(30 * JD_EXTRACTION_PASS_COUNT);
   expect(storage.db.pragma('foreign_key_check')).toEqual([]);
 });
 
@@ -1538,7 +1545,7 @@ it('reuses a verified capture after a cancelled run without repeating resolution
     service.extractions({ id: next.id, sourceId: observed.sourceId })[0]
       .captureId,
   ).toBe(captureId);
-  expect(generate).toHaveBeenCalledTimes(7);
+  expect(generate).toHaveBeenCalledTimes(JD_EXTRACTION_PASS_COUNT);
   expect(targeted).not.toHaveBeenCalled();
   const third = service.start({ savedSearchId: saved.id });
   service.executeWorkflow({ id: third.id });
@@ -1546,7 +1553,7 @@ it('reuses a verified capture after a cancelled run without repeating resolution
     expect(service.get({ id: third.id }).status).toBe('completed'),
   );
   expect(service.get({ id: third.id }).stats.newCandidates).toBe(0);
-  expect(generate).toHaveBeenCalledTimes(7);
+  expect(generate).toHaveBeenCalledTimes(JD_EXTRACTION_PASS_COUNT);
 });
 
 it('records a new exact alias but never admits it twice in one run', () => {

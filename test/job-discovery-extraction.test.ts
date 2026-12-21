@@ -326,14 +326,14 @@ it('honours a longer global target without exceeding Discovery’s remaining bud
   const extended = await interpretJd(page, inference, signal, 1_200_000);
   expect(extended.provenance.timeoutMs).toBeLessThanOrEqual(1_200_000);
   expect(extended.provenance.timeoutMs).toBeGreaterThan(1_199_000);
-  expect(inference.generate.mock.calls[6][0].limits.timeoutMs).toBe(
+  expect(inference.generate.mock.calls[8][0].limits.timeoutMs).toBe(
     extended.provenance.timeoutMs,
   );
 
   const bounded = await interpretJd(page, inference, signal, 4_000);
   expect(bounded.provenance.timeoutMs).toBeLessThanOrEqual(4_000);
   expect(bounded.provenance.timeoutMs).toBeGreaterThan(3_000);
-  expect(inference.generate.mock.calls[13][0].limits.timeoutMs).toBe(
+  expect(inference.generate.mock.calls[17][0].limits.timeoutMs).toBe(
     bounded.provenance.timeoutMs,
   );
 });
@@ -354,8 +354,9 @@ it('sanitizes malformed fields, unsupported salary and inferred years without fa
   );
 });
 
-it('runs seven focused passes and persists skills and compensation', async () => {
-  const compensation = ' Benefits: Private healthcare. Annual bonus up to 10%.';
+it('runs nine focused passes and persists skills and compensation', async () => {
+  const compensation =
+    ' BSc required. Benefits: Private healthcare. Annual bonus up to 10%.';
   const capturedPage = {
     ...page,
     text: text + compensation,
@@ -363,6 +364,7 @@ it('runs seven focused passes and persists skills and compensation', async () =>
   };
   const inference = model({
     ...output(),
+    educationRequirements: [field('BSc required')],
     benefits: [field('Private healthcare')],
     otherCompensation: [field('Annual bonus up to 10%')],
     skills: [
@@ -382,22 +384,44 @@ it('runs seven focused passes and persists skills and compensation', async () =>
   const { service, runId, sourceId } = fixture(inference, true, capturedPage);
   const [result] = await service.retryExtraction({ id: runId, sourceId });
 
-  expect(inference.generate).toHaveBeenCalledTimes(7);
+  expect(inference.generate).toHaveBeenCalledTimes(9);
   expect(
     inference.generate.mock.calls.map(
       ([request]) => request.messages[0].content.split('. ')[0],
     ),
   ).toEqual([
-    'jd-extract-seven-pass-v4/classification',
-    'jd-extract-seven-pass-v4/metadata',
-    'jd-extract-seven-pass-v4/responsibilities',
-    'jd-extract-seven-pass-v4/requirements',
-    'jd-extract-seven-pass-v4/compensation',
-    'jd-extract-seven-pass-v4/inferences',
-    'jd-extract-seven-pass-v4/skill-inference',
+    'jd-extract-nine-pass-v5/classification',
+    'jd-extract-nine-pass-v5/metadata',
+    'jd-extract-nine-pass-v5/responsibilities',
+    'jd-extract-nine-pass-v5/required-skills',
+    'jd-extract-nine-pass-v5/preferred-skills',
+    'jd-extract-nine-pass-v5/qualifications-experience',
+    'jd-extract-nine-pass-v5/compensation',
+    'jd-extract-nine-pass-v5/inferences',
+    'jd-extract-nine-pass-v5/skill-inference',
   ]);
+
+  const schemas = inference.generate.mock.calls.slice(3, 6).map(([request]) => {
+    const format = request.responseFormat;
+    if (format?.type === 'json_schema') {
+      return Object.keys(format.schema.properties);
+    }
+  });
+
+  expect(schemas).toEqual([
+    ['requiredSkills'],
+    ['preferredSkills'],
+    ['educationRequirements', 'minimumYearsExperience'],
+  ]);
+  expect(result.jd).toMatchObject({
+    requiredSkills: [field('Requires TypeScript')],
+    preferredSkills: [field('Python is a plus')],
+    educationRequirements: [field('BSc required')],
+    minimumYearsExperience: { value: 3 },
+  });
+
   for (const [index, [request]] of inference.generate.mock.calls.entries()) {
-    if (index < 5) {
+    if (index < 7) {
       expect(request.messages[1].content).toContain(text + compensation);
     }
     expect(request.execution.retry).toEqual({ maxRetries: 0 });
@@ -410,9 +434,9 @@ it('runs seven focused passes and persists skills and compensation', async () =>
   }
   expect(result.jd?.benefits?.[0].text).toBe('Private healthcare');
   expect(result.jd?.otherCompensation?.[0].text).toBe('Annual bonus up to 10%');
-  expect(result.provenance?.promptVersion).toBe('jd-extract-seven-pass-v4');
+  expect(result.provenance?.promptVersion).toBe('jd-extract-nine-pass-v5');
   const inferenceInput =
-    inference.generate.mock.calls[5][0].messages[1].content;
+    inference.generate.mock.calls[7][0].messages[1].content;
   expect(inferenceInput).toBe(
     '<untrusted_job_page>\n' +
       JSON.stringify({
@@ -431,7 +455,7 @@ it('runs seven focused passes and persists skills and compensation', async () =>
   expect(inferenceInput).not.toContain('Remote');
   expect(result.jd?.seniority?.value).toBe('internship');
 
-  const skillRequest = inference.generate.mock.calls[6][0];
+  const skillRequest = inference.generate.mock.calls[8][0];
   expect(skillRequest.messages[1].content).toBe(
     '<untrusted_job_page>\n' +
       JSON.stringify({
@@ -472,7 +496,7 @@ it('continues all passes after unknown classification and saves a valid extracti
   expect(attempt.status).toBe('extracted');
   expect(attempt.errorCode).toBeNull();
   expect(attempt.jd?.title?.text).toBe('Software Intern');
-  expect(inference.generate).toHaveBeenCalledTimes(7);
+  expect(inference.generate).toHaveBeenCalledTimes(9);
 });
 
 it('still blocks malformed later sections after unknown classification', async () => {
@@ -515,8 +539,8 @@ it('accepts missing sections and unknown inferences without repairs', async () =
     skills: [],
   });
   expect(result.diagnostics).toEqual([]);
-  expect(inference.generate).toHaveBeenCalledTimes(7);
-  expect(inference.generate.mock.calls[5][0].messages[1].content).toBe(
+  expect(inference.generate).toHaveBeenCalledTimes(9);
+  expect(inference.generate.mock.calls[7][0].messages[1].content).toBe(
     '<untrusted_job_page>\n' +
       JSON.stringify({
         title: null,
@@ -528,7 +552,7 @@ it('accepts missing sections and unknown inferences without repairs', async () =
       }) +
       '\n</untrusted_job_page>',
   );
-  expect(inference.generate.mock.calls[6][0].messages[1].content).toBe(
+  expect(inference.generate.mock.calls[8][0].messages[1].content).toBe(
     '<untrusted_job_page>\n' +
       JSON.stringify({
         responsibilities: [],
@@ -557,7 +581,7 @@ it('keeps reduced input during inference repair and validates output against the
   const generate = inference.generate.getMockImplementation()!;
   inference.generate.mockImplementation(async (request) => {
     const isInference = request.messages[0].content.startsWith(
-      'jd-extract-seven-pass-v4/inferences',
+      'jd-extract-nine-pass-v5/inferences',
     );
     if (isInference && request.messages.length === 2) {
       return {
@@ -598,9 +622,9 @@ it('keeps reduced input during inference repair and validates output against the
     new AbortController().signal,
     60_000,
   );
-  expect(inference.generate).toHaveBeenCalledTimes(8);
-  const firstInput = inference.generate.mock.calls[5][0].messages[1].content;
-  const repairInput = inference.generate.mock.calls[6][0].messages[1].content;
+  expect(inference.generate).toHaveBeenCalledTimes(10);
+  const firstInput = inference.generate.mock.calls[7][0].messages[1].content;
+  const repairInput = inference.generate.mock.calls[8][0].messages[1].content;
   expect(firstInput).toBe(repairInput);
   expect(repairInput).not.toContain('Remote work');
   expect(repairInput).not.toContain('Rust');
@@ -830,7 +854,7 @@ it.each([false, true])(
     const generate = inference.generate.getMockImplementation()!;
     inference.generate.mockImplementation(async (request) => {
       const isSkillPass = request.messages[0].content.startsWith(
-        'jd-extract-seven-pass-v4/skill-inference',
+        'jd-extract-nine-pass-v5/skill-inference',
       );
 
       if (isSkillPass && (repeatedFailure || request.messages.length === 2)) {
@@ -863,9 +887,9 @@ it.each([false, true])(
       expect((await extraction).jd.skills).toEqual([]);
     }
 
-    expect(inference.generate).toHaveBeenCalledTimes(8);
-    const initial = inference.generate.mock.calls[6][0];
-    const repair = inference.generate.mock.calls[7][0];
+    expect(inference.generate).toHaveBeenCalledTimes(10);
+    const initial = inference.generate.mock.calls[8][0];
+    const repair = inference.generate.mock.calls[9][0];
     expect(repair.messages[1].content).toBe(initial.messages[1].content);
     expect(repair.messages[1].content).not.toContain('Remote work');
     expect(repair.messages[2].content).toContain('corrected section');
@@ -885,7 +909,7 @@ it.each(['cancelled', 'deadline'])(
       const result = await generate(request);
       if (
         request.messages[0].content.startsWith(
-          'jd-extract-seven-pass-v4/inferences',
+          'jd-extract-nine-pass-v5/inferences',
         )
       ) {
         if (stop === 'cancelled') {
@@ -904,7 +928,7 @@ it.each(['cancelled', 'deadline'])(
       code: stop === 'cancelled' ? 'CANCELLED' : 'DEADLINE_REACHED',
     });
     clock.mockRestore();
-    expect(inference.generate).toHaveBeenCalledTimes(6);
+    expect(inference.generate).toHaveBeenCalledTimes(8);
   },
 );
 
@@ -933,7 +957,7 @@ it.each(['malformed', 'provider_rejected'])(
       60_000,
     );
     expect(result.jd.title?.text).toBe('Software Intern');
-    expect(inference.generate).toHaveBeenCalledTimes(8);
+    expect(inference.generate).toHaveBeenCalledTimes(10);
     expect(inference.generate.mock.calls[1][0].messages[2].content).toContain(
       'corrected section',
     );
@@ -1033,7 +1057,7 @@ it('records a model outage as retryable without inventing an extraction', async 
   expect(
     (await service.retryExtraction({ id: runId, sourceId }))[0].status,
   ).toBe('extracted');
-  expect(inference.generate).toHaveBeenCalledTimes(8);
+  expect(inference.generate).toHaveBeenCalledTimes(10);
 });
 
 it('refuses a verified page that cannot fit the model context without shortening the original', async () => {

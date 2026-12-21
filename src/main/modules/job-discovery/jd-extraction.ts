@@ -467,7 +467,7 @@ const SOURCE_BYTES_PER_TOKEN = 2;
 const MIN_REMAINING_MS = 100;
 const TIMEOUT_MULTIPLIER = 2;
 const MAX_OUTPUT_TOKENS = 4000;
-const PROMPT_VERSION = 'jd-extract-seven-pass-v4';
+const PROMPT_VERSION = 'jd-extract-nine-pass-v5';
 const SOURCE_PART_HEADROOM = 100;
 
 interface ExtractionPass {
@@ -538,21 +538,28 @@ const PASSES = [
     3000,
   ),
   extractionPass(
-    'requirements',
-    [
-      'requiredSkills',
-      'preferredSkills',
-      'educationRequirements',
-      'minimumYearsExperience',
-    ],
-    'Extract explicitly stated candidate requirements. requiredSkills: Required ' +
-      'technical skills, interpersonal skills, abilities and personal attributes. ' +
-      'preferredSkills: Skills explicitly described as desirable, preferred or ' +
-      'advantageous. educationRequirements: Academic and professional ' +
-      'qualifications, including desirable qualifications. minimumYearsExperience: ' +
-      'Copy the stated minimum professional experience requirement, ' +
-      'including the number and year unit, if present. ' +
-      'Copy source wording. Do not infer requirements from responsibilities.',
+    'required-skills',
+    ['requiredSkills'],
+    'Copy explicitly required technical and interpersonal skills, abilities ' +
+      'and personal attributes. Exclude preferred or optional skills, formal ' +
+      'qualifications and years of experience. Do not infer skills from duties.',
+  ),
+  extractionPass(
+    'preferred-skills',
+    ['preferredSkills'],
+    'Copy only skills, abilities and personal attributes explicitly described ' +
+      'as preferred, desirable, advantageous or nice to have. Exclude mandatory ' +
+      'skills, formal qualifications and years of experience. Do not infer ' +
+      'preferences from duties.',
+  ),
+  extractionPass(
+    'qualifications-experience',
+    ['educationRequirements', 'minimumYearsExperience'],
+    'educationRequirements: Copy required and desirable academic and ' +
+      'professional qualifications, including certifications. ' +
+      'minimumYearsExperience: Copy the stated minimum required professional ' +
+      'experience, including the number and year unit. Omit it if only a ' +
+      'preference is stated. Do not infer requirements from duties.',
   ),
   extractionPass(
     'compensation',
@@ -598,6 +605,8 @@ const PASSES = [
     'requirements',
   ),
 ];
+
+export const JD_EXTRACTION_PASS_COUNT = PASSES.length;
 
 /** Preserve complete job evidence, excluding the surrounding page. */
 export function jdSource(page: PageReadResult): string {

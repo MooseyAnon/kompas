@@ -569,6 +569,7 @@ export const jdExtractionSchema = z.strictObject({
         'jd-extract-v2',
         'jd-extract-six-pass-v3',
         'jd-extract-seven-pass-v4',
+        'jd-extract-nine-pass-v5',
       ]),
       timeoutMs: z.number().int().min(100).max(INFERENCE_LIMITS.maxTimeoutMs),
     })

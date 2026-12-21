@@ -12,9 +12,19 @@ import {
   opener,
   remember,
   saveStory,
+  confirmChoices,
+  confirmQuestion,
+  isYesNo,
+  kindOf,
+  placeName,
+  placesFromCv,
+  saveFact,
+  storyAt,
   transcribe,
   unasked,
   voiceReady,
+  type Place,
+  type QuestionKind,
   type Confidence,
 } from './skillTalk';
 import './SkillChat.css';
@@ -23,11 +33,39 @@ import './SkillChat.css';
 const FIRST_DELAY_MS = 4000;
 /** ...and, if you're still here after a chat, asks about the next one. */
 const NEXT_DELAY_MS = 25_000;
+/** Sent away (✕): she stays away at least this long before asking again. */
+export const DISMISSED_REST_MS = 60_000;
 /** While a CV is being written she asks almost straight away. */
 const EAGER_DELAY_MS = 900;
 /** How long to wait for the local model's wording before using ours. */
 const QUESTION_WAIT_MS = 6000;
 /** After "nope", she moves straight on to the next missing skill. */
+/** Finishing the recording should be quick; past this, let it go. */
+const STOP_WAIT_MS = 10_000;
+/** Longest to wait for the words before offering to type instead. */
+const TRANSCRIBE_WAIT_MS = 60_000;
+
+/** The mic was refused (often: macOS still asking for permission). */
+function isPermissionError(error: unknown): boolean {
+  return (
+    error instanceof DOMException &&
+    (error.name === 'NotAllowedError' || error.name === 'SecurityError')
+  );
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([
+    work,
+    new Promise<T>((_, fail) =>
+      window.setTimeout(() => fail(new Error('timeout')), ms),
+    ),
+  ]);
+}
+
+/** 0:07 */
+const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 /** How long her hop into the hole takes. */
 export const EXIT_MS = 1100;
 const MOVE_ON_MS = 1800;
@@ -40,8 +78,18 @@ type Step =
   | { kind: 'typing'; skill: string; confidence?: Confidence }
   | { kind: 'recording'; skill: string; confidence?: Confidence }
   | { kind: 'transcribing'; skill: string; confidence?: Confidence }
+  /** A yes-or-no question (years, a degree, the right to work). */
+  | { kind: 'confirm'; skill: string; ask: QuestionKind }
+  /** Which role (or degree, or project) a story happened in. */
+  | {
+      kind: 'where';
+      skill: string;
+      confidence?: Confidence;
+      story: string;
+      places: Place[];
+    }
   | { kind: 'saying'; text: string; after: 'next' | 'rest' }
-  | { kind: 'later' }
+  | { kind: 'later'; wait?: number }
   | { kind: 'gone' };
 
 /**
@@ -72,16 +120,20 @@ export function SkillChat({
   const [lines, setLines] = useState<SkillQuestion | null>(null);
   const [thinking, setThinking] = useState(false);
   const recorder = useRef<MicrophoneRecorder | null>(null);
+  // Bumped to drop a transcription they stopped waiting for.
+  const transcription = useRef(0);
+  // How long they've been talking, shown while recording.
+  const [seconds, setSeconds] = useState(0);
   // Why voice didn't work this time, said kindly above the text box.
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   // On her way out: she shrinks, hops into a hole and it closes after her.
-  const [leaving, setLeaving] = useState<'gone' | 'later' | null>(null);
-  const goAway = (where: 'gone' | 'later') => setLeaving(where);
+  const [leaving, setLeaving] = useState<Step | null>(null);
+  const goAway = (where: Step) => setLeaving(where);
 
   useEffect(() => {
     if (!leaving) return;
     const timer = window.setTimeout(() => {
-      setStep({ kind: leaving });
+      setStep(leaving);
       setLeaving(null);
     }, EXIT_MS);
     return () => window.clearTimeout(timer);
@@ -94,11 +146,18 @@ export function SkillChat({
     setDraft('');
     setLines(null);
     if (!next) {
-      goAway('gone');
+      goAway({ kind: 'gone' });
       return;
     }
     setThinking(true);
-    setStep({ kind: 'heard', skill: next });
+    // Years, degrees and logistics are just a yes or no; skills and
+    // experience get the fuller chat.
+    const ask = kindOf(next);
+    setStep(
+      isYesNo(ask)
+        ? { kind: 'confirm', skill: next, ask }
+        : { kind: 'heard', skill: next },
+    );
     void Promise.race([
       writeSkillQuestion(next, roleTitle).catch(() => null),
       new Promise<null>((done) =>
@@ -124,20 +183,28 @@ export function SkillChat({
   useEffect(() => {
     if (step.kind !== 'saying') return;
     const timer = window.setTimeout(
-      () => (step.after === 'next' ? askNext() : goAway('later')),
+      () => (step.after === 'next' ? askNext() : goAway({ kind: 'later' })),
       step.after === 'next' ? MOVE_ON_MS : 4000,
     );
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
+  // The recording clock ticks while they talk.
+  useEffect(() => {
+    if (step.kind !== 'recording') return;
+    setSeconds(0);
+    const timer = window.setInterval(() => setSeconds((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [step.kind]);
+
   // Resting between chats: she tucks away and comes back later.
   useEffect(() => {
     if (step.kind !== 'later') return;
-    const timer = window.setTimeout(askNext, NEXT_DELAY_MS);
+    const timer = window.setTimeout(askNext, step.wait ?? NEXT_DELAY_MS);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step.kind]);
+  }, [step]);
 
   // New questions turned up after she'd gone (e.g. the CV writer found
   // gaps): come back for them.
@@ -152,7 +219,17 @@ export function SkillChat({
     skill: string,
     confidence: Confidence | undefined,
     story: string,
+    /** Where it happened; left out, she asks first (if there's a CV). */
+    place?: Place | null,
   ) => {
+    if (story.trim() && place === undefined) {
+      const places = await placesFromCv();
+      if (places.length) {
+        setStep({ kind: 'where', skill, confidence, story, places });
+        return;
+      }
+      place = null;
+    }
     // A requirement sentence is saved under the model's short name for it.
     const name = isSkillName(skill) ? skill : (lines?.label ?? null);
     remember(skill, { heard: true, confidence, told: Boolean(story) });
@@ -163,7 +240,8 @@ export function SkillChat({
     });
     try {
       if (name && (!confidence || counts(confidence))) await addSkill(name);
-      if (story.trim()) await saveStory(name ?? skill, story);
+      if (story.trim())
+        await saveStory(name ?? skill, storyAt(place ?? null, story));
       onLearned?.(name ?? skill);
     } catch {
       setStep({
@@ -204,28 +282,37 @@ export function SkillChat({
     try {
       await next.start('Skill chat');
       setStep({ kind: 'recording', skill, confidence });
-    } catch {
-      setDraft('');
-      typeInstead(
-        skill,
-        confidence,
-        'I can’t hear you: is the mic allowed for Kompas? Type it for now?',
+    } catch (error) {
+      recorder.current = null;
+      // The first time, macOS asks whether Kompas may use the mic, and the
+      // request can fail while that question is still on screen. Stay put
+      // so they can allow it and simply tap "Say it" again.
+      setVoiceNote(
+        isPermissionError(error)
+          ? 'Allow the mic for Kompas (your Mac may ask), then tap Say it again 🎙️'
+          : 'The mic’s busy for a sec 😅 Tap Say it again, or type it',
       );
     }
   };
 
   const stopRecording = async (skill: string, confidence?: Confidence) => {
+    if (step.kind !== 'recording') return;
     const current = recorder.current;
-    if (!current) return;
+    recorder.current = null;
     setStep({ kind: 'transcribing', skill, confidence });
+    const attempt = ++transcription.current;
     let heard = '';
     try {
-      const recording = await current.stop();
-      heard = await transcribe(recording.id);
+      if (!current) throw new Error('no recording');
+      const recording = await withTimeout(current.stop(), STOP_WAIT_MS);
+      heard = await withTimeout(transcribe(recording.id), TRANSCRIBE_WAIT_MS);
     } catch {
+      // A stop that never finished: let the recording go.
+      void current?.cancel().catch(() => undefined);
       heard = '';
     }
-    recorder.current = null;
+    // They chose to type instead while this was going on.
+    if (attempt !== transcription.current) return;
     setDraft(heard);
     // What she heard lands in the box to check and send.
     setVoiceNote(
@@ -242,13 +329,32 @@ export function SkillChat({
   const close = () => {
     recorder.current?.dispose();
     recorder.current = null;
-    goAway('gone');
+    // Sent away: rest a good while, not straight back with the same thing.
+    goAway({ kind: 'later', wait: DISMISSED_REST_MS });
   };
 
   // The question stays in view while they answer, so it's never lost.
   const question = (skill: string) =>
     lines?.story ??
     `Ooh, tell me about a time you used ${isSkillName(skill) ? skill : 'it'}?`;
+
+  // A yes to a yes-or-no question is the whole answer: note it, move on.
+  const confirm = async (skill: string, yes: boolean) => {
+    remember(skill, { heard: yes });
+    setStep({
+      kind: 'saying',
+      text: yes ? 'Noted ✨ that’s going on your CV' : 'No stress 🫶 noted!',
+      after: 'next',
+    });
+    if (!yes) return;
+    try {
+      await saveFact(skill);
+      onLearned?.(skill);
+    } catch {
+      // Not saved; she'll ask again another time.
+      remember(skill, { heard: false });
+    }
+  };
 
   let bubble: React.ReactNode = null;
   if (step.kind === 'saying') {
@@ -296,6 +402,50 @@ export function SkillChat({
         </div>
       </>
     );
+  } else if (step.kind === 'confirm') {
+    const [yes, no] = confirmChoices(step.ask);
+    bubble = (
+      <>
+        <p>{confirmQuestion(step.ask)}</p>
+        <q>{step.skill}</q>
+        <div className="taste-chat-choices">
+          <button type="button" onClick={() => void confirm(step.skill, true)}>
+            {yes}
+          </button>
+          <button
+            type="button"
+            data-soft
+            onClick={() => void confirm(step.skill, false)}
+          >
+            {no}
+          </button>
+        </div>
+      </>
+    );
+  } else if (step.kind === 'where') {
+    const { skill, confidence, story, places } = step;
+    bubble = (
+      <>
+        <p>Love it 🙌 where was this?</p>
+        <div className="taste-chat-choices taste-chat-stack">
+          {places.slice(0, 5).map((place) => (
+            <button
+              key={placeName(place)}
+              type="button"
+              onClick={() => void learn(skill, confidence, story, place)}
+            >
+              {placeName(place)}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => void learn(skill, confidence, story, null)}
+          >
+            Side project or something else
+          </button>
+        </div>
+      </>
+    );
   } else if (step.kind === 'confidence') {
     bubble = (
       <>
@@ -328,6 +478,7 @@ export function SkillChat({
     bubble = (
       <>
         <p>{question(skill)}</p>
+        {voiceNote && <p className="taste-chat-note">{voiceNote}</p>}
         <div className="taste-chat-choices">
           <button
             type="button"
@@ -360,7 +511,7 @@ export function SkillChat({
       <>
         <p className="taste-chat-question">{question(step.skill)}</p>
         <p className="taste-chat-live">
-          <span aria-hidden="true" /> Listening…
+          <span aria-hidden="true" /> Listening… {clock(seconds)}
         </p>
         <div className="taste-chat-choices">
           <button
@@ -373,7 +524,24 @@ export function SkillChat({
       </>
     );
   } else if (step.kind === 'transcribing') {
-    bubble = <p>Writing that down… ✍️</p>;
+    const { skill, confidence } = step;
+    bubble = (
+      <>
+        <p className="taste-chat-question">{question(skill)}</p>
+        <p>Writing that down… ✍️</p>
+        <button
+          type="button"
+          className="taste-chat-skip"
+          onClick={() => {
+            transcription.current += 1;
+            setVoiceNote(null);
+            setStep({ kind: 'typing', skill, confidence });
+          }}
+        >
+          Type it instead
+        </button>
+      </>
+    );
   } else if (step.kind === 'typing') {
     const { skill, confidence } = step;
     bubble = (

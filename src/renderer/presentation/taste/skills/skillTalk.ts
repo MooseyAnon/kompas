@@ -4,7 +4,10 @@ import {
   audioSttJobsStart,
   audioSttTranscriptsGet,
   createExperience,
+  getCvImport,
   listConfirmedSkills,
+  listCvImports,
+  listExperiences,
   replaceConfirmedSkills,
 } from '../../../api';
 
@@ -97,6 +100,128 @@ export function pool(): string[] {
 /** A skill name ("CAD") reads differently from a requirement sentence. */
 export function isSkillName(skill: string): boolean {
   return skill.trim().length <= SKILL_NAME_MAX;
+}
+
+/**
+ * What kind of thing a role asks for decides how she asks about it:
+ * - `skill`: a tool or skill (Figma, CAD): heard of it? how confident?
+ *   then a story about using it.
+ * - `experience`: a sentence about the work (led a design system): does
+ *   that sound like you? then a story.
+ * - `years`, `credential`, `logistics`: a plain yes or no is the whole
+ *   answer (5+ years, a degree, the right to work), nothing to tell.
+ */
+export type QuestionKind =
+  | 'skill'
+  | 'experience'
+  | 'years'
+  | 'credential'
+  | 'logistics';
+
+const YEARS = /\b\d+\s*\+?\s*(?:-\s*\d+\s*)?(?:years?|yrs)\b|\byears of\b/i;
+const CREDENTIAL =
+  /\b(?:degree|bachelor'?s?|master'?s?|bsc|msc|ba|ma|mba|phd|diploma|certificat\w*|certified|qualification|chartered|licen[cs]ed)\b/i;
+const LOGISTICS =
+  /\b(?:right to work|work permit|visa|sponsor\w*|based in|located in|relocat\w*|willing to|able to travel|travel\b|driving licen[cs]e|security clearance|on-?site|in the office|days? a week|hybrid|start date|notice period|available to start|shift|weekends?)\b/i;
+
+export function kindOf(requirement: string): QuestionKind {
+  const text = requirement.trim();
+  if (YEARS.test(text)) return 'years';
+  if (CREDENTIAL.test(text)) return 'credential';
+  if (LOGISTICS.test(text)) return 'logistics';
+  return isSkillName(text) ? 'skill' : 'experience';
+}
+
+/** Kinds where yes or no is the whole answer. */
+export const isYesNo = (kind: QuestionKind) =>
+  kind === 'years' || kind === 'credential' || kind === 'logistics';
+
+/** The yes-or-no question, in her voice. */
+export function confirmQuestion(kind: QuestionKind): string {
+  if (kind === 'years')
+    return 'Quick check 👀 do you have this much experience?';
+  if (kind === 'credential') return 'Quick check 🎓 do you have this?';
+  return 'Quick check 🗺️ does this work for you?';
+}
+
+/** The two answers for a yes-or-no question. */
+export function confirmChoices(kind: QuestionKind): [string, string] {
+  if (kind === 'logistics') return ['👍 Works for me', '🙅 Not really'];
+  if (kind === 'credential') return ['🎓 Yes, I do', '🙅 No'];
+  return ['👍 Yes', '🙅 Not yet'];
+}
+
+/**
+ * A yes to a yes-or-no question, kept with the profile's stories so the
+ * match and the CV writer can count it (no story to tell).
+ */
+export async function saveFact(requirement: string): Promise<void> {
+  await createExperience({
+    category: 'other',
+    roleTitle: requirement.trim().slice(0, 200),
+    description: `Confirmed: ${requirement.trim()}`.slice(0, 10_000),
+  });
+}
+
+/** A role, degree or project from their CV, to file a story under. */
+export type Place = { title: string; organisation: string | null };
+
+const placeKey = (place: Place) =>
+  `${place.title}|${place.organisation ?? ''}`.toLowerCase();
+
+/**
+ * Where their stories can belong: the jobs, degrees and projects on their
+ * latest CV, then any added to the profile since; most recent first.
+ */
+export async function placesFromCv(): Promise<Place[]> {
+  const places: Place[] = [];
+  try {
+    const imports = await listCvImports();
+    const latest = imports.find(
+      (item) => item.status === 'ready' || item.status === 'partial',
+    );
+    if (latest) {
+      const { draft } = await getCvImport(latest.id);
+      for (const entry of draft?.experiences ?? []) {
+        const title = entry.roleTitle.value?.trim();
+        if (title && entry.category !== 'other')
+          places.push({
+            title,
+            organisation: entry.organisation.value?.trim() || null,
+          });
+      }
+    }
+  } catch {
+    // No CV to read: the profile's own entries still count.
+  }
+  try {
+    for (const experience of await listExperiences())
+      if (experience.category !== 'other')
+        places.push({
+          title: experience.roleTitle,
+          organisation: experience.organisation,
+        });
+  } catch {
+    // Nothing more to offer.
+  }
+  const seen = new Set<string>();
+  return places.filter((place) => {
+    const key = placeKey(place);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export const placeName = (place: Place) =>
+  place.organisation ? `${place.title}, ${place.organisation}` : place.title;
+
+/**
+ * The story as saved: its first line says which role (or degree, or
+ * project) it happened in, so the CV writer can put it under that entry.
+ */
+export function storyAt(place: Place | null, story: string): string {
+  return place ? `At: ${placeName(place)}\n${story.trim()}` : story.trim();
 }
 
 /** The opening question, in the companion's voice. */

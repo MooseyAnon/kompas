@@ -251,8 +251,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render() {
-  await act(async () => root.render(<JobDiscovery />));
+async function render(tutorial = false) {
+  await act(async () => root.render(<JobDiscovery tutorial={tutorial} />));
 }
 
 async function press(key: string) {
@@ -266,7 +266,7 @@ async function press(key: string) {
 
 describe('Taste job discovery', () => {
   it('opens on the best match, swipes through, then reveals roles found since', async () => {
-    await render();
+    await render(true);
     expect(container.textContent).not.toContain('We’ve picked');
 
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
@@ -276,7 +276,8 @@ describe('Taste job discovery', () => {
       'Design Intern 1',
     );
     expect(container.textContent).toContain('All caught up');
-    expect(container.textContent).toContain('Swipe left');
+    // Just out of onboarding: the swipe demo plays on the card.
+    expect(container.querySelector('.taste-swipe-hint')).not.toBeNull();
     expect(container.textContent).toContain('88% match');
     expect(container.textContent).toContain('£26k');
     expect(container.textContent).toContain('Figma basics');
@@ -284,11 +285,8 @@ describe('Taste job discovery', () => {
     // → (or dragging left) moves on, passing on the role.
     await press('ArrowRight');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
-    // The first-time demo goes; the how-to line under the title stays.
+    // The first swipe ends the demo for good.
     expect(container.querySelector('.taste-swipe-hint')).toBeNull();
-    expect(container.querySelector('.taste-swipe-how')?.textContent).toContain(
-      'Swipe left for the next role',
-    );
     // The role passed slides to the left of the row.
     expect(container.querySelectorAll('[data-place="-1"]')).toHaveLength(1);
 
@@ -366,6 +364,24 @@ describe('Taste job discovery', () => {
 });
 
 describe('Taste saving and failures', () => {
+  it('shows no swipe demo when simply opening the app again', async () => {
+    await render();
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
+    expect(container.querySelector('.taste-swipe-hint')).toBeNull();
+  });
+
+  it('a role filed with Generate CV leaves the row for good', async () => {
+    await render();
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.taste-generate')!.click(),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+    expect(container.querySelector('[data-place="-1"]')).toBeNull();
+  });
+
   it('saves with the bookmark without moving on, and doesn’t save twice', async () => {
     await render();
 
@@ -402,6 +418,23 @@ describe('Taste saving and failures', () => {
       container.querySelector<HTMLButtonElement>('.taste-folder')!.click(),
     );
     expect(container.textContent).toContain('Writing it for you…');
+
+    // "See role" brings back the role's card, over the folder.
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('.taste-cvs-see-role')!
+        .click(),
+    );
+    const card = container.querySelector('.taste-role-dialog')!;
+    expect(card.getAttribute('aria-label')).toBe('Design Intern 2 role card');
+    expect(card.querySelector('.taste-role-card')).not.toBeNull();
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Close the role card"]')!
+        .click(),
+    );
+    expect(container.querySelector('.taste-role-dialog')).toBeNull();
+    expect(container.querySelector('.taste-cvs')).not.toBeNull();
   });
 
   it('explains a role that can’t be opened and lets you skip it', async () => {

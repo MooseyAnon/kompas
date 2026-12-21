@@ -103,6 +103,9 @@ function coverflow(place: number) {
   };
 }
 
+/** The description and title swap places at this pace. */
+const FADE = 'opacity 320ms ease-out';
+
 /** Sliding along: smooth out, settling softly. */
 const SETTLE = `transform ${FLY_OFF_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${FLY_OFF_MS}ms ease-out`;
 
@@ -315,6 +318,7 @@ export function RoleDeck({
   onRetry,
   onSkip,
   revealing = false,
+  tutorial = false,
   onOpenSearch,
   overlay,
 }: {
@@ -349,12 +353,16 @@ export function RoleDeck({
   onSkip: () => void;
   /** Arriving from "Click to reveal": the cover card swipes away first. */
   revealing?: boolean;
+  /** First visit after onboarding: show the swipe demo (once). */
+  tutorial?: boolean;
   /** Opens the search window; while it's open (`overlay`), keys are its. */
   onOpenSearch: () => void;
   overlay?: React.ReactNode;
 }) {
   const [fullRole, setFullRole] = useState(false);
-  const [hint, setHint] = useState(() => !swipeHintSeen());
+  // The swipe demo: once, on the first visit after onboarding, until the
+  // first swipe.
+  const [hint, setHint] = useState(() => tutorial && !swipeHintSeen());
   const dismissHint = () => {
     markSwipeHintSeen();
     setHint(false);
@@ -394,16 +402,58 @@ export function RoleDeck({
       element.style.transform = spot.transform;
       element.style.opacity = spot.opacity;
       element.style.zIndex = spot.zIndex;
+      // As a card slides out of the middle its description fades and its
+      // title shows; a card with no description yet keeps its title.
+      const body = element.querySelector<HTMLElement>(
+        ':scope > .taste-flow-body',
+      );
+      const face = element.querySelector<HTMLElement>(
+        ':scope > .taste-flow-face',
+      );
+      const shown = body ? Math.max(0, 1 - Math.abs(place + shift) * 2.4) : 0;
+      for (const [part, opacity] of [
+        [body, shown],
+        [face, 1 - shown],
+      ] as const) {
+        if (!part) continue;
+        part.style.transition = animate ? FADE : 'none';
+        part.style.opacity = String(opacity);
+      }
     }
   };
 
   // Swiping works as soon as the card shows, even before its details load.
-  const swipe = useSwipe(layout, stamp, onSwipe, cv !== 'idle', canGoBack);
+  // The first swipe ends the demo for good.
+  const swipe = useSwipe(
+    layout,
+    stamp,
+    (direction) => {
+      if (hint) dismissHint();
+      onSwipe(direction);
+    },
+    cv !== 'idle',
+    canGoBack,
+  );
 
   // A new role in the middle: put the row back to rest (no motion; the
   // slide already happened), and start this role fresh.
   useLayoutEffect(() => {
+    // The row is already in place; only the middle card's description
+    // fades in over its title.
     layout(0, false);
+    const middle = slot.current;
+    for (const [part, opacity] of [
+      ['.taste-flow-body', '0'],
+      ['.taste-flow-face', '1'],
+    ] as const) {
+      const element = middle?.querySelector<HTMLElement>(`:scope > ${part}`);
+      if (element) {
+        element.style.transition = 'none';
+        element.style.opacity = opacity;
+      }
+    }
+    const frame = window.requestAnimationFrame(() => layout(0, true));
+    return () => window.cancelAnimationFrame(frame);
     setFullRole(false);
     setCv('idle');
     setGenie({});
@@ -560,20 +610,6 @@ export function RoleDeck({
       >
         <CompanyMark name={current.company} />
         <h1 className="taste-role-title">{current.title}</h1>
-        <p className="taste-swipe-how">
-          <span>
-            <kbd aria-hidden="true">←</kbd> Swipe left for the next role
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Swipe right to go back <kbd aria-hidden="true">→</kbd>
-          </span>
-          {hint && card && (
-            <button type="button" onClick={dismissHint}>
-              Got it
-            </button>
-          )}
-        </p>
       </header>
 
       <div className="taste-content" data-revealing={revealing || undefined}>
@@ -605,7 +641,9 @@ export function RoleDeck({
                 data-place={place}
                 style={style}
               >
-                <Peek role={role} />
+                <div className="taste-flow-face">
+                  <Peek role={role} />
+                </div>
               </div>
             );
           return (
@@ -629,34 +667,39 @@ export function RoleDeck({
                 aria-hidden="true"
                 style={{ opacity: 0 }}
               />
-              {card ? (
-                <RoleCardView key={detail?.opportunityId} card={card} />
-              ) : failure ? (
-                <div
-                  className="taste-role-card taste-role-loading"
-                  role="alert"
-                >
-                  <div className="taste-role-glass" aria-hidden="true" />
-                  <p>This role couldn’t be opened.</p>
-                  <small>{failure}</small>
-                  <div className="taste-role-loading-actions">
-                    <button type="button" onClick={onRetry}>
-                      Try again
-                    </button>
-                    <button type="button" onClick={onSkip}>
-                      Skip it
-                    </button>
+              <div className="taste-flow-face" style={{ opacity: 1 }}>
+                <Peek role={role} />
+              </div>
+              <div className="taste-flow-body" style={{ opacity: 0 }}>
+                {card ? (
+                  <RoleCardView key={detail?.opportunityId} card={card} />
+                ) : failure ? (
+                  <div
+                    className="taste-role-card taste-role-loading"
+                    role="alert"
+                  >
+                    <div className="taste-role-glass" aria-hidden="true" />
+                    <p>This role couldn’t be opened.</p>
+                    <small>{failure}</small>
+                    <div className="taste-role-loading-actions">
+                      <button type="button" onClick={onRetry}>
+                        Try again
+                      </button>
+                      <button type="button" onClick={onSkip}>
+                        Skip it
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <div
-                  className="taste-role-card taste-role-loading"
-                  role="status"
-                >
-                  <div className="taste-role-glass" aria-hidden="true" />
-                  <p>Reading this role…</p>
-                </div>
-              )}
+                ) : (
+                  <div
+                    className="taste-role-card taste-role-loading"
+                    role="status"
+                  >
+                    <div className="taste-role-glass" aria-hidden="true" />
+                    <p>Reading this role…</p>
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}

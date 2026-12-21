@@ -15,9 +15,12 @@ import './JobDiscovery.css';
 /** Job discovery in the Taste theme: reveal, swipe, then all caught up. */
 export function JobDiscovery({
   onDoneForDay,
+  tutorial = false,
 }: {
   /** "Done for the day" on the caught-up card. */
   onDoneForDay?: () => void;
+  /** Just finished onboarding: show the swipe demo once. */
+  tutorial?: boolean;
 }) {
   const deck = useDiscoveryDeck();
   // How many cards were swiped in the last deck, for the pile beside the
@@ -235,6 +238,7 @@ export function JobDiscovery({
       onOpenSearch={() => setFinding(true)}
       overlay={overlay}
       revealing={revealing && deck.position === 0}
+      tutorial={tutorial}
       onRetry={deck.retry}
       onSkip={deck.skip}
     />

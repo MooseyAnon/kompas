@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 
-const { EXIT_MS, SkillChat } =
+const { DISMISSED_REST_MS, EXIT_MS, SkillChat } =
   await import('../src/renderer/presentation/taste/skills/SkillChat');
-const { answers, unasked, opener } =
+const { answers, unasked, opener, kindOf } =
   await import('../src/renderer/presentation/taste/skills/skillTalk');
 
 let container: HTMLDivElement;
@@ -21,7 +21,10 @@ const button = (text: string) =>
     b.textContent?.includes(text),
   )!;
 
+let places: { title: string; organisation: string | null }[] = [];
+
 beforeEach(() => {
+  places = [];
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -42,6 +45,23 @@ beforeEach(() => {
         return ok({ names: skills });
       }
       if (action === 'experiences.create') return ok({ item: payload });
+      if (action === 'experiences.list')
+        return ok({
+          items: places.map((place, n) => ({
+            id: `e${n}`,
+            profileId: 'local',
+            category: 'employment',
+            roleTitle: place.title,
+            organisation: place.organisation,
+            startDate: null,
+            endDate: null,
+            description: '',
+            verificationStatus: 'confirmed',
+            sourceDocumentId: null,
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+          })),
+        });
       return {
         ok: false,
         error: { code: 'NOT_FOUND', message: 'x', correlationId: 'x' },
@@ -146,5 +166,90 @@ describe('the companion’s skill check-ins', () => {
       vi.advanceTimersByTime(EXIT_MS);
     });
     expect(container.textContent).toBe('');
+  });
+
+  it('stays away at least a minute after being sent away', async () => {
+    await act(async () => root.render(<SkillChat skills={['CAD', 'Rust']} />));
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('Hey, heard of CAD before?');
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Not now"]')!
+        .click(),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_MS + 30_000);
+    });
+    expect(container.textContent).toBe('');
+    await act(async () => {
+      vi.advanceTimersByTime(DISMISSED_REST_MS);
+    });
+    expect(container.textContent).toContain('heard of CAD');
+  });
+
+  it('knows a yes-or-no from a skill', () => {
+    expect(kindOf('5+ years of product design experience')).toBe('years');
+    expect(kindOf('Degree in HCI or similar')).toBe('credential');
+    expect(kindOf('Right to work in the UK')).toBe('logistics');
+    expect(kindOf('Figma')).toBe('skill');
+    expect(kindOf('Experience leading a design system end to end')).toBe(
+      'experience',
+    );
+  });
+
+  it('asks a plain yes or no about years, then moves on', async () => {
+    const learned = vi.fn();
+    await act(async () =>
+      root.render(
+        <SkillChat
+          skills={['5+ years of product design experience']}
+          onLearned={learned}
+        />,
+      ),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('do you have this much experience');
+    expect(container.textContent).not.toContain('Know it, never used it');
+    await act(async () => button('Yes').click());
+    const fact = backend.mock.calls.find(
+      ([input]) => input.action === 'experiences.create',
+    )![0].payload;
+    expect(fact.description).toBe(
+      'Confirmed: 5+ years of product design experience',
+    );
+    expect(learned).toHaveBeenCalled();
+    expect(container.textContent).toContain('Noted ✨');
+  });
+
+  it('asks which role a story happened in, and files it there', async () => {
+    places = [{ title: 'Lead Product Designer', organisation: 'Dojo' }];
+    await act(async () => root.render(<SkillChat skills={['CAD']} />));
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    await act(async () => button('Yep').click());
+    await act(async () => button('Could use it').click());
+    await act(async () => button('Type it').click());
+    const box = container.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        'value',
+      )!.set!.call(box, 'Modelled a card reader stand');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Send').click());
+    expect(container.textContent).toContain('where was this?');
+    await act(async () => button('Lead Product Designer, Dojo').click());
+    const story = backend.mock.calls.find(
+      ([input]) => input.action === 'experiences.create',
+    )![0].payload;
+    expect(story.description).toBe(
+      'At: Lead Product Designer, Dojo\nModelled a card reader stand',
+    );
   });
 });

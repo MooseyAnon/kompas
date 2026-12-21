@@ -1,7 +1,8 @@
-import { Download, ExternalLink, RotateCw, X } from 'lucide-react';
+import { Download, Eye, FileText, RotateCw, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import type { TailoredCv } from '../../../../shared/contracts';
 import { exportDocument, openDocument } from '../../../api';
+import { RoleCardDialog } from './RoleCardDialog';
 import './TailoredCvsWindow.css';
 
 const FAILED: Record<string, string> = {
@@ -11,8 +12,8 @@ const FAILED: Record<string, string> = {
 
 /**
  * The "Tailored CVs" folder, opened: every CV written for a role, with
- * the ones still being written, and a way to open or save each as PDF or
- * Word.
+ * the ones still being written; View CV opens it, See role brings back
+ * the role's card, and each saves as PDF or Word.
  */
 export function TailoredCvsWindow({
   items,
@@ -24,14 +25,16 @@ export function TailoredCvsWindow({
   onRetry: (opportunityId: string) => void;
 }) {
   const [status, setStatus] = useState<string | null>(null);
+  // The role whose card is open over the folder.
+  const [role, setRole] = useState<string | null>(null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !role) onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, role]);
 
   const act = async (work: () => Promise<unknown>, done?: string) => {
     setStatus(null);
@@ -77,6 +80,14 @@ export function TailoredCvsWindow({
                 <div className="taste-cvs-name">
                   <strong>{item.roleTitle}</strong>
                   <span>{item.company ?? 'Unknown company'}</span>
+                  <button
+                    type="button"
+                    className="taste-cvs-see-role"
+                    aria-label={`See the role: ${item.roleTitle}`}
+                    onClick={() => setRole(item.opportunityId)}
+                  >
+                    <Eye aria-hidden="true" /> See role
+                  </button>
                 </div>
                 {item.status === 'writing' && (
                   <p className="taste-cvs-writing" role="status">
@@ -101,13 +112,13 @@ export function TailoredCvsWindow({
                   <div className="taste-cvs-actions">
                     <button
                       type="button"
-                      aria-label={`Open the CV for ${item.roleTitle}`}
+                      aria-label={`View the CV for ${item.roleTitle}`}
                       onClick={() =>
                         item.pdfDocumentId &&
                         void act(() => openDocument(item.pdfDocumentId!))
                       }
                     >
-                      <ExternalLink aria-hidden="true" /> Open
+                      <FileText aria-hidden="true" /> View CV
                     </button>
                     <button
                       type="button"
@@ -129,6 +140,10 @@ export function TailoredCvsWindow({
               </li>
             ))}
           </ul>
+        )}
+
+        {role && (
+          <RoleCardDialog opportunityId={role} onClose={() => setRole(null)} />
         )}
 
         <footer className="taste-cvs-footer" role="status">

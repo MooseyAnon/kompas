@@ -48,6 +48,7 @@ export function TasteShell({
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
       <div className="taste-page" hidden={page !== 'discovery'}>
         <JobDiscovery
+          tutorial={opening === 'dawn'}
           onDoneForDay={() => {
             setCelebrating(true);
             open('profile');

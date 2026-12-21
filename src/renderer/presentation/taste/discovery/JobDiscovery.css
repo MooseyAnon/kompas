@@ -46,7 +46,7 @@
   z-index: 2;
   left: 0;
   right: 0;
-  top: 92px;
+  top: 128px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -84,49 +84,6 @@
   color: #09090b;
   text-align: center;
   text-wrap: balance;
-}
-
-/* How to swipe, always just under the title: a little glass pill. */
-.taste-swipe-how {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 10px 0 0;
-  padding: 6px 20px;
-  border: 2px solid #ffffffcc;
-  border-radius: 999px;
-  background: #ffffffa6;
-  box-shadow: 0 6px 18px #42679b1f;
-  color: #343e52;
-  font: 500 20px/26px var(--taste-font);
-}
-
-/* First time only: put the demo away. */
-.taste-swipe-how button {
-  margin-left: 6px;
-  padding: 6px 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--taste-ink);
-  color: white;
-  font: 600 18px var(--taste-font);
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.taste-swipe-how kbd {
-  display: inline-grid;
-  place-content: center;
-  min-width: 26px;
-  height: 24px;
-  margin: 0 4px;
-  border-radius: 7px;
-  background: #ffffffb3;
-  box-shadow:
-    inset 0 -2px 0 #c8d6ea,
-    0 1px 3px #42679b33;
-  color: #0565f7;
-  font: 700 14px/1 var(--taste-font);
 }
 
 /* ---------- Cards waiting behind ---------- */
@@ -1532,4 +1489,13 @@
 .taste-role-card .taste-tag {
   user-select: none;
   cursor: inherit;
+}
+
+/* Each card carries its title face and (in the middle) its description;
+   sliding crossfades between them, so nothing pops when a card arrives. */
+.taste-flow-face,
+.taste-flow-body {
+  position: absolute;
+  inset: 0;
+  will-change: opacity;
 }

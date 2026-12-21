@@ -42,24 +42,26 @@
   color: #33406a;
 }
 
+/* The tail points right, at her. */
 .taste-chat-bubble::after {
   content: '';
   position: absolute;
-  right: 22px;
-  bottom: -13px;
-  border: 13px solid transparent;
-  border-top-color: #ffffffe6;
-  border-bottom: 0;
+  right: -14px;
+  bottom: 22px;
+  border: 12px solid transparent;
+  border-left: 14px solid #ffffffe6;
+  border-right: 0;
 }
 
-.taste-chat-bubble p {
-  margin: 0 30px 14px 0;
+/* .taste-chat first: page styles (like the profile's) reset margins. */
+.taste-chat .taste-chat-bubble p {
+  margin: 0 30px 30px 0;
   font-weight: 400;
 }
 
-.taste-chat-bubble q {
+.taste-chat .taste-chat-bubble q {
   display: block;
-  margin: -4px 0 14px;
+  margin: -14px 0 28px;
   padding: 8px 12px;
   border-left: 3px solid #0565f7;
   border-radius: 4px 10px 10px 4px;
@@ -92,15 +94,14 @@
 .taste-chat-choices {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
 }
 
 .taste-chat-stack {
   flex-direction: column;
 }
 
-/* Answers are your side of the chat: little blue reply bubbles (tail on
-   the other side to hers) rather than buttons. */
+/* Answers: rounded chips, blue for the main one. */
 .taste-chat-choices button {
   display: flex;
   align-items: center;
@@ -109,7 +110,7 @@
   min-height: 40px;
   padding: 8px 16px;
   border: 0;
-  border-radius: 14px 14px 14px 4px;
+  border-radius: 12px;
   background: #0565f7;
   box-shadow: 3px 3px 0 #0565f72e;
   font: 400 17px var(--mono);
@@ -145,8 +146,20 @@
   text-align: left;
 }
 
-.taste-chat-stack button:nth-child(even) {
-  background: #2f7cf9;
+/* Several options to choose from read better on white. */
+.taste-chat-stack button {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 2px #c9d8f6,
+    3px 3px 0 #0565f71f;
+  color: #23366b;
+}
+
+.taste-chat-stack button:hover:not(:disabled) {
+  background: #eef4ff;
+  box-shadow:
+    inset 0 0 0 2px #0565f7,
+    4px 5px 0 #0565f72e;
 }
 
 .taste-chat-choices button:disabled {
@@ -160,7 +173,7 @@
 }
 
 .taste-chat-skip {
-  margin-top: 10px;
+  margin-top: 18px;
   padding: 0;
   border: 0;
   border-bottom: 2px solid currentColor;
@@ -249,7 +262,7 @@
 }
 
 /* The question, kept in view (smaller) while they answer it. */
-.taste-chat-bubble .taste-chat-question {
+.taste-chat .taste-chat-bubble .taste-chat-question {
   margin-bottom: 10px;
   font-weight: 500;
   font-size: 0.9em;
@@ -389,7 +402,7 @@
 }
 
 /* Why voice didn't work (or "here's what I heard"), above the box. */
-.taste-chat-bubble .taste-chat-note {
+.taste-chat .taste-chat-bubble .taste-chat-note {
   margin: -6px 0 10px;
   padding: 6px 10px;
   border-radius: 8px;

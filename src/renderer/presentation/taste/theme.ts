@@ -40,23 +40,16 @@ export function onThemeChange(listener: (theme: ThemeName) => void) {
 /** Classic pages Taste can hand over to. */
 export type ClassicPage = 'settings' | 'profile' | 'jobs';
 
-/** Where the classic view opens when Taste hands over to it. */
-let classicStart: ClassicPage | null = null;
-
 /**
- * Leaves Taste for the classic view, optionally on a given page (for
- * editing that Taste doesn't do itself yet).
+ * Where the classic view opens when Taste hands over to it. Taste no
+ * longer hands over (everything it needs is in Taste itself), so this
+ * stays empty; the classic view keeps its own start page.
  */
-export function openClassic(at: ClassicPage | null = null): void {
-  classicStart = at;
-  saveTheme('meadow');
-}
+const classicStart: ClassicPage | null = null;
 
 /** The page the classic view should open on, once. */
 export function takeClassicStart(): ClassicPage | null {
-  const start = classicStart;
-  classicStart = null;
-  return start;
+  return classicStart;
 }
 
 const REPLAY_EVENT = 'kompas:taste-onboarding';

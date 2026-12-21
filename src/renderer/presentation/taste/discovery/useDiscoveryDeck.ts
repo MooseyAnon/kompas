@@ -265,10 +265,30 @@ export function useDiscoveryDeck() {
     setDetails((known) => ({ ...known, [opportunityId]: fresh }));
   }, []);
 
+  // Filed into the CV folder: saved, and gone from the row (going back
+  // won't bring it up again; it lives in the folder now).
   const fileRole = useCallback(async () => {
-    await decide('saved');
+    if (!current) return;
+    const id = current.opportunityId;
+    setNotice(null);
+    try {
+      if (!savedIds.has(id)) await decideReviewOpportunity(id, 'saved');
+    } catch {
+      setNotice('That role wasn’t saved. Try again.');
+      return;
+    }
     setFiledCount((count) => count + 1);
-  }, [decide]);
+    setArrival('front');
+    setState((deck) => {
+      const roles = deck.roles.filter((role) => role.opportunityId !== id);
+      if (deck.index >= roles.length) swipedAll.current = true;
+      return {
+        ...deck,
+        roles,
+        phase: deck.index >= roles.length ? 'done' : 'deck',
+      };
+    });
+  }, [current, savedIds]);
 
   return {
     phase: state.phase,

@@ -1,3 +1,26 @@
+/**
+ * Worker-side orchestration for inference. `WorkerRuntime.handle` validates
+ * messages from the main process and routes them to lifecycle, provider query
+ * or generation handlers. All replies go through the injected `send` function.
+ *
+ * A generation can span several provider turns. The worker owns the conversation
+ * and call budgets; the main-process broker authorises and executes tools.
+ *
+ * ```text
+ * Main process                  WorkerRuntime                 Provider
+ * generation.start -----------> runToolLoop ---- generate ---> |
+ * generation.event <----------- generateStep <--- deltas ----- |
+ *                               runToolLoop <---- outcome ---- |
+ *   If the provider requests tools:
+ * tool.execution.request <----- runToolCalls
+ * tool.execution.result ------> append result, then repeat the provider turn
+ *   Otherwise:
+ * generation.event <----------- emitFinalOutcome
+ * ```
+ *
+ * Streamed deltas are provisional. A provider's `completed` response can
+ * still fail structured output validation before the terminal event.
+ */
 import { type GenerationEventMessageSchemaPayload } from './runtime-types';
 import {
   mainToWorkerMessageSchema,
@@ -26,17 +49,24 @@ import type {
 } from './provider';
 import { safeParseJson, validateAgainstJsonSchema } from './json-schema';
 
+/** Return null to leave an unsupported provider configuration unregistered. */
 export type ProviderFactory = (config: ProviderConfig) => WorkerProvider | null;
 
+/** Transport and optional overrides for provider construction and diagnostics. */
 export interface WorkerRuntimeOptions {
   send: (message: WorkerToMainMessage) => void;
   createProvider?: ProviderFactory;
+  /** Timestamp source for rejection traces. Defaults to ISO 8601 UTC. */
   now?: () => string;
 }
 
+/** State shared by all provider turns and tool waits for one request ID. */
 interface ActiveGeneration {
+  /** Cancellation wakes a pending tool wait and signals the provider. */
   abort: AbortController;
+  /** Last sequence number sent across generation events and broker requests. */
   seq: number;
+  /** Remains visible to late callbacks after removal from the active map. */
   terminal: boolean;
   /** Resolvers for in-flight tool executions, keyed by toolCallId. */
   pendingTool: Map<string, (result: ToolResult) => void>;
@@ -56,6 +86,7 @@ type ToolExecutionResultMessage = Extract<
 
 type ResponseFormat = GenerationStartPayload['responseFormat'];
 
+/** Keep the diagnostic reason separate from the error sent to main. */
 type ValidatedOutput =
   | { ok: true; value: string | JsonValue }
   | { ok: false; error: InferenceError };
@@ -89,10 +120,13 @@ const defaultFactory: ProviderFactory = (config) => {
 };
 
 /**
- * Provider-neutral worker message handler. Pure logic: it receives validated
- * transport envelopes and emits transport events through `send`, with no access
- * to the database, filesystem, network or Electron APIs. The same instance runs
- * inside the real utility process and under the in-memory test transport.
+ * Provider-neutral handler shared by the utility process and in-memory tests.
+ * Provider adapters handle model I/O; the transport handles process messaging.
+ *
+ * Requests can overlap. Each active request ID owns one event sequence and
+ * emits at most one terminal event (`completed`, `failed` or `cancelled`).
+ * Cancellation is cooperative: the generation path settles the request after
+ * observing the abort signal or receiving the provider's outcome.
  */
 export class WorkerRuntime {
   private readonly send: (message: WorkerToMainMessage) => void;
@@ -128,6 +162,10 @@ export class WorkerRuntime {
     this.dispatch(parsed.data);
   }
 
+  /**
+   * Return control to the transport immediately. A running generation may
+   * need a later message to cancel it or resolve a pending broker request.
+   */
   private dispatch(message: MainToWorkerMessage): void {
     switch (message.kind) {
       case 'worker.init':
@@ -165,6 +203,7 @@ export class WorkerRuntime {
 
   // --- lifecycle ------------------------------------------------------------
 
+  /** Replace the provider registry. Readiness does not imply provider health. */
   private onInit(lifecycleId: string, configs: ProviderConfig[]): void {
     this.providers.clear();
     for (const config of configs) {
@@ -190,6 +229,7 @@ export class WorkerRuntime {
     }
   }
 
+  /** Acknowledge shutdown after signalling all runs, without awaiting them. */
   private onShutdown(lifecycleId: string): void {
     for (const state of this.active.values()) {
       state.abort.abort();
@@ -205,6 +245,7 @@ export class WorkerRuntime {
 
   // --- provider queries -----------------------------------------------------
 
+  /** A failed probe leaves capabilities unknown; it cannot rule them out. */
   private async onProviderStatus(
     requestId: string,
     providerId: string,
@@ -250,6 +291,7 @@ export class WorkerRuntime {
     });
   }
 
+  /** Missing listing support yields an empty list; a failed query adds an error. */
   private async onProviderModels(
     requestId: string,
     providerId: string,
@@ -312,6 +354,7 @@ export class WorkerRuntime {
 
   // --- generation -----------------------------------------------------------
 
+  /** Register before preflight so even early failures share terminal cleanup. */
   private async onGenerationStart(
     message: GenerationStartMessage,
   ): Promise<void> {
@@ -369,9 +412,9 @@ export class WorkerRuntime {
   }
 
   /**
-   * Bounded, provider-neutral reasoning/tool loop. Never recurses and never
-   * replays side-effecting calls; every iteration is capped and every tool
-   * call is authorised and executed by the main-process broker.
+   * Each step spends one provider turn, including the final answer. A turn
+   * may propose several calls, so the call budgets span all steps and are
+   * tracked independently of the step limit.
    */
   private async runToolLoop(
     requestId: string,
@@ -424,6 +467,8 @@ export class WorkerRuntime {
         return;
       }
 
+      // Record the proposals before their replies so the next turn can
+      // match each tool message to the assistant's original toolCallId.
       messages.push({
         role: 'assistant',
         content: outcome.assistantContent ?? '',
@@ -548,6 +593,8 @@ export class WorkerRuntime {
         return false;
       }
 
+      // Count proposals, including calls rejected locally. Once the total
+      // budget is exceeded the whole generation fails.
       budget.totalCalls += 1;
       if (budget.totalCalls > policy.maxToolCalls) {
         this.emitFailure(
@@ -567,6 +614,8 @@ export class WorkerRuntime {
         toolCalls: [call],
       });
 
+      // A per-tool limit is recoverable: the model can use another tool
+      // or answer directly after seeing the synthetic error result.
       const result =
         callsOfThisTool > policy.maxCallsPerTool
           ? perToolBudgetExhaustedResult(call)
@@ -624,6 +673,9 @@ export class WorkerRuntime {
         return;
       }
 
+      // Register before sending because an in-memory broker can reply
+      // synchronously. Whichever arrives first (abort or reply) removes
+      // the pending entry, so the other cannot settle the wait again.
       const onAbort = () => {
         if (state.pendingTool.delete(toolCallId)) {
           resolve(cancelledResult);
@@ -635,6 +687,8 @@ export class WorkerRuntime {
       });
       signal.addEventListener('abort', onAbort, { once: true });
 
+      // Broker requests share the generation's ordering even though they
+      // travel in a different envelope from generation events.
       state.seq += 1;
       this.send({
         protocolVersion: INFERENCE_PROTOCOL_VERSION,
@@ -694,6 +748,8 @@ export class WorkerRuntime {
       return;
     }
 
+    // Mark terminal before calling the transport: synchronous callbacks
+    // must already see the run as closed while the event is being sent.
     state.terminal = true;
     this.emit(requestId, state, payload);
     this.active.delete(requestId);
@@ -712,7 +768,11 @@ export class WorkerRuntime {
   }
 }
 
-/** Check structured output against the requested JSON schema, if any. */
+/**
+ * Providers may return JSON as text or as a decoded value. Distinguish
+ * unparseable text (`INVALID_RESPONSE`) from a valid JSON value that fails
+ * the requested schema (`INVALID_SCHEMA`). Text mode passes through unchanged.
+ */
 function validateOutput(
   output: string | JsonValue,
   responseFormat: ResponseFormat,

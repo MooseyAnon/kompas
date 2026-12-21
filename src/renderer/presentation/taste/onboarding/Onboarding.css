@@ -65,21 +65,27 @@
   letter-spacing: -2.8px;
 }
 
+/* Kopi's speech bubbles share one voice with "Make it work for you":
+   soft white, slate mono text, a chunky offset shadow. */
 .taste-ob-bubble {
   position: absolute;
   z-index: 4;
   box-sizing: border-box;
-  padding: 14px 20px;
-  border-radius: 26px 26px 26px 8px;
-  background: #fbf8ef;
-  box-shadow: 0 8px 22px #42679b1f;
-  color: var(--ob-text);
-  font: 600 16.4px/21.3px var(--taste-font);
+  padding: 12px 16px;
+  border: 2px solid #ffffff;
+  border-radius: 16px 16px 16px 6px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  color: #33406a;
+  font:
+    400 15px/20px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
   animation: taste-ob-bubble-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.3s both;
 }
 
 .taste-ob-bubble[data-tail='right'] {
-  border-radius: 26px 26px 8px 26px;
+  border-radius: 16px 16px 6px 16px;
 }
 
 /* The tail, so each bubble comes from Kopi: down-left, down-right, or
@@ -91,7 +97,7 @@
   bottom: -17px;
   width: 30px;
   height: 20px;
-  background: #fbf8ef;
+  background: #ffffffe6;
   clip-path: polygon(0 0, 100% 0, 8% 100%);
 }
 
@@ -102,7 +108,7 @@
 }
 
 .taste-ob-bubble[data-tail='side'] {
-  border-radius: 8px 26px 26px 26px;
+  border-radius: 6px 16px 16px 16px;
 }
 
 .taste-ob-bubble[data-tail='side']::after {

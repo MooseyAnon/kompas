@@ -1,5 +1,5 @@
 import { FileText } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   OpportunityDetail,
   OpportunitySummary,
@@ -29,28 +29,26 @@ const FLICK_SPEED = 0.45;
 const FLICK_DISTANCE = 24;
 /** Movement before a press on the card becomes a drag (not a click). */
 const DRAG_SLOP = 6;
-/** How long the card takes to fly off before the next one arrives. */
-const FLY_OFF_MS = 320;
-/** Going back, the card slides right onto the stack behind. */
-const BACK_DISTANCE = 140;
-/** A passed card only slides out left, then tucks in behind. */
-const TUCK_DISTANCE = 520;
+/** How long the row takes to slide one card along. */
+const FLY_OFF_MS = 460;
 /** How long "Generating" shows before the card is filed away. */
 const GENERATING_MS = 2200;
 /** How long the card takes to shrink into the folder. */
 const FILING_MS = 800;
 
-/** Passed cards peek out on the left, a step further each. */
-const MAX_PASSED = 6;
-const PASSED_STEP = 42;
-
-/** Cards waiting behind the current one: each a step right and down. */
-const MAX_WAITING = 8;
-/** How far right the whole stack reaches, in design pixels. */
-const WAITING_SPREAD = 520;
-const WAITING_DROP = 12;
-/** Each card further back tilts a little more, fanning out. */
-const WAITING_TILT = 1.6;
+/**
+ * The deck is a cover flow: the current card flat in the middle, the
+ * roles either side turned away in perspective. One step along the row
+ * is FLOW_STEP design pixels, so a dragged card follows the pointer.
+ */
+const FLOW_STEP = 900;
+/** Cards beyond the first neighbour bunch up, this much apart. */
+const FLOW_FAR_STEP = 380;
+const FLOW_ANGLE = 62;
+const FLOW_DEPTH = 640;
+const FLOW_FAR_DEPTH = 180;
+/** Roles shown either side of the current one. */
+const FLOW_SIDE = 2;
 
 /** Two stars that twinkle in turn while a CV is generating. */
 function Sparkles() {
@@ -81,17 +79,40 @@ function CompanyMark({ name }: { name: string | null }) {
   );
 }
 
-/** The card at rest, leaning slightly, with `drift` px of drag. */
-const restingTransform = (drift: number) =>
-  `translateX(${drift}px) rotate(${-1.16 + drift / 60}deg)`;
-const SETTLE = `transform ${FLY_OFF_MS}ms cubic-bezier(0.45, 0, 0.3, 1), opacity ${FLY_OFF_MS}ms ease-in`;
+/** Where a card sits at `place` steps from the middle (fractions too). */
+function coverflow(place: number) {
+  const reach = Math.min(Math.abs(place), FLOW_SIDE + 1);
+  const side = Math.sign(place);
+  const near = Math.min(reach, 1);
+  const far = Math.max(reach - 1, 0);
+  const x = side * (near * FLOW_STEP + far * FLOW_FAR_STEP);
+  const z = -(near * FLOW_DEPTH + far * FLOW_FAR_DEPTH);
+  return {
+    transform: `translate3d(${x.toFixed(1)}px, 0, ${z.toFixed(1)}px) rotateY(${(
+      -side *
+      near *
+      FLOW_ANGLE
+    ).toFixed(2)}deg)`,
+    // Further cards fade back, and the ones past the row fade out.
+    opacity: String(
+      reach > FLOW_SIDE
+        ? Math.max(0, (FLOW_SIDE + 1 - reach) * 0.55)
+        : 1 - far * 0.45,
+    ),
+    zIndex: String(10 - Math.round(reach * 3)),
+  };
+}
+
+/** Sliding along: smooth out, settling softly. */
+const SETTLE = `transform ${FLY_OFF_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${FLY_OFF_MS}ms ease-out`;
 
 /**
  * Dragging moves the card directly (once a frame), without re-rendering
  * the deck: only letting go updates React.
  */
 function useSwipe(
-  card: React.RefObject<HTMLDivElement | null>,
+  /** Puts every card in the row at `shift` steps along (with motion). */
+  layout: (shift: number, animate: boolean) => void,
   stamp: React.RefObject<HTMLSpanElement | null>,
   onSwipe: (direction: Direction) => void,
   disabled: boolean,
@@ -113,10 +134,12 @@ function useSwipe(
   const frame = useRef(0);
 
   const paint = (offset: number) => {
-    const element = card.current;
-    if (!element) return;
-    element.style.transition = 'none';
-    element.style.transform = restingTransform(offset);
+    // The row follows the pointer; it stops short where there's nothing.
+    const shift = Math.max(
+      -1.15,
+      Math.min(canGoBack ? 1.15 : 0.2, offset / FLOW_STEP),
+    );
+    layout(shift, false);
     // While dragging, a stamp says what letting go will do.
     const pull = Math.max(
       -1,
@@ -132,11 +155,7 @@ function useSwipe(
 
   const settle = () => {
     window.cancelAnimationFrame(frame.current);
-    const element = card.current;
-    if (element) {
-      element.style.transition = SETTLE;
-      element.style.transform = restingTransform(0);
-    }
+    layout(0, true);
     if (stamp.current) stamp.current.style.opacity = '0';
   };
 
@@ -155,8 +174,8 @@ function useSwipe(
       stamp.current.dataset.kind = direction === 'back' ? 'back' : 'next';
       stamp.current.textContent = direction === 'back' ? '↩ BACK' : 'NEXT →';
     }
-    // React takes the card from here (the fly-off transform).
-    if (card.current) card.current.style.transition = SETTLE;
+    // The whole row slides one card along, then the deck moves on.
+    layout(direction === 'next' ? -1 : 1, true);
     flying.current = true;
     setLeaving(direction);
     window.setTimeout(() => {
@@ -241,13 +260,42 @@ function useSwipe(
   return { leaving, fling, handlers };
 }
 
+/** A role either side of the current one: just enough to recognise it. */
+function Peek({ role }: { role: OpportunitySummary | null }) {
+  return (
+    <div className="taste-role-card taste-peek" aria-hidden="true">
+      <div className="taste-role-glass" />
+      {role ? (
+        <div className="taste-peek-body">
+          <CompanyMark name={role.company} />
+          <p className="taste-peek-title">{role.title}</p>
+          {role.location && (
+            <span className="taste-peek-place">{role.location}</span>
+          )}
+        </div>
+      ) : (
+        <div className="taste-peek-body taste-peek-end">
+          <p className="taste-peek-title">That’s all for now ✨</p>
+        </div>
+      )}
+      <span className="taste-peek-label">
+        {role ? (role.company ?? role.title) : 'All caught up'}
+      </span>
+    </div>
+  );
+}
+
 /**
- * One role at a time, like flicking through a pile: drag the card left
- * (or press →) for the next role, which passes on this one unless it's
- * bookmarked; drag right (or press ←) to bring the last one back.
+ * The roles as a cover flow: the current one flat in the middle, the ones
+ * either side turned away. Drag the row left (or press →) for the next
+ * role, which passes on this one unless it's bookmarked; drag right (or
+ * press ←) to bring the last one back. Each card keeps its element as it
+ * slides, so the row moves smoothly from place to place.
  */
 export function RoleDeck({
   current,
+  previous = [],
+  upcoming = [],
   detail,
   remaining,
   failure,
@@ -257,7 +305,6 @@ export function RoleDeck({
   onSwipe,
   onSkillLearned,
   canGoBack,
-  arrival = 'front',
   onToggleSaved,
   onGenerateCv,
   filedCount,
@@ -267,12 +314,15 @@ export function RoleDeck({
   aside,
   onRetry,
   onSkip,
-  doneCount,
   revealing = false,
   onOpenSearch,
   overlay,
 }: {
   current: OpportunitySummary;
+  /** Roles before this one, oldest first (shown on the left). */
+  previous?: OpportunitySummary[];
+  /** Roles still to come, next first (shown on the right). */
+  upcoming?: OpportunitySummary[];
   detail: OpportunityDetail | null;
   remaining: number;
   failure: string | null;
@@ -285,8 +335,6 @@ export function RoleDeck({
   /** You told the companion about a skill: re-score (and re-tailor). */
   onSkillLearned: () => void;
   canGoBack: boolean;
-  /** Came back off the pile on the left, rather than up from the stack. */
-  arrival?: 'front' | 'back';
   onToggleSaved: () => void;
   onGenerateCv: () => void;
   filedCount: number;
@@ -299,8 +347,6 @@ export function RoleDeck({
   aside?: React.ReactNode;
   onRetry: () => void;
   onSkip: () => void;
-  /** Roles already swiped this deck (passed or saved): the pile on the left. */
-  doneCount: number;
   /** Arriving from "Click to reveal": the cover card swipes away first. */
   revealing?: boolean;
   /** Opens the search window; while it's open (`overlay`), keys are its. */
@@ -316,8 +362,53 @@ export function RoleDeck({
   const [cv, setCv] = useState<'idle' | 'generating' | 'filing'>('idle');
   const slot = useRef<HTMLDivElement>(null);
   const stamp = useRef<HTMLSpanElement>(null);
+
+  // The row: every card shown, by its place from the middle.
+  const row: { key: string; place: number; role: OpportunitySummary | null }[] =
+    [
+      ...previous.slice(-FLOW_SIDE).map((role, index, list) => ({
+        key: role.opportunityId,
+        place: index - list.length,
+        role,
+      })),
+      { key: current.opportunityId, place: 0, role: current },
+      ...upcoming.slice(0, FLOW_SIDE).map((role, index) => ({
+        key: role.opportunityId,
+        place: index + 1,
+        role,
+      })),
+    ];
+  // Near the end, the row finishes with "All caught up".
+  if (remaining < FLOW_SIDE)
+    row.push({ key: 'end', place: remaining + 1, role: null });
+  const cards = useRef(new Map<string, HTMLDivElement>());
+  const placeOf = useRef(new Map<string, number>());
+  placeOf.current = new Map(row.map((item) => [item.key, item.place]));
+
+  const layout = (shift: number, animate: boolean) => {
+    for (const [key, element] of cards.current) {
+      const place = placeOf.current.get(key);
+      if (place === undefined) continue;
+      const spot = coverflow(place + shift);
+      element.style.transition = animate ? SETTLE : 'none';
+      element.style.transform = spot.transform;
+      element.style.opacity = spot.opacity;
+      element.style.zIndex = spot.zIndex;
+    }
+  };
+
   // Swiping works as soon as the card shows, even before its details load.
-  const swipe = useSwipe(slot, stamp, onSwipe, cv !== 'idle', canGoBack);
+  const swipe = useSwipe(layout, stamp, onSwipe, cv !== 'idle', canGoBack);
+
+  // A new role in the middle: put the row back to rest (no motion; the
+  // slide already happened), and start this role fresh.
+  useLayoutEffect(() => {
+    layout(0, false);
+    setFullRole(false);
+    setCv('idle');
+    setGenie({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current.opportunityId]);
   const folderImage = useRef<HTMLImageElement>(null);
   const [genie, setGenie] = useState<React.CSSProperties>({});
 
@@ -383,12 +474,6 @@ export function RoleDeck({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [overlay, fullRole, swipe, hint, cv]);
 
-  // One glass card behind for each role still to come, spread to the right.
-  // The roles still to come, plus the card that always ends the pile
-  // ("All caught up", or new roles to reveal).
-  const waitingCount = Math.min(remaining + 1, MAX_WAITING);
-  const waitingStep = Math.min(90, WAITING_SPREAD / Math.max(waitingCount, 1));
-
   const actionRail = (
     <div className="taste-action-rail">
       <button
@@ -435,29 +520,6 @@ export function RoleDeck({
     </div>
   );
 
-  // Next: the card swings left onto the pile. Back: it slides right, back
-  // onto the stack, for the last one to come off the pile.
-  const drift = swipe.leaving
-    ? swipe.leaving === 'back'
-      ? BACK_DISTANCE
-      : -TUCK_DISTANCE
-    : 0;
-  const passedShown = Math.min(doneCount, MAX_PASSED);
-  // Passing swings the card out to the left and shrinks it, ready to tuck
-  // in behind; saving flings it off to the right.
-  const tucking = swipe.leaving === 'next';
-  const returning = swipe.leaving === 'back';
-  const cardStyle = {
-    ...genie,
-    transform: tucking
-      ? `translateX(${drift}px) rotate(-10deg) scale(0.92)`
-      : returning
-        ? `translate(${drift}px, 28px) rotate(3deg) scale(0.94)`
-        : restingTransform(drift),
-    opacity: returning ? 0 : 1,
-    transition: SETTLE,
-  };
-
   return (
     <Stage
       label="Job discovery"
@@ -492,7 +554,10 @@ export function RoleDeck({
         delay={1.5}
       />
 
-      <header className="taste-role-header">
+      <header
+        className="taste-role-header"
+        key={`header-${current.opportunityId}`}
+      >
         <CompanyMark name={current.company} />
         <h1 className="taste-role-title">{current.title}</h1>
         <p className="taste-swipe-how">
@@ -519,81 +584,82 @@ export function RoleDeck({
             <span>Click to reveal</span>
           </div>
         )}
-        {Array.from(
-          { length: waitingCount },
-          (_, index) => waitingCount - index,
-        ).map((depth) => (
-          <div
-            key={depth}
-            className="taste-waiting-card"
-            aria-hidden="true"
-            style={{
-              animationDelay: revealing
-                ? `${0.08 * (waitingCount - depth)}s`
-                : undefined,
-              translate: `${depth * waitingStep}px ${depth * WAITING_DROP}px`,
-              rotate: `${-1.16 + depth * WAITING_TILT}deg`,
-              opacity: 1 - (depth / (waitingCount + 1)) * 0.6,
-            }}
-          />
-        ))}
-
-        {Array.from(
-          { length: passedShown },
-          (_, index) => passedShown - index,
-        ).map((depth) => (
-          <div
-            key={doneCount - depth}
-            className="taste-waiting-card taste-passed-card"
-            aria-hidden="true"
-            style={{
-              translate: `${-depth * PASSED_STEP}px ${depth * WAITING_DROP}px`,
-              rotate: `${-1.16 - depth * WAITING_TILT}deg`,
-              opacity: 1 - (depth / (passedShown + 1)) * 0.6,
-            }}
-          />
-        ))}
-
-        <div
-          ref={slot}
-          className="taste-card-slot"
-          data-demo={hint && card ? 'swipe' : undefined}
-          data-arrival={arrival}
-          data-cv={cv}
-          style={cardStyle}
-          data-testid="taste-role-card"
-          {...swipe.handlers}
-        >
-          <span
-            ref={stamp}
-            className="taste-swipe-stamp"
-            data-kind="next"
-            aria-hidden="true"
-            style={{ opacity: 0 }}
-          />
-          {card ? (
-            <RoleCardView card={card} />
-          ) : failure ? (
-            <div className="taste-role-card taste-role-loading" role="alert">
-              <div className="taste-role-glass" aria-hidden="true" />
-              <p>This role couldn’t be opened.</p>
-              <small>{failure}</small>
-              <div className="taste-role-loading-actions">
-                <button type="button" onClick={onRetry}>
-                  Try again
-                </button>
-                <button type="button" onClick={onSkip}>
-                  Skip it
-                </button>
+        {row.map(({ key, place, role }) => {
+          const spot = coverflow(place);
+          const style = {
+            transform: spot.transform,
+            opacity: Number(spot.opacity),
+            zIndex: Number(spot.zIndex),
+            transition: SETTLE,
+          };
+          const keep = (element: HTMLDivElement | null) => {
+            if (element) cards.current.set(key, element);
+            else cards.current.delete(key);
+          };
+          if (place !== 0)
+            return (
+              <div
+                key={key}
+                ref={keep}
+                className="taste-flow-card"
+                data-place={place}
+                style={style}
+              >
+                <Peek role={role} />
               </div>
+            );
+          return (
+            <div
+              key={key}
+              ref={(element) => {
+                keep(element);
+                slot.current = element;
+              }}
+              className="taste-flow-card taste-card-slot"
+              data-demo={hint && card ? 'swipe' : undefined}
+              data-cv={cv}
+              style={{ ...style, ...genie }}
+              data-testid="taste-role-card"
+              {...swipe.handlers}
+            >
+              <span
+                ref={stamp}
+                className="taste-swipe-stamp"
+                data-kind="next"
+                aria-hidden="true"
+                style={{ opacity: 0 }}
+              />
+              {card ? (
+                <RoleCardView key={detail?.opportunityId} card={card} />
+              ) : failure ? (
+                <div
+                  className="taste-role-card taste-role-loading"
+                  role="alert"
+                >
+                  <div className="taste-role-glass" aria-hidden="true" />
+                  <p>This role couldn’t be opened.</p>
+                  <small>{failure}</small>
+                  <div className="taste-role-loading-actions">
+                    <button type="button" onClick={onRetry}>
+                      Try again
+                    </button>
+                    <button type="button" onClick={onSkip}>
+                      Skip it
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className="taste-role-card taste-role-loading"
+                  role="status"
+                >
+                  <div className="taste-role-glass" aria-hidden="true" />
+                  <p>Reading this role…</p>
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="taste-role-card taste-role-loading" role="status">
-              <div className="taste-role-glass" aria-hidden="true" />
-              <p>Reading this role…</p>
-            </div>
-          )}
-        </div>
+          );
+        })}
       </div>
 
       {notice && (
@@ -609,6 +675,7 @@ export function RoleDeck({
       )}
       {missing.length > 0 && !overlay && !fullRole && !quietChat && (
         <SkillChat
+          key={`chat-${current.opportunityId}`}
           skills={missing}
           roleTitle={detail?.title ?? null}
           onLearned={() => onSkillLearned()}

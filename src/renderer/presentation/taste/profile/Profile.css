@@ -205,11 +205,15 @@
   left: 104px;
   top: -64px;
   padding: 10px 16px;
-  border-radius: 22px 22px 22px 6px;
-  background: #fbf8ef;
-  box-shadow: 0 8px 18px #42679b33;
-  color: #19283e;
-  font: 400 24px var(--pixel);
+  border: 2px solid #ffffff;
+  border-radius: 16px 16px 16px 6px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  color: #33406a;
+  font:
+    400 20px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
   white-space: nowrap;
   opacity: 0;
   translate: -10px 10px;

@@ -270,6 +270,12 @@ describe('Taste job discovery', () => {
     expect(container.textContent).not.toContain('We’ve picked');
 
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
+    // A cover flow: the next role waits on the right, turned away, and
+    // the row ends with "All caught up".
+    expect(container.querySelector('[data-place="1"]')?.textContent).toContain(
+      'Design Intern 1',
+    );
+    expect(container.textContent).toContain('All caught up');
     expect(container.textContent).toContain('Swipe left');
     expect(container.textContent).toContain('88% match');
     expect(container.textContent).toContain('£26k');
@@ -283,12 +289,13 @@ describe('Taste job discovery', () => {
     expect(container.querySelector('.taste-swipe-how')?.textContent).toContain(
       'Swipe left for the next role',
     );
-    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
+    // The role passed slides to the left of the row.
+    expect(container.querySelectorAll('[data-place="-1"]')).toHaveLength(1);
 
     // ← (or dragging right) brings it back and takes back the pass.
     await press('ArrowLeft');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
-    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-place="-1"]')).toHaveLength(0);
     await press('ArrowLeft');
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 2');
 
@@ -314,7 +321,7 @@ describe('Taste job discovery', () => {
       container.querySelector('.taste-match')?.hasAttribute('data-low'),
     ).toBe(false);
     await press('ArrowRight');
-    expect(container.querySelectorAll('.taste-passed-card')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-place="-1"]')).toHaveLength(1);
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 5');
     await press('ArrowRight');
     expect(

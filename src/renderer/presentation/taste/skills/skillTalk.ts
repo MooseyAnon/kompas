@@ -1,5 +1,6 @@
 import {
   audioSttJobsGet,
+  audioSttProvidersList,
   audioSttJobsStart,
   audioSttTranscriptsGet,
   createExperience,
@@ -128,6 +129,18 @@ export async function saveStory(skill: string, story: string): Promise<void> {
 
 const POLL_MS = 1000;
 const MAX_WAIT_MS = 120_000;
+
+/**
+ * Whether this computer can turn speech into text yet (the transcription
+ * engine and its model are installed).
+ */
+export async function voiceReady(): Promise<boolean> {
+  try {
+    return (await audioSttProvidersList()).some((provider) => provider.ready);
+  } catch {
+    return false;
+  }
+}
 
 /** Turns a finished voice recording into text with the transcription engine. */
 export async function transcribe(recordingId: string): Promise<string> {

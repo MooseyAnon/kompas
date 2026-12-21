@@ -14,6 +14,7 @@ import {
   saveStory,
   transcribe,
   unasked,
+  voiceReady,
   type Confidence,
 } from './skillTalk';
 import './SkillChat.css';
@@ -71,6 +72,8 @@ export function SkillChat({
   const [lines, setLines] = useState<SkillQuestion | null>(null);
   const [thinking, setThinking] = useState(false);
   const recorder = useRef<MicrophoneRecorder | null>(null);
+  // Why voice didn't work this time, said kindly above the text box.
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   // On her way out: she shrinks, hops into a hole and it closes after her.
   const [leaving, setLeaving] = useState<'gone' | 'later' | null>(null);
   const goAway = (where: 'gone' | 'later') => setLeaving(where);
@@ -171,9 +174,31 @@ export function SkillChat({
     }
   };
 
+  // Voice didn't work: say why, and let them type instead.
+  const typeInstead = (
+    skill: string,
+    confidence: Confidence | undefined,
+    note: string,
+  ) => {
+    recorder.current = null;
+    setVoiceNote(note);
+    setStep({ kind: 'typing', skill, confidence });
+  };
+
   const startRecording = async (skill: string, confidence?: Confidence) => {
+    setVoiceNote(null);
+    if (!(await voiceReady())) {
+      setDraft('');
+      typeInstead(
+        skill,
+        confidence,
+        'Voice needs a quick setup on this computer first 🎙️ Type it for now?',
+      );
+      return;
+    }
     const next = new MicrophoneRecorder({
-      onError: () => setStep({ kind: 'typing', skill, confidence }),
+      onError: () =>
+        typeInstead(skill, confidence, 'Lost the mic there 😅 Type it?'),
     });
     recorder.current = next;
     try {
@@ -181,7 +206,11 @@ export function SkillChat({
       setStep({ kind: 'recording', skill, confidence });
     } catch {
       setDraft('');
-      setStep({ kind: 'typing', skill, confidence });
+      typeInstead(
+        skill,
+        confidence,
+        'I can’t hear you: is the mic allowed for Kompas? Type it for now?',
+      );
     }
   };
 
@@ -189,13 +218,21 @@ export function SkillChat({
     const current = recorder.current;
     if (!current) return;
     setStep({ kind: 'transcribing', skill, confidence });
+    let heard = '';
     try {
       const recording = await current.stop();
-      setDraft(await transcribe(recording.id));
+      heard = await transcribe(recording.id);
     } catch {
-      setDraft('');
+      heard = '';
     }
     recorder.current = null;
+    setDraft(heard);
+    // What she heard lands in the box to check and send.
+    setVoiceNote(
+      heard
+        ? 'Here’s what I heard, fix anything then send ✨'
+        : 'I couldn’t catch that 😅 Try again or type it',
+    );
     setStep({ kind: 'typing', skill, confidence });
   };
 
@@ -240,10 +277,11 @@ export function SkillChat({
               )
             }
           >
-            {isSkillName(step.skill) ? 'Yep' : 'Yep, that’s me'}
+            👍 {isSkillName(step.skill) ? 'Yep' : 'Yep, that’s me'}
           </button>
           <button
             type="button"
+            data-soft
             onClick={() => {
               remember(step.skill, { heard: false });
               setStep({
@@ -253,7 +291,7 @@ export function SkillChat({
               });
             }}
           >
-            {isSkillName(step.skill) ? 'Nope' : 'Not really'}
+            🙅 {isSkillName(step.skill) ? 'Nope' : 'Not really'}
           </button>
         </div>
       </>
@@ -299,7 +337,11 @@ export function SkillChat({
           </button>
           <button
             type="button"
-            onClick={() => setStep({ kind: 'typing', skill, confidence })}
+            data-soft
+            onClick={() => {
+              setVoiceNote(null);
+              setStep({ kind: 'typing', skill, confidence });
+            }}
           >
             <Keyboard aria-hidden="true" /> Type it
           </button>
@@ -342,6 +384,7 @@ export function SkillChat({
         }}
       >
         <p className="taste-chat-question">{question(skill)}</p>
+        {voiceNote && <p className="taste-chat-note">{voiceNote}</p>}
         <textarea
           aria-label={`Your experience with ${skill}`}
           value={draft}
@@ -356,8 +399,12 @@ export function SkillChat({
           <button
             type="button"
             className="taste-chat-back"
+            data-soft
             aria-label="Back: say it out loud instead"
-            onClick={() => setStep({ kind: 'tell', skill, confidence })}
+            onClick={() => {
+              setVoiceNote(null);
+              setStep({ kind: 'tell', skill, confidence });
+            }}
           >
             <ArrowLeft aria-hidden="true" />
             <Mic aria-hidden="true" />

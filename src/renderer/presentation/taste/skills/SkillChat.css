@@ -26,33 +26,45 @@
   animation: taste-find-bob 3s ease-in-out infinite;
 }
 
+/* Same voice as "Make it work for you": soft white, slate mono text, a
+   chunky offset shadow, and a tail pointing down at her. */
 .taste-chat-bubble {
+  --mono: 'Taste Space Mono', ui-monospace, monospace;
   position: relative;
-  width: 330px;
-  margin-bottom: 130px;
-  padding: 18px 20px 16px;
-  border: 3px solid #ffffff;
-  border-radius: 22px 22px 6px 22px;
-  background: #ffffffeb;
-  box-shadow:
-    5px 5px 0 #0565f733,
-    0 16px 30px #1d3b6426;
-  font: 500 20px/1.35 var(--taste-font);
-  color: var(--taste-ink, #09090b);
+  width: 350px;
+  margin-bottom: 132px;
+  padding: 16px 18px 16px;
+  border: 2px solid #ffffff;
+  border-radius: 16px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  font: 400 18px/1.35 var(--mono);
+  color: #33406a;
+}
+
+.taste-chat-bubble::after {
+  content: '';
+  position: absolute;
+  right: 22px;
+  bottom: -13px;
+  border: 13px solid transparent;
+  border-top-color: #ffffffe6;
+  border-bottom: 0;
 }
 
 .taste-chat-bubble p {
-  margin: 0 28px 12px 0;
-  font-weight: 600;
+  margin: 0 30px 14px 0;
+  font-weight: 400;
 }
 
 .taste-chat-bubble q {
   display: block;
-  margin: -4px 0 12px;
+  margin: -4px 0 14px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-left: 3px solid #0565f7;
+  border-radius: 4px 10px 10px 4px;
   background: #eef4ff;
-  font: 500 17px/1.35 var(--taste-font);
+  font: 400 15px/1.35 var(--mono);
   color: #33406a;
 }
 
@@ -87,38 +99,54 @@
   flex-direction: column;
 }
 
+/* Answers are your side of the chat: little blue reply bubbles (tail on
+   the other side to hers) rather than buttons. */
 .taste-chat-choices button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 44px;
-  padding: 8px 18px;
-  border: 2px solid #ffffff;
-  border-radius: 999px;
-  background: linear-gradient(#3d8bff, #0565f7);
-  box-shadow: inset 0 2px 3px #ffffff66;
-  font: 600 18px var(--taste-font);
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 14px 14px 14px 4px;
+  background: #0565f7;
+  box-shadow: 3px 3px 0 #0565f72e;
+  font: 400 17px var(--mono);
   color: white;
   cursor: pointer;
+  transition:
+    translate 0.15s cubic-bezier(0.3, 1.6, 0.5, 1),
+    box-shadow 0.15s,
+    background 0.15s;
 }
 
-.taste-chat-choices button + button:not(.taste-chat-stack button) {
-  background: linear-gradient(#ffffff, #e6eefc);
-  color: #023584;
+.taste-chat-choices button:hover:not(:disabled) {
+  translate: 0 -2px;
+  box-shadow: 4px 5px 0 #0565f73d;
+}
+
+.taste-chat-choices button:active:not(:disabled) {
+  translate: 0 1px;
+  box-shadow: 1px 1px 0 #0565f72e;
+}
+
+/* The gentler answer ("Nope", "Not really"): an outlined reply. */
+.taste-chat-choices button[data-soft] {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 2px #0565f7,
+    3px 3px 0 #0565f72e;
+  color: #0565f7;
 }
 
 .taste-chat-stack button {
   justify-content: flex-start;
-  border-radius: 14px;
-  background: linear-gradient(#ffffff, #eef4ff);
-  color: #023584;
   text-align: left;
 }
 
-.taste-chat-stack button:hover {
-  background: linear-gradient(#3d8bff, #0565f7);
-  color: white;
+.taste-chat-stack button:nth-child(even) {
+  background: #2f7cf9;
 }
 
 .taste-chat-choices button:disabled {
@@ -137,7 +165,7 @@
   border: 0;
   border-bottom: 2px solid currentColor;
   background: none;
-  font: 500 16px var(--taste-font);
+  font: 400 15px var(--mono);
   color: #5a6485;
   cursor: pointer;
 }
@@ -230,16 +258,13 @@
 
 /* Typing: back to the choice, to say it out loud instead. */
 .taste-chat-choices .taste-chat-back {
-  padding: 8px 14px;
+  flex: none;
+  padding: 8px 12px;
   gap: 2px;
-  background: linear-gradient(#ffffff, #e6eefc);
-  color: #023584;
 }
 
 .taste-chat-choices .taste-chat-back + button {
   flex: 1;
-  background: linear-gradient(#3d8bff, #0565f7);
-  color: white;
 }
 
 .taste-chat-back svg:first-child {
@@ -361,4 +386,18 @@
   .taste-chat[data-leaving] .taste-chat-hole {
     animation: none;
   }
+}
+
+/* Why voice didn't work (or "here's what I heard"), above the box. */
+.taste-chat-bubble .taste-chat-note {
+  margin: -6px 0 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff6d6;
+  font-size: 14px;
+  color: #6b4b00;
+}
+
+.taste-chat-bubble textarea {
+  font-family: var(--mono);
 }

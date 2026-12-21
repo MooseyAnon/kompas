@@ -204,8 +204,9 @@ export function JobDiscovery({
 
   return (
     <RoleDeck
-      key={deck.current.opportunityId}
       current={deck.current}
+      previous={deck.previous}
+      upcoming={deck.upcoming}
       detail={deck.detail}
       remaining={deck.total - deck.position - 1}
       failure={deck.failure}
@@ -224,7 +225,6 @@ export function JobDiscovery({
           void cvs.start(role.opportunityId).catch(() => undefined);
       }}
       canGoBack={deck.position > 0}
-      arrival={deck.arrival}
       onToggleSaved={() => void deck.toggleSaved()}
       onGenerateCv={generateCv}
       filedCount={cvs.items.length}
@@ -232,7 +232,6 @@ export function JobDiscovery({
       onOpenFolder={() => setFolderOpen(true)}
       quietChat={Boolean(followUp)}
       aside={followUpChat}
-      doneCount={deck.position}
       onOpenSearch={() => setFinding(true)}
       overlay={overlay}
       revealing={revealing && deck.position === 0}

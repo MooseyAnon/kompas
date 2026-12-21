@@ -281,6 +281,7 @@ export function useDiscoveryDeck() {
     detail,
     failure,
     saved,
+    previous: state.roles.slice(Math.max(0, state.index - 2), state.index),
     upcoming: state.roles.slice(state.index + 1, state.index + 4),
     busy,
     notice,

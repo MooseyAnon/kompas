@@ -232,8 +232,7 @@ function checkScalar(
   schema: ScalarSchema,
   walk: Walk,
 ): NodeCheck {
-  // A nullable string whose value is non-null is validated as a string.
-  const type = Array.isArray(schema.type) ? 'string' : schema.type;
+  const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
   if (!matchesScalarType(value, type)) {
     return 'wrong scalar type';
   }

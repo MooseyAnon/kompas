@@ -103,32 +103,6 @@
   outline-offset: 2px;
 }
 
-.taste-menu {
-  position: absolute;
-  z-index: 30;
-  top: 18px;
-  right: 18px;
-  display: flex;
-  gap: 8px;
-}
-
-.taste-menu button {
-  border: 1.5px solid #ffffffcc;
-  border-radius: 999px;
-  padding: 8px 16px;
-  background: #ffffffa6;
-  color: var(--taste-ink);
-  font: 600 14px var(--taste-font);
-  cursor: pointer;
-  backdrop-filter: blur(10px);
-  box-shadow: 0 3px 10px #1d3b641f;
-}
-
-.taste-menu button:hover,
-.taste-menu button[aria-current='page'] {
-  background: #ffffffe6;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .taste-nav button {
     transition: none;

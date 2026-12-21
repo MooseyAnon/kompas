@@ -1,9 +1,19 @@
-import { ArrowLeft, ArrowUp, Minus, Plus, Square, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUp,
+  ExternalLink,
+  Minus,
+  Plus,
+  Square,
+  X,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   exportDocument,
+  getReviewOpportunity,
   importDocument,
   listDocuments,
+  listTailoredCvs,
   openDocument,
   removeDocument,
 } from '../../../api';
@@ -27,6 +37,45 @@ const TYPE_NAMES: Record<string, string> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
     'Word',
 };
+
+/** What a file was made for: the company, and the job ad to open. */
+type MadeFor = { company: string | null; jobUrl: string | null };
+
+/**
+ * Tailored CVs know their role: its company, and the job ad's address
+ * (the verified posting, else where it was found).
+ */
+async function loadMadeFor(): Promise<Map<string, MadeFor>> {
+  const made = new Map<string, MadeFor>();
+  const cvs = await listTailoredCvs();
+  const urls = new Map<string, string | null>();
+  await Promise.all(
+    [...new Set(cvs.map((cv) => cv.opportunityId))].map(async (id) => {
+      try {
+        const role = await getReviewOpportunity(id);
+        urls.set(
+          id,
+          role.canonicalUrl ?? role.sources[0]?.discoveredUrl ?? null,
+        );
+      } catch {
+        urls.set(id, null);
+      }
+    }),
+  );
+  for (const cv of cvs) {
+    const info = {
+      company: cv.company,
+      jobUrl: urls.get(cv.opportunityId) ?? null,
+    };
+    if (cv.pdfDocumentId) made.set(cv.pdfDocumentId, info);
+    if (cv.docxDocumentId) made.set(cv.docxDocumentId, info);
+  }
+  return made;
+}
+
+/** Only plain web addresses become links. */
+const webLink = (url: string | null) =>
+  url && /^https?:\/\//i.test(url) ? url : null;
 
 function folderOf(id: Folder) {
   return FOLDERS.find((folder) => folder.id === id) ?? FOLDERS[0];
@@ -55,8 +104,10 @@ function dateText(iso: string): string {
 
 /**
  * "Your files" as an old-school desktop file explorer, in Taste colours:
- * a folder tree of document kinds, and every file with Edit (opens it in
- * its own app) and Delete (asks first, in the window).
+ * a folder tree of document kinds, and every file with View (a PDF) or
+ * Edit (a Word file), each opening in its own app, Download, and Delete
+ * (asks first, in the window). CVs made for a role show its company and
+ * a link to the job ad.
  */
 export function FilesWindow({
   onClose,
@@ -66,6 +117,7 @@ export function FilesWindow({
   onChanged: () => void;
 }) {
   const [files, setFiles] = useState<Document[] | null>(null);
+  const [madeFor, setMadeFor] = useState<Map<string, MadeFor>>(new Map());
   const [folder, setFolder] = useState<Folder>('all');
   const [history, setHistory] = useState<Folder[]>([]);
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -84,6 +136,17 @@ export function FilesWindow({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    let current = true;
+    loadMadeFor().then(
+      (made) => current && setMadeFor(made),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -120,7 +183,7 @@ export function FilesWindow({
     }
   };
 
-  const edit = async (file: Document) => {
+  const open = async (file: Document) => {
     setStatus(null);
     try {
       await openDocument(file.id);
@@ -133,9 +196,9 @@ export function FilesWindow({
     setStatus(null);
     try {
       if (await exportDocument(file.id))
-        setStatus(`Saved a copy of ${file.originalName} ✨`);
+        setStatus(`Downloaded ${file.originalName} ✨`);
     } catch {
-      setStatus(`${file.originalName} couldn’t be saved.`);
+      setStatus(`${file.originalName} couldn’t be downloaded.`);
     }
   };
 
@@ -262,8 +325,9 @@ export function FilesWindow({
           <div className="taste-xp-list">
             <div className="taste-xp-row taste-xp-head" aria-hidden="true">
               <span>Name</span>
+              <span>Company</span>
+              <span>Job ad</span>
               <span>Type</span>
-              <span>Size</span>
               <span>Added</span>
               <span />
             </div>
@@ -277,68 +341,94 @@ export function FilesWindow({
               </p>
             ) : (
               <ul aria-label={`Files in ${current.name}`}>
-                {shown.map((file) => (
-                  <li key={file.id} className="taste-xp-row">
-                    <span className="taste-xp-name">
-                      <span
-                        className="taste-xp-icon"
-                        data-type={typeName(file.mediaType)}
-                        aria-hidden="true"
-                      >
-                        {typeName(file.mediaType) === 'Word' ? 'W' : 'PDF'}
+                {shown.map((file) => {
+                  const made = madeFor.get(file.id);
+                  const jobUrl = webLink(made?.jobUrl ?? null);
+                  // A PDF can only be looked at; a Word file can be changed.
+                  const canEdit = typeName(file.mediaType) === 'Word';
+                  return (
+                    <li key={file.id} className="taste-xp-row">
+                      <span className="taste-xp-name">
+                        <span
+                          className="taste-xp-icon"
+                          data-type={typeName(file.mediaType)}
+                          aria-hidden="true"
+                        >
+                          {typeName(file.mediaType) === 'Word' ? 'W' : 'PDF'}
+                        </span>
+                        <span title={sizeText(file.sizeBytes)}>
+                          {file.originalName}
+                        </span>
                       </span>
-                      {file.originalName}
-                    </span>
-                    <span>{typeName(file.mediaType)}</span>
-                    <span>{sizeText(file.sizeBytes)}</span>
-                    <span>{dateText(file.createdAt)}</span>
-                    <span className="taste-xp-actions">
-                      {confirming === file.id ? (
-                        <>
-                          <em>Delete for good?</em>
-                          <button
-                            type="button"
-                            className="taste-xp-danger"
-                            onClick={() => void remove(file)}
+                      <span className="taste-xp-company">
+                        {made?.company ?? '—'}
+                      </span>
+                      <span>
+                        {jobUrl ? (
+                          <a
+                            className="taste-xp-link"
+                            href={jobUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Open the job ad for ${file.originalName}`}
                           >
-                            Yes
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirming(null)}
-                          >
-                            No
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            aria-label={`Edit ${file.originalName}`}
-                            onClick={() => void edit(file)}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Save a copy of ${file.originalName}`}
-                            onClick={() => void saveCopy(file)}
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            className="taste-xp-danger"
-                            aria-label={`Delete ${file.originalName}`}
-                            onClick={() => setConfirming(file.id)}
-                          >
-                            Delete
-                          </button>
-                        </>
-                      )}
-                    </span>
-                  </li>
-                ))}
+                            Open
+                            <ExternalLink aria-hidden="true" />
+                          </a>
+                        ) : (
+                          '—'
+                        )}
+                      </span>
+                      <span>{typeName(file.mediaType)}</span>
+                      <span>{dateText(file.createdAt)}</span>
+                      <span className="taste-xp-actions">
+                        {confirming === file.id ? (
+                          <>
+                            <em>Delete for good?</em>
+                            <button
+                              type="button"
+                              className="taste-xp-danger"
+                              onClick={() => void remove(file)}
+                            >
+                              Yes
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirming(null)}
+                            >
+                              No
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={`${canEdit ? 'Edit' : 'View'} ${file.originalName}`}
+                              onClick={() => void open(file)}
+                            >
+                              {canEdit ? 'Edit' : 'View'}
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Download ${file.originalName}`}
+                              onClick={() => void saveCopy(file)}
+                            >
+                              Download
+                            </button>
+                            <button
+                              type="button"
+                              className="taste-xp-danger"
+                              aria-label={`Delete ${file.originalName}`}
+                              onClick={() => setConfirming(file.id)}
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

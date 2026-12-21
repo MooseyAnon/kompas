@@ -343,6 +343,40 @@ describe('Taste profile with nothing sent yet', () => {
           targets.push({ id: id(20), roleTitle: String(payload.roleTitle) });
           return ok({ item: target(20, String(payload.roleTitle)) });
         }
+        if (action === 'targets.update') {
+          const patch = payload.patch as { roleTitle: string };
+          targets = targets.map((item) =>
+            item.id === payload.id ? { ...item, ...patch } : item,
+          );
+          return ok({ item: target(0, patch.roleTitle) });
+        }
+        if (action === 'targets.delete') {
+          targets = targets.filter((item) => item.id !== payload.id);
+          return ok({ deleted: true });
+        }
+        if (module === 'cvs' && action === 'list')
+          return ok({
+            items: [
+              {
+                id: id(61),
+                opportunityId: id(60),
+                roleTitle: 'Product Designer',
+                company: 'Monzo',
+                status: 'ready',
+                errorCode: null,
+                pdfDocumentId: id(40),
+                docxDocumentId: null,
+                usedModel: false,
+                missing: [],
+                createdAt: created,
+                updatedAt: created,
+              },
+            ],
+          });
+        if (action === 'opportunities.get')
+          return ok({
+            item: { canonicalUrl: 'https://monzo.com/careers/1', sources: [] },
+          });
         if (action === 'skills.list') return ok({ names: skills });
         if (action === 'skills.replace') {
           skills = payload.names as string[];
@@ -457,6 +491,39 @@ describe('Taste profile with nothing sent yet', () => {
     vi.useRealTimers();
   });
 
+  it('edits the roles you’re looking for: rename, bin, and search settings', async () => {
+    targets = [
+      { id: id(21), roleTitle: 'Product Designer' },
+      { id: id(22), roleTitle: 'UX Designer' },
+    ];
+    const { Profile } =
+      await import('../src/renderer/presentation/taste/profile/Profile');
+    await act(async () => root.render(<Profile />));
+    const first = targets[0];
+    const control = (name: string) =>
+      container.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
+
+    await act(async () => control('Edit the roles you’re looking for').click());
+    const box = container.querySelector<HTMLInputElement>(
+      `input[aria-label="Rename ${first.roleTitle}"]`,
+    )!;
+    await act(async () => {
+      box.value = 'Staff Product Designer';
+      box.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+    expect(targets[0].roleTitle).toBe('Staff Product Designer');
+
+    const count = targets.length;
+    await act(async () => control(`Remove ${targets[1].roleTitle}`).click());
+    expect(targets).toHaveLength(count - 1);
+
+    await act(async () => control('Done editing').click());
+    await act(async () =>
+      control('Search settings: levels, places and more').click(),
+    );
+    expect(container.querySelector('.taste-find')).not.toBeNull();
+  });
+
   it('opens your files as a little explorer: edit opens, delete asks first', async () => {
     const { Profile } =
       await import('../src/renderer/presentation/taste/profile/Profile');
@@ -470,10 +537,22 @@ describe('Taste profile with nothing sent yet', () => {
     expect(explorer.getAttribute('aria-label')).toBe('Your files');
     expect(explorer.textContent).toContain('My CV.pdf');
     expect(explorer.textContent).toContain('Letter.docx');
+    // A CV made for a role shows its company and opens its job ad.
+    expect(explorer.textContent).toContain('Monzo');
+    const ad = explorer.querySelector<HTMLAnchorElement>(
+      '[aria-label="Open the job ad for My CV.pdf"]',
+    )!;
+    expect(ad.href).toBe('https://monzo.com/careers/1');
+    expect(ad.target).toBe('_blank');
+    expect(
+      explorer.querySelector('[aria-label="Download My CV.pdf"]'),
+    ).not.toBeNull();
 
     const button = (name: string) =>
       explorer.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
-    await act(async () => button('Edit My CV.pdf').click());
+    // A PDF can only be viewed; a Word file can be edited.
+    expect(button('Edit Letter.docx')).not.toBeNull();
+    await act(async () => button('View My CV.pdf').click());
     await act(async () =>
       Array.from(explorer.querySelectorAll('button'))
         .find((b) => b.textContent?.includes('CVs'))!
@@ -495,7 +574,7 @@ describe('Taste profile with nothing sent yet', () => {
     expect(calls).toContainEqual(['documents', 'open']);
     expect(calls).toContainEqual(['documents', 'remove']);
     expect(explorer.textContent).toContain('Binned My CV.pdf');
-    expect(explorer.querySelector('[aria-label="Edit My CV.pdf"]')).toBeNull();
+    expect(explorer.querySelector('[aria-label="View My CV.pdf"]')).toBeNull();
   });
 
   it('shows an angry face, skulls on missed days, and adds a role inline', async () => {

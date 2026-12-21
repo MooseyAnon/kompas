@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { JobDiscovery } from './discovery/JobDiscovery';
-import { TasteMenu, TasteNav } from './nav/TasteNav';
+import { TasteNav } from './nav/TasteNav';
 import { Profile } from './profile/Profile';
 import { Finale } from './onboarding/Finale';
 import { Sky } from './Sky';
@@ -68,7 +68,6 @@ export function TasteShell({
         onHome={() => setPages(['discovery'])}
         onProfile={() => open('profile')}
       />
-      <TasteMenu />
       {welcome && (
         <div className="taste-welcome">
           <Sky area="onboarding" />

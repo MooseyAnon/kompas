@@ -1,4 +1,4 @@
-import { Keyboard, Mic, Send, Square, X } from 'lucide-react';
+import { ArrowLeft, Keyboard, Mic, Send, Square, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { writeSkillQuestion, type SkillQuestion } from '../../../api';
 import { MicrophoneRecorder } from '../../../audio/capture';
@@ -27,6 +27,8 @@ const EAGER_DELAY_MS = 900;
 /** How long to wait for the local model's wording before using ours. */
 const QUESTION_WAIT_MS = 6000;
 /** After "nope", she moves straight on to the next missing skill. */
+/** How long her hop into the hole takes. */
+export const EXIT_MS = 1100;
 const MOVE_ON_MS = 1800;
 
 type Step =
@@ -69,6 +71,18 @@ export function SkillChat({
   const [lines, setLines] = useState<SkillQuestion | null>(null);
   const [thinking, setThinking] = useState(false);
   const recorder = useRef<MicrophoneRecorder | null>(null);
+  // On her way out: she shrinks, hops into a hole and it closes after her.
+  const [leaving, setLeaving] = useState<'gone' | 'later' | null>(null);
+  const goAway = (where: 'gone' | 'later') => setLeaving(where);
+
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => {
+      setStep({ kind: leaving });
+      setLeaving(null);
+    }, EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
 
@@ -77,7 +91,7 @@ export function SkillChat({
     setDraft('');
     setLines(null);
     if (!next) {
-      setStep({ kind: 'gone' });
+      goAway('gone');
       return;
     }
     setThinking(true);
@@ -107,7 +121,7 @@ export function SkillChat({
   useEffect(() => {
     if (step.kind !== 'saying') return;
     const timer = window.setTimeout(
-      () => (step.after === 'next' ? askNext() : setStep({ kind: 'later' })),
+      () => (step.after === 'next' ? askNext() : goAway('later')),
       step.after === 'next' ? MOVE_ON_MS : 4000,
     );
     return () => window.clearTimeout(timer);
@@ -191,8 +205,13 @@ export function SkillChat({
   const close = () => {
     recorder.current?.dispose();
     recorder.current = null;
-    setStep({ kind: 'gone' });
+    goAway('gone');
   };
+
+  // The question stays in view while they answer, so it's never lost.
+  const question = (skill: string) =>
+    lines?.story ??
+    `Ooh, tell me about a time you used ${isSkillName(skill) ? skill : 'it'}?`;
 
   let bubble: React.ReactNode = null;
   if (step.kind === 'saying') {
@@ -270,12 +289,7 @@ export function SkillChat({
     const { skill, confidence } = step;
     bubble = (
       <>
-        <p>
-          {lines?.story ??
-            `Ooh, tell me about a time you used ${
-              isSkillName(skill) ? skill : 'it'
-            }?`}
-        </p>
+        <p>{question(skill)}</p>
         <div className="taste-chat-choices">
           <button
             type="button"
@@ -302,6 +316,7 @@ export function SkillChat({
   } else if (step.kind === 'recording') {
     bubble = (
       <>
+        <p className="taste-chat-question">{question(step.skill)}</p>
         <p className="taste-chat-live">
           <span aria-hidden="true" /> Listening…
         </p>
@@ -326,18 +341,27 @@ export function SkillChat({
           if (draft.trim()) void learn(skill, confidence, draft);
         }}
       >
-        <p>Spill ☕</p>
+        <p className="taste-chat-question">{question(skill)}</p>
         <textarea
           aria-label={`Your experience with ${skill}`}
           value={draft}
           autoFocus
           rows={4}
           maxLength={2000}
-          placeholder="e.g. I used it to…"
+          placeholder="Spill ☕ e.g. I used it to…"
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => event.stopPropagation()}
         />
         <div className="taste-chat-choices">
+          <button
+            type="button"
+            className="taste-chat-back"
+            aria-label="Back: say it out loud instead"
+            onClick={() => setStep({ kind: 'tell', skill, confidence })}
+          >
+            <ArrowLeft aria-hidden="true" />
+            <Mic aria-hidden="true" />
+          </button>
           <button type="submit" disabled={!draft.trim()}>
             <Send aria-hidden="true" /> Send
           </button>
@@ -349,6 +373,7 @@ export function SkillChat({
   return (
     <aside
       className={`taste-chat${className ? ` ${className}` : ''}`}
+      data-leaving={leaving ? true : undefined}
       aria-label="A quick question from your companion"
       onPointerDown={(event) => event.stopPropagation()}
     >
@@ -363,7 +388,16 @@ export function SkillChat({
         </button>
         {bubble}
       </div>
-      <Companion hood={readHood()} className="taste-chat-buddy" />
+      <div className="taste-chat-pit">
+        <span className="taste-chat-hole" aria-hidden="true" />
+        {/* The clip stays put (its bottom is the hole's middle) while she
+            moves inside it, so she disappears as she drops in. */}
+        <div className="taste-chat-clip">
+          <div className="taste-chat-diver">
+            <Companion hood={readHood()} className="taste-chat-buddy" />
+          </div>
+        </div>
+      </div>
     </aside>
   );
 }

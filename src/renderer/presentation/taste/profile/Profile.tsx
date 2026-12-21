@@ -1,5 +1,18 @@
-import { ChevronDown, ChevronUp, Pencil, Settings, X } from 'lucide-react';
-import { createTarget, replaceConfirmedSkills } from '../../../api';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Pencil,
+  Settings,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  createTarget,
+  deleteTarget,
+  replaceConfirmedSkills,
+  updateTarget,
+} from '../../../api';
 import { QUOTES, quoteOfTheDay } from './quotes';
 import { Companion } from '../companion/Companion';
 import { readHood } from '../companion/hoods';
@@ -16,7 +29,7 @@ import { Celebration } from './Celebration';
 import { SkillChat } from '../skills/SkillChat';
 import { pool } from '../skills/skillTalk';
 import { FilesWindow } from './FilesWindow';
-import { openClassic } from '../theme';
+import { SearchWindow } from '../search/SearchWindow';
 import box from './assets/box.png';
 import coral from './assets/coral.png';
 import dots from './assets/dots.png';
@@ -459,11 +472,16 @@ export function IdCard({ data, now }: { data: ProfileData; now: Date }) {
 function Targets({
   data,
   onAdded,
+  onSettings,
 }: {
   data: ProfileData;
   onAdded: () => Promise<void>;
+  /** Open the search panel (levels, places, ways of working). */
+  onSettings: () => void;
 }) {
   const [adding, setAdding] = useState(false);
+  // The pencil turns the list editable: rename a role, or bin it.
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [fresh, setFresh] = useState<string | null>(null);
@@ -494,8 +512,34 @@ function Targets({
     }
   };
 
+  const rename = async (id: string, was: string, title: string) => {
+    const roleTitle = title.trim();
+    if (!roleTitle || roleTitle === was) return;
+    setProblem(null);
+    try {
+      await updateTarget(id, { roleTitle });
+      await onAdded();
+    } catch {
+      setProblem('That role couldn’t be renamed.');
+    }
+  };
+
+  const remove = async (id: string) => {
+    setProblem(null);
+    try {
+      await deleteTarget(id);
+      await onAdded();
+    } catch {
+      setProblem('That role couldn’t be removed.');
+    }
+  };
+
   return (
-    <section className="taste-targets" aria-label="What you’re looking for">
+    <section
+      className="taste-targets"
+      aria-label="What you’re looking for"
+      data-editing={editing || undefined}
+    >
       <div className="taste-targets-avatar">
         {/* Stands still; only bursts into life when a role is added. */}
         <Companion
@@ -516,7 +560,39 @@ function Targets({
             data-main={index === 0 ? 'true' : undefined}
             data-fresh={fresh === target.id || undefined}
           >
-            {target.roleTitle}
+            {editing ? (
+              <>
+                <input
+                  aria-label={`Rename ${target.roleTitle}`}
+                  defaultValue={target.roleTitle}
+                  maxLength={120}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') event.currentTarget.blur();
+                    if (event.key === 'Escape') {
+                      event.currentTarget.value = target.roleTitle;
+                      event.currentTarget.blur();
+                    }
+                  }}
+                  onBlur={(event) =>
+                    void rename(
+                      target.id,
+                      target.roleTitle,
+                      event.currentTarget.value,
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="taste-targets-delete"
+                  aria-label={`Remove ${target.roleTitle}`}
+                  onClick={() => void remove(target.id)}
+                >
+                  <Trash2 aria-hidden="true" />
+                </button>
+              </>
+            ) : (
+              target.roleTitle
+            )}
           </li>
         ))}
         <li className="taste-targets-add">
@@ -569,17 +645,24 @@ function Targets({
       <div className="taste-targets-controls">
         <button
           type="button"
-          aria-label="Settings"
-          onClick={() => openClassic('settings')}
+          aria-label="Search settings: levels, places and more"
+          onClick={onSettings}
         >
           <Settings aria-hidden="true" />
         </button>
         <button
           type="button"
-          aria-label="Edit the roles you’re looking for"
-          onClick={() => openClassic('profile')}
+          aria-label={
+            editing ? 'Done editing' : 'Edit the roles you’re looking for'
+          }
+          aria-pressed={editing}
+          onClick={() => setEditing((on) => !on)}
         >
-          <Pencil aria-hidden="true" />
+          {editing ? (
+            <Check aria-hidden="true" />
+          ) : (
+            <Pencil aria-hidden="true" />
+          )}
         </button>
       </div>
     </section>
@@ -817,6 +900,7 @@ export function Profile({
   const { data, failed, reload } = useProfileData();
   const [now, setNow] = useState(() => new Date());
   const [filesOpen, setFilesOpen] = useState(false);
+  const [finding, setFinding] = useState(false);
 
   // Keep "12 MIN AGO" honest while the page stays open.
   useEffect(() => {
@@ -856,10 +940,14 @@ export function Profile({
           <RoutineTimer sent={sent} now={now} />
           <Garden data={data} now={now} />
           <IdCard data={data} now={now} />
-          <Targets data={data} onAdded={reload} />
+          <Targets
+            data={data}
+            onAdded={reload}
+            onSettings={() => setFinding(true)}
+          />
           <StampLog data={data} now={now} />
           <Files count={data.fileCount} onOpen={() => setFilesOpen(true)} />
-          {!celebrate && !filesOpen && (
+          {!celebrate && !filesOpen && !finding && (
             <SkillChat
               skills={pool().filter(
                 (skill) =>
@@ -871,6 +959,17 @@ export function Profile({
             />
           )}
           {celebrate && <Celebration onDone={() => onCelebrated?.()} />}
+          {finding && (
+            <SearchWindow
+              onClose={() => setFinding(false)}
+              onSearched={() => {
+                setFinding(false);
+                void aimSearch({})
+                  .then((id) => (id ? startSearch(id) : undefined))
+                  .catch(() => undefined);
+              }}
+            />
+          )}
           {filesOpen && (
             <FilesWindow
               onClose={() => setFilesOpen(false)}

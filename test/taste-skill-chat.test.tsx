@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 
-const { SkillChat } =
+const { EXIT_MS, SkillChat } =
   await import('../src/renderer/presentation/taste/skills/SkillChat');
 const { answers, unasked, opener } =
   await import('../src/renderer/presentation/taste/skills/skillTalk');
@@ -88,6 +88,18 @@ describe('the companion’s skill check-ins', () => {
     await act(async () => button('Could use it').click());
     expect(container.textContent).toContain('tell me about a time');
     await act(async () => button('Type it').click());
+    // The question stays in view while typing, and there's a way back to
+    // saying it out loud.
+    expect(container.textContent).toContain('tell me about a time');
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Back: say it out loud instead"]',
+        )!
+        .click(),
+    );
+    expect(container.querySelector('textarea')).toBeNull();
+    await act(async () => button('Type it').click());
 
     const box = container.querySelector('textarea')!;
     await act(async () => {
@@ -111,9 +123,14 @@ describe('the companion’s skill check-ins', () => {
     expect(learned).toHaveBeenCalledWith('CAD');
     expect(answers().cad).toMatchObject({ heard: true, confidence: 'help' });
 
-    // She rests, then comes back with the next one; "nope" moves on.
+    // She hops into a hole to rest, then comes back with the next one;
+    // "nope" moves on.
     await act(async () => {
       vi.advanceTimersByTime(4000);
+    });
+    expect(container.querySelector('.taste-chat[data-leaving]')).not.toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_MS);
     });
     expect(container.textContent).toBe('');
     await act(async () => {
@@ -124,6 +141,9 @@ describe('the companion’s skill check-ins', () => {
     expect(answers().rust).toMatchObject({ heard: false });
     await act(async () => {
       vi.advanceTimersByTime(2000);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_MS);
     });
     expect(container.textContent).toBe('');
   });

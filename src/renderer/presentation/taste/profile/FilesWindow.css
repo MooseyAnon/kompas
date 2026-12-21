@@ -272,7 +272,7 @@
 
 .taste-xp-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 64px 80px 130px 300px;
+  grid-template-columns: minmax(0, 1fr) 120px 84px 54px 112px 300px;
   align-items: center;
   gap: 10px;
   min-height: 56px;
@@ -384,4 +384,31 @@
     animation: none;
     transition: none;
   }
+}
+
+/* Which company a CV was made for, and its job ad (opens in the browser). */
+.taste-xp-company {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taste-xp-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #0565f7;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.taste-xp-link svg {
+  width: 14px;
+  height: 14px;
+}
+
+.taste-xp-name > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -829,6 +829,58 @@
   font: inherit;
 }
 
+/* Editing: each role is a box to retype, with a bin beside it. */
+.taste-targets[data-editing] .taste-targets-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 0;
+}
+
+.taste-targets[data-editing] .taste-targets-list li > input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px dashed #d6ffa9;
+  outline: none;
+  background: #ffffff1f;
+  color: #fffbe0;
+  font: inherit;
+  caret-color: #d6ffa9;
+}
+
+.taste-targets[data-editing] .taste-targets-list li > input:focus {
+  background: #ffffff38;
+}
+
+.taste-targets-list .taste-targets-delete {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #ffffff26;
+  color: #fffbe0;
+  cursor: pointer;
+}
+
+.taste-targets-list .taste-targets-delete:hover {
+  background: #ff5c7a;
+}
+
+.taste-targets-delete svg {
+  width: 16px;
+  height: 16px;
+}
+
+.taste-targets-controls button[aria-pressed='true'] {
+  background: #d6ffa9;
+  border-color: #efffd9;
+}
+
 .taste-targets-controls {
   position: absolute;
   left: 197.6px;

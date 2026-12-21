@@ -1,6 +1,5 @@
 import { House, UserRound } from 'lucide-react';
 import React from 'react';
-import { openClassic } from '../theme';
 
 /**
  * Taste's page buttons, top left beside the window's own traffic lights:
@@ -49,20 +48,6 @@ export function TasteNav({
         onClick={onProfile}
       >
         <UserRound aria-hidden="true" />
-      </button>
-    </nav>
-  );
-}
-
-/** Settings and the way back to the classic look, top right. */
-export function TasteMenu() {
-  return (
-    <nav className="taste-menu" aria-label="Taste">
-      <button type="button" onClick={() => openClassic('settings')}>
-        Settings
-      </button>
-      <button type="button" onClick={() => openClassic()}>
-        Classic view
       </button>
     </nav>
   );

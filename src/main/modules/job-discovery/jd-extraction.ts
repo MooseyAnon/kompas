@@ -514,42 +514,121 @@ const PASSES = [
   extractionPass(
     'metadata',
     ['title', 'company', 'location', 'employmentType', 'workArrangement'],
-    'Extract the role title, hiring company, role location, employment type ' +
-      'and working arrangement. Do not confuse project or company office ' +
-      'locations with the role location. Preserve names as written.',
+    'Extract the role title, hiring company, role location, employment type and ' +
+      'working arrangement. ' +
+      'Preserve names as written. Do not confuse project or company office ' +
+      'locations with the role location. ' +
+      'Employment type describes the nature of employment, such as permanent, ' +
+      'contract, internship, full-time or part-time. ' +
+      'Working arrangement describes whether the role is remote, hybrid or ' +
+      'on-site. ' +
+      'Omit any field for which there is no supporting source evidence. Do not  ' +
+      'populate unknown fields with placeholders such as "unknown", "not specified" ' +
+      'or "N/A". Copy supporting evidence verbatim. ',
     1800,
   ),
   extractionPass(
     'responsibilities',
     ['responsibilities'],
-    'Extract what the successful candidate will actually do. Exclude company ' +
-      'capabilities, historical project descriptions and applicant requirements ' +
-      'unless explicitly tied to the candidate’s duties. Copy source wording.',
+    'Extract every explicitly stated responsibility and duty associated with the ' +
+      'advertised role. Copy each responsibility verbatim, preserving its full ' +
+      'wording and original order. ' +
+      'Extract responsibilities wherever they appear in the job description, not ' +
+      'only within dedicated responsibilities sections. ' +
+      'Preserve conditions, alternatives and qualifiers associated with each ' +
+      'responsibility. ' +
+      'Exclude company background, historical achievements and applicant ' +
+      'qualifications that do not describe the roles duties. ' +
+      'Do not summarise, paraphrase, shorten, merge or infer responsibilities. ' +
+      'Return an empty array if no responsibilities are explicitly stated. ',
     3000,
   ),
   extractionPass(
     'required-skills',
     ['requiredSkills'],
-    'Copy explicitly required technical and interpersonal skills, abilities ' +
-      'and personal attributes. Exclude preferred or optional skills, formal ' +
-      'qualifications and years of experience. Do not infer skills from duties.',
+    'Extract and reproduce verbatim all explicitly stated essential or required ' +
+      'technical skills, interpersonal skills, abilities, and personal attributes ' +
+      'from the source text. ' +
+      'Where to look: Relevant information may appear under any heading or section, ' +
+      'not just those titled "Requirements" or "Essential Requirements". ' +
+      'Consider content appearing under headings such as: ' +
+      'Requirements, Essential Criteria, Person Specification, About You, What You ' +
+      'Bring, What We are Looking For, Who You Are, Skills and Experience, Your ' +
+      'Skills, The Ideal Candidate, Candidate Profile, What You will Need, To Be ' +
+      'Successful, Key Attributes. ' +
+      'These are examples, not an exhaustive list. Identify relevant content by ' +
+      'its meaning and context, not solely by its heading. Do not exclude ' +
+      'qualifying information simply because it appears under an unfamiliar ' +
+      'heading or within an unheaded section. ' +
+      'Extraction rules: ' +
+      'Include only explicitly stated essential, required, or necessary technical ' +
+      'skills, interpersonal skills, abilities, and personal attributes. ' +
+      'Preserve the original wording exactly. Do not paraphrase, reword, summarise, ' +
+      'normalise, or combine statements. ' +
+      'Treat each explicitly stated skill or attribute as a separate extraction ' +
+      'item. Preserve the exact source wording, including qualifiers and modifiers. ' +
+      'Include relevant statements wherever they appear in the source, provided ' +
+      'they describe a required skill, ability, or personal attribute. ' +
+      'Exclude anything described as preferred, desirable, advantageous, ' +
+      'beneficial, or optional. ' +
+      'Exclude formal qualifications, certifications, education requirements, and ' +
+      'years of experience. ' +
+      'Do not infer, derive, or interpret skills from job duties, responsibilities, ' +
+      'or other contextual information. ' +
+      'Do not introduce skills or attributes that are not explicitly stated in the ' +
+      'source. ' +
+      'Do not mistake general descriptions of the organisation, role, benefits, or ' +
+      'responsibilities for candidate requirements. ' +
+      'If no qualifying items are explicitly stated, return an empty result. ',
   ),
   extractionPass(
     'preferred-skills',
     ['preferredSkills'],
-    'Copy only skills, abilities and personal attributes explicitly described ' +
-      'as preferred, desirable, advantageous or nice to have. Exclude mandatory ' +
-      'skills, formal qualifications and years of experience. Do not infer ' +
-      'preferences from duties.',
+    'Extract and reproduce verbatim all explicitly stated preferred, desirable, ' +
+      'advantageous, or nice-to-have technical skills, interpersonal skills, ' +
+      'abilities, and personal attributes from the source text. ' +
+      'Where to look: Relevant information may appear under any heading or section, ' +
+      'not just those titled "Preferred Requirements" or "Desirable Criteria". ' +
+      'Consider content appearing under headings such as: Preferred Skills, ' +
+      'Desirable Criteria, Additional Skills, Nice to Have, What Would Be an ' +
+      'Advantage, Bonus Points, An Added Advantage, What Sets You Apart, Ideally, ' +
+      'You Will Have, It Would Be Beneficial If, Additional Attributes ' +
+      'These are examples, not an exhaustive list. Identify relevant content by ' +
+      'its meaning and context, not solely by its heading. Do not exclude ' +
+      'qualifying information simply because it appears under an unfamiliar ' +
+      'heading or within an unheaded section. ' +
+      'Extraction rules: ' +
+      'Include only explicitly stated technical skills, interpersonal skills, ' +
+      'abilities, and personal attributes described as preferred, desirable, ' +
+      'advantageous, beneficial, or nice to have. ' +
+      'Preserve the original wording exactly. Do not paraphrase, reword, summarise, ' +
+      'normalise, or combine statements. ' +
+      'Treat each explicitly stated skill or attribute as a separate extraction ' +
+      'item. Preserve the exact source wording, including qualifiers and modifiers. ' +
+      'Include relevant statements wherever they appear in the source, provided ' +
+      'they are clearly presented as desirable rather than mandatory. ' +
+      'Exclude essential, required, mandatory, or necessary skills and attributes. ' +
+      'Exclude formal qualifications, certifications, education requirements, and ' +
+      'years of experience. Do not infer, derive, or interpret preferences from job ' +
+      'duties,responsibilities, or other contextual information. ' +
+      'Do not introduce skills or attributes that are not explicitly stated in the ' +
+      'source. Do not mistake general descriptions of the organisation, role, ' +
+      'benefits, or responsibilities for preferred candidate criteria. ' +
+      'Where a statement contains both mandatory and preferred criteria, extract ' +
+      'only the explicitly preferred skill or attribute. Preserve its original ' +
+      'wording without rewriting it. ' +
+      'If no qualifying items are explicitly stated, return an empty result.',
   ),
   extractionPass(
     'qualifications-experience',
     ['educationRequirements', 'minimumYearsExperience'],
-    'educationRequirements: Copy required and desirable academic and ' +
-      'professional qualifications, including certifications. ' +
-      'minimumYearsExperience: Copy the stated minimum required professional ' +
-      'experience, including the number and year unit. Omit it if only a ' +
-      'preference is stated. Do not infer requirements from duties.',
+    'educationRequirements: Extract required and desirable formal academic ' +
+      'and professional qualifications, including certifications. ' +
+      'If no educational requirement are explicitly stated, return an empty result. ' +
+      'minimumYearsExperience: Return the explicit minimum required years of ' +
+      'professional experience as an integer from 0 to 60 (3+ means 3, ' +
+      '2–4 means 2). Return null if absent or only preferred. Do not infer ' +
+      'requirements from duties.',
   ),
   extractionPass(
     'compensation',
@@ -564,14 +643,25 @@ const PASSES = [
   extractionPass(
     'inferences',
     ['seniority', 'estimatedExperienceBand', 'inferences'],
-    'Infer seniority and experience band from the posting, using ' +
-      '{value,evidence,reason}. Seniority: internship, graduate, junior, mid, ' +
-      'senior, staff, principal, unknown. Band: 0-2, 3-5, 6-9, 10+, unknown. ' +
-      'Student placements support internship; graduate and entry-level roles ' +
-      'can support a 0-2 estimate even without explicit years. Different ' +
-      'inferences may use different quotes. Use unknown when unsupported. ' +
-      'Keep other useful derived proposals in inferences; do not duplicate ' +
-      'seniority or experience band there. These are proposals, not facts.',
+    'Infer only seniority and experience band from the supplied posting. ' +
+      'Return exactly two inference entries with fields seniority and experience_band, ' +
+      'each containing {field,value,evidence,reason}. ' +
+      'Seniority: internship, graduate, junior, mid, senior, lead, manager, ' +
+      'senior manager, director, executive, unknown. ' +
+      'Map industry-specific job levels to the closest supported seniority level. ' +
+      'Staff and principal individual contributor roles map to lead. ' +
+      'Use unknown when no supported level can be reliably determined. ' +
+      'Experience band: 0-2, 3-5, 6-9, 10+, unknown. ' +
+      'Determine seniority from the job title, stated career level and scope of responsibilities. ' +
+      'Determine experience band independently, prioritising explicitly stated minimum ' +
+      'years of professional experience. ' +
+      'Student placements, graduate and entry-level roles may support a 0-2 estimate ' +
+      'even without explicit years. ' +
+      'Do not assume an experience band solely from seniority. ' +
+      'Provide a supporting source quote and a concise reason for each inference. ' +
+      'Use unknown when insufficient evidence exists. ' +
+      'Do not restate extracted facts or generate any other inference fields. ' +
+      'These are proposals, not facts.',
     2000,
     'facts',
   ),

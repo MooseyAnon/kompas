@@ -37,11 +37,11 @@ function evidence(cv: CvContent): string {
 }
 
 /**
- * Does the CV show this requirement? A short skill counts when it's named
- * (or all its words appear); a requirement sentence counts when most of
- * its key words do.
+ * Does the text show this requirement? A short skill counts when it's
+ * named (or all its words appear); a requirement sentence counts when most
+ * of its key words do. `haystack` is lower case.
  */
-function shows(haystack: string, requirement: string): boolean {
+export function shows(haystack: string, requirement: string): boolean {
   const name = requirement.trim().toLowerCase();
   if (!name) return true;
   if (haystack.includes(name)) return true;

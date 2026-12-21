@@ -9,15 +9,11 @@ import { AppError } from '../../ipc/errors';
 import { buildBaseCv, type BaseCvSources } from './base-cv';
 import { gapsFor } from './gaps';
 import type { CvsRepository } from './cvs.repository';
+import { rulesDraft, type TailoredDraft } from './draft';
+import { kitOutputOf, kitOutputProblems } from './kit-output';
 import { cvDocx, cvHtml, fitBudget, pdfPages } from './render';
-import {
-  budgetFor,
-  tailorByRules,
-  tailorWithModel,
-  tighter,
-  type RoleBrief,
-  type TailorInference,
-} from './tailor';
+import { budgetFor, tighter, type CvBudget, type RoleBrief } from './tailor';
+import { writeTailoredCv, type TailorInference } from './writer';
 
 export interface CvFiles {
   storeGenerated(input: {
@@ -60,6 +56,7 @@ function briefOf(detail: OpportunityDetail): RoleBrief {
     responsibilities: texts(jd?.responsibilities),
     requiredSkills: texts(jd?.requiredSkills),
     preferredSkills: texts(jd?.preferredSkills),
+    advert: detail.postingText ?? '',
   };
 }
 
@@ -182,25 +179,18 @@ export class CvsService {
 
     const detail = this.deps.opportunity(opportunityId);
     const role = briefOf(detail);
-    let budget = budgetFor(base, now);
+    const budget = budgetFor(base, now);
 
-    const drafted = this.deps.inference
-      ? await tailorWithModel(this.deps.inference, base, role, budget).catch(
-          () => null,
-        )
-      : null;
-    const tailored = drafted ?? tailorByRules(base, role, budget);
+    let draft = await writeTailoredCv(this.deps.inference, base, role, budget);
+    let fitted = await this.fit(draft, budget);
 
-    // Fit the pages: trim a bullet (then an entry) at a time until it fits.
-    let content: CvContent = fitBudget(tailored, budget);
-    let pdf = await this.pdf(content);
-    while (pdfPages(pdf) > budget.pages) {
-      const next = tighter(budget);
-      if (!next) break;
-      budget = next;
-      content = fitBudget(tailored, budget);
-      pdf = await this.pdf(content);
+    // Last check on what will be printed: every line exact and grounded.
+    // The rules draft is grounded by construction, so it stands in.
+    if (draft.usedModel && this.ungrounded(draft, fitted.content)) {
+      draft = rulesDraft(base, role, budget);
+      fitted = await this.fit(draft, budget);
     }
+    const { content, pdf } = fitted;
     const docx = await cvDocx(content);
 
     // Named for the company and the role, e.g. "Dojo - Lead Designer".
@@ -227,7 +217,7 @@ export class CvsService {
         content,
         pdfDocumentId: pdfDoc.id,
         docxDocumentId: docxDoc.id,
-        usedModel: Boolean(drafted),
+        usedModel: draft.usedModel,
       },
       this.clock().toISOString(),
     );
@@ -258,6 +248,39 @@ export class CvsService {
       // The CV is still written; the role can be tracked by hand (e.g. a
       // dismissed role is refused until it's restored).
     }
+  }
+
+  /** Fits the pages: trims a bullet (then an entry) at a time until it fits. */
+  private async fit(
+    draft: TailoredDraft,
+    start: CvBudget,
+  ): Promise<{ content: CvContent; pdf: Buffer }> {
+    let budget = start;
+    let content = fitBudget(draft.content, budget);
+    let pdf = await this.pdf(content);
+
+    while (pdfPages(pdf) > budget.pages) {
+      const next = tighter(budget);
+      if (!next) break;
+      budget = next;
+      content = fitBudget(draft.content, budget);
+      pdf = await this.pdf(content);
+    }
+    return { content, pdf };
+  }
+
+  private ungrounded(draft: TailoredDraft, content: CvContent): boolean {
+    const output = kitOutputOf(
+      content,
+      draft.register,
+      draft.citations,
+      draft.review,
+    );
+    const problems = kitOutputProblems(output, {
+      cvText: draft.register.cvText,
+      answers: draft.register.answers,
+    });
+    return problems.length > 0;
   }
 
   private async pdf(content: CvContent): Promise<Buffer> {

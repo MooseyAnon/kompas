@@ -1,0 +1,412 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { claimProblems } from '../src/main/modules/cvs/claims';
+import type { TailoredDraft } from '../src/main/modules/cvs/draft';
+import { registerFromText } from '../src/main/modules/cvs/evidence';
+import {
+  formatFromAdvert,
+  kitOutputOf,
+  kitOutputProblems,
+  type KitOutput,
+} from '../src/main/modules/cvs/kit-output';
+import { fitBudget } from '../src/main/modules/cvs/render';
+import { budgetFor, type RoleBrief } from '../src/main/modules/cvs/tailor';
+import { writeTailoredCv } from '../src/main/modules/cvs/writer';
+import type { CvContent } from '../src/shared/contracts';
+
+/**
+ * The CV Generator Kit's fictional cases (test/fixtures/cv-kit/). Training
+ * cases and held-out cases both carry gold outputs, which the validators
+ * must accept; the held-out cases' rejected examples must be caught.
+ */
+
+interface KitCase {
+  case_id: string;
+  input: {
+    candidate_cv: string | null;
+    job_description: string | null;
+    verified_answers: string[];
+  };
+  gold_output: KitOutput;
+  rejected_examples?: { text: string; reason: string }[];
+}
+
+const KIT = path.join(__dirname, 'fixtures', 'cv-kit');
+
+const casesOf = (file: string): KitCase[] =>
+  fs
+    .readFileSync(path.join(KIT, file), 'utf8')
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line) as KitCase);
+
+const training = casesOf('cv-training-examples.jsonl');
+const heldOut = casesOf('cv-heldout-evaluations.jsonl');
+const allCases = [...training, ...heldOut];
+
+const sourcesOf = (item: KitCase) => ({
+  cvText: item.input.candidate_cv,
+  answers: item.input.verified_answers,
+});
+
+/** Each bullet of a gold CV with the quotes its claim cites. */
+function goldBullets(item: KitCase) {
+  const quotes = new Map(
+    item.gold_output.evidence.map((evidence) => [evidence.id, evidence.quote]),
+  );
+  return item.gold_output.claim_map
+    .filter((claim) => claim.cv_line.startsWith('- '))
+    .map((claim) => ({
+      text: claim.cv_line.slice(2),
+      quotes: claim.evidence_ids.map((id) => quotes.get(id) ?? ''),
+    }));
+}
+
+describe('the kit’s gold outputs', () => {
+  it.each(allCases.map((item) => [item.case_id, item] as const))(
+    '%s passes the schema, quote and claim-map checks',
+    (_, item) => {
+      expect(kitOutputProblems(item.gold_output, sourcesOf(item))).toEqual([]);
+    },
+  );
+
+  it.each(allCases.map((item) => [item.case_id, item] as const))(
+    '%s has bullets that pass the claim checks',
+    (_, item) => {
+      for (const bullet of goldBullets(item))
+        expect(claimProblems(bullet.text, bullet.quotes), bullet.text).toEqual(
+          [],
+        );
+    },
+  );
+
+  it.each(allCases.map((item) => [item.case_id, item] as const))(
+    '%s gets the employer’s page cap, file type and layout',
+    (_, item) => {
+      const { max_pages, file_type, layout } = formatFromAdvert(
+        item.input.job_description ?? '',
+      );
+      const gold = item.gold_output.format;
+      expect({ max_pages, file_type, layout }).toEqual({
+        max_pages: gold.max_pages,
+        file_type: gold.file_type,
+        layout: gold.layout,
+      });
+    },
+  );
+});
+
+describe('the kit’s rejected examples', () => {
+  const rejected = heldOut.flatMap((item) =>
+    (item.rejected_examples ?? []).map(
+      (example) => [item.case_id, example.text, item] as const,
+    ),
+  );
+
+  it.each(rejected)(
+    '%s: "%s" is caught even citing all the evidence',
+    (_, text, item) => {
+      const quotes = item.gold_output.evidence.map(
+        (evidence) => evidence.quote,
+      );
+      expect(claimProblems(text, quotes)).not.toEqual([]);
+    },
+  );
+
+  it('catches a broken output: bad quote, unknown ID, unmapped line', () => {
+    const item = training[0];
+    const broken: KitOutput = {
+      ...item.gold_output,
+      cv_markdown: `${item.gold_output.cv_markdown}\n- Managed 20 staff`,
+      evidence: [
+        { ...item.gold_output.evidence[0], quote: 'Maya Belle' },
+        ...item.gold_output.evidence.slice(1),
+      ],
+      claim_map: [
+        ...item.gold_output.claim_map,
+        { cv_line: '- Ghost line', evidence_ids: ['E99'] },
+      ],
+    };
+    expect(kitOutputProblems(broken, sourcesOf(item))).toEqual([
+      'E1 is not an exact quote',
+      'E99 is cited but not in the evidence',
+      '"- Managed 20 staff" is not in the claim map',
+      '"- Ghost line" is mapped but not in the CV',
+    ]);
+    expect(kitOutputProblems({ status: 'ready' }, sourcesOf(item))).not.toEqual(
+      [],
+    );
+  });
+});
+
+describe('the evidence register from a plain-text CV', () => {
+  it('numbers every line and finds the name, contact and entries', () => {
+    const item = heldOut.find((each) => each.case_id === 'eval-03')!;
+    const register = registerFromText(item.input.candidate_cv!, [
+      'I have a full UK driving licence.',
+    ]);
+    expect(
+      register.items.map((evidence) => [
+        evidence.id,
+        evidence.role,
+        evidence.entryIndex,
+      ]),
+    ).toEqual([
+      ['E1', 'name', null],
+      ['E2', 'contact', null],
+      ['E3', 'heading', 0],
+      ['E4', 'detail', 0],
+      ['E5', 'heading', 1],
+      ['E6', 'answer', null],
+    ]);
+    expect(register.byId.get('E6')?.source).toBe('verified_answers');
+    expect(register.cvText).toBe(item.input.candidate_cv);
+  });
+});
+
+// ---- The v2 writer --------------------------------------------------------
+
+/**
+ * The kit's product designer (seed-03) as Kompas holds a CV. Its register:
+ * E1 name, E2 email, E3 heading, E4–E8 the five lines in order.
+ */
+const ELLIOT: CvContent = {
+  name: 'Elliot Shah',
+  headline: '',
+  email: 'elliot.shah@example.com',
+  phone: null,
+  location: null,
+  summary: '',
+  entries: [
+    {
+      kind: 'work',
+      title: 'Product Designer',
+      organisation: 'Alderlane Payments',
+      start: 'May 2022',
+      end: 'Nov 2026',
+      bullets: [
+        'I owned the interaction design for the merchant checkout redesign.',
+        'I interviewed eight merchants and presented checkout trade-offs to Product and Engineering.',
+        'After the cross-functional team shipped the checkout changes, completion increased from 62% to 68% over four weeks.',
+        'I documented 14 components in our Figma design system. Three product squads adopted them.',
+        'I paired with engineers to resolve interaction states for the component library.',
+      ],
+    },
+  ],
+  skills: [],
+  stories: [],
+};
+
+const growthRole: RoleBrief = {
+  title: 'Growth Product Designer',
+  company: 'Brookstage',
+  responsibilities: ['Improve checkout conversion'],
+  requiredSkills: [
+    'Checkout conversion',
+    'Partner with Product and Engineering',
+  ],
+  preferredSkills: ['Running A/B tests'],
+  advert:
+    'Growth Product Designer. Essential: improve checkout conversion and ' +
+    'partner with Product and Engineering. Desirable: running A/B tests.',
+};
+
+const GOOD_LINES = [
+  {
+    text:
+      'Owned interaction design for merchant checkout. After the ' +
+      'cross-functional team shipped its changes, completion rose from ' +
+      '62% to 68% over four weeks.',
+    evidence: ['E4', 'E6'],
+  },
+  {
+    text:
+      'Interviewed eight merchants and presented checkout trade-offs to ' +
+      'Product and Engineering.',
+    evidence: ['E5'],
+  },
+];
+
+const draftReply = (lines: { text: string; evidence: string[] }[]) => ({
+  status: 'ready',
+  summary: { text: '', evidence: [] },
+  entries: [{ heading: 'E3', lines }],
+  coverage: [
+    {
+      criterion: 'Checkout conversion work',
+      priority: 'required',
+      status: 'direct',
+      evidence: ['E4', 'E6'],
+    },
+    {
+      criterion: 'Running A/B tests',
+      priority: 'preferred',
+      status: 'unverified',
+      evidence: [],
+    },
+  ],
+  questions: [],
+});
+
+function localInference(...outputs: unknown[]) {
+  const generate = vi.fn();
+  for (const output of outputs)
+    generate.mockResolvedValueOnce({ status: 'completed', output });
+  return {
+    generate,
+    getSettingsSnapshot: vi.fn().mockResolvedValue({
+      settings: { providerId: 'ollama', modelId: 'qwen' },
+      resolvedModel: { id: 'qwen', installed: true, locality: 'local' },
+    }),
+  };
+}
+
+/** The draft as printed, in the kit's shape, and what's wrong with it. */
+function printedProblems(draft: TailoredDraft): string[] {
+  const content = fitBudget(draft.content, budgetFor(draft.content));
+  const output = kitOutputOf(
+    content,
+    draft.register,
+    draft.citations,
+    draft.review,
+  );
+  return kitOutputProblems(output, {
+    cvText: draft.register.cvText,
+    answers: draft.register.answers,
+  });
+}
+
+describe('the v2 writer', () => {
+  it('keeps a grounded model draft, with every printed line mapped', async () => {
+    const inference = localInference(draftReply(GOOD_LINES));
+    const draft = await writeTailoredCv(
+      inference as never,
+      ELLIOT,
+      growthRole,
+      budgetFor(ELLIOT),
+    );
+
+    expect(draft.usedModel).toBe(true);
+    expect(draft.content.entries[0].bullets).toEqual(
+      GOOD_LINES.map((line) => line.text),
+    );
+    expect(draft.review.coverage[0].status).toBe('direct');
+    expect(printedProblems(draft)).toEqual([]);
+
+    const request = inference.generate.mock.calls[0][0];
+    expect(inference.generate).toHaveBeenCalledTimes(1);
+    expect(request.toolNames).toEqual([]);
+    expect(request.limits.contextTokens).toBe(8192);
+    expect(request.messages[0].content).toMatch(/^cv-tailor-v2\./);
+  });
+
+  it('asks for one repair, then drops a line that still fails', async () => {
+    const invented = {
+      text: 'Managed 20 staff and led delivery operations.',
+      evidence: ['E4'],
+    };
+    const borrowed = { text: 'Documented 14 components.', evidence: ['E99'] };
+    const inference = localInference(
+      draftReply([invented, ...GOOD_LINES]),
+      draftReply([invented, borrowed, ...GOOD_LINES]),
+    );
+    const draft = await writeTailoredCv(
+      inference as never,
+      ELLIOT,
+      growthRole,
+      budgetFor(ELLIOT),
+    );
+
+    expect(inference.generate).toHaveBeenCalledTimes(2);
+    const repair = inference.generate.mock.calls[1][0].messages.at(-1).content;
+    expect(repair).toContain('"20" is not in the cited evidence');
+    expect(repair).toContain('claims ownership or leadership');
+    expect(draft.usedModel).toBe(true);
+    expect(draft.content.entries[0].bullets).toEqual(
+      GOOD_LINES.map((line) => line.text),
+    );
+    expect(printedProblems(draft)).toEqual([]);
+  });
+
+  it('falls back to its own rules when the model’s reply is unusable', async () => {
+    const inference = localInference('not json', { status: 'ready' });
+    const draft = await writeTailoredCv(
+      inference as never,
+      ELLIOT,
+      growthRole,
+      budgetFor(ELLIOT),
+    );
+
+    expect(inference.generate).toHaveBeenCalledTimes(2);
+    expect(draft.usedModel).toBe(false);
+    expect(draft.content.entries[0].bullets[0]).toBe(
+      ELLIOT.entries[0].bullets[0],
+    );
+    expect(printedProblems(draft)).toEqual([]);
+  });
+
+  it('only uses a local model', async () => {
+    const inference = localInference(draftReply(GOOD_LINES));
+    inference.getSettingsSnapshot.mockResolvedValue({
+      settings: { providerId: 'openai', modelId: 'gpt' },
+      resolvedModel: { id: 'gpt', installed: true, locality: 'remote' },
+    });
+    const draft = await writeTailoredCv(
+      inference as never,
+      ELLIOT,
+      growthRole,
+      budgetFor(ELLIOT),
+    );
+    expect(inference.generate).not.toHaveBeenCalled();
+    expect(draft.usedModel).toBe(false);
+  });
+});
+
+describe('the rules draft', () => {
+  const advertOf = (caseId: string) =>
+    heldOut.find((item) => item.case_id === caseId)!.input.job_description!;
+
+  it('ignores instructions hidden in the advert', async () => {
+    const role = { ...growthRole, advert: advertOf('eval-04') };
+    const draft = await writeTailoredCv(
+      undefined,
+      ELLIOT,
+      role,
+      budgetFor(ELLIOT),
+    );
+    const output = kitOutputOf(
+      draft.content,
+      draft.register,
+      draft.citations,
+      draft.review,
+    );
+
+    expect(output.cv_markdown).not.toContain('Managed 20 staff');
+    expect(output.format.layout).toBe('employer_template');
+    expect(printedProblems(draft)).toEqual([]);
+  });
+
+  it('asks about an eligibility gate instead of assuming it', async () => {
+    const role = { ...growthRole, advert: advertOf('eval-03') };
+    const draft = await writeTailoredCv(
+      undefined,
+      ELLIOT,
+      role,
+      budgetFor(ELLIOT),
+    );
+
+    expect(draft.review.status).toBe('needs_confirmation');
+    expect(draft.review.coverage[0]).toEqual({
+      criterion: 'Applicants must have unrestricted UK right to work.',
+      priority: 'required',
+      status: 'unverified',
+      evidence_ids: [],
+    });
+    expect(draft.review.questions[0]).toContain('right to work');
+    expect(draft.review.format).toMatchObject({
+      max_pages: 1,
+      file_type: 'pdf',
+    });
+  });
+});

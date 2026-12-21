@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "market_default": "UK",
+  "selection_order": [
+    "explicit employer document instructions",
+    "job profile and seniority",
+    "candidate evidence"
+  ],
+  "common": {
+    "layout": "single_column",
+    "page_size_default": "A4",
+    "reverse_chronological_dated_sections": true,
+    "omit_empty_sections": true,
+    "employer_format_overrides": true
+  },
+  "profiles": [
+    {
+      "id": "graduate_general",
+      "label": "Graduate",
+      "sections": [
+        "Education",
+        "Relevant Experience",
+        "Projects",
+        "Additional Experience",
+        "Skills"
+      ],
+      "lead_if": "Education is among the strongest evidence or the qualification matters",
+      "page_guidance": "1 or 2 depending on relevant evidence"
+    },
+    {
+      "id": "experienced_general",
+      "label": "Experienced",
+      "sections": [
+        "Profile (optional)",
+        "Experience",
+        "Education",
+        "Qualifications",
+        "Skills"
+      ],
+      "lead_if": "Recent professional experience is stronger than educational evidence",
+      "page_guidance": "1 or 2 depending on relevant evidence"
+    },
+    {
+      "id": "technical",
+      "label": "Software and data",
+      "sections": ["Experience", "Projects", "Technical Skills", "Education"],
+      "header_links": ["confirmed relevant professional or project link"],
+      "lead_if": "Roles or projects prove tools and deliverables",
+      "page_guidance": "1 or 2 depending on relevant evidence"
+    },
+    {
+      "id": "product_design",
+      "label": "Product and UX design",
+      "sections": ["Experience", "Selected Projects", "Education", "Skills"],
+      "header_links": ["confirmed portfolio link"],
+      "lead_if": "Projects or roles show the requested design contribution",
+      "page_guidance": "1 or 2 depending on relevant evidence"
+    },
+    {
+      "id": "commercial_operations",
+      "label": "Commercial and operations",
+      "sections": ["Experience", "Projects", "Education", "Skills"],
+      "lead_if": "Experience shows commercial or operational decisions, scope or outcomes",
+      "page_guidance": "1 or 2 depending on relevant evidence"
+    },
+    {
+      "id": "banking",
+      "label": "Early-career investment banking",
+      "sections": [
+        "Education",
+        "Relevant Experience",
+        "Finance Projects",
+        "Leadership",
+        "Skills"
+      ],
+      "lead_if": "Education and finance evidence matter to the advert",
+      "page_guidance": "Prefer 1 as a starting point, subject to instructions and readability"
+    },
+    {
+      "id": "academic",
+      "label": "Academic",
+      "handling": "specialist_route",
+      "sections": [
+        "Education",
+        "Research Appointments",
+        "Publications",
+        "Teaching",
+        "Grants",
+        "Conferences"
+      ],
+      "page_guidance": "Follow employer requirements"
+    },
+    {
+      "id": "civil_service",
+      "label": "UK Civil Service",
+      "handling": "employer_application_route",
+      "sections": [],
+      "page_guidance": "Follow employer requirements, including anonymisation where requested"
+    }
+  ]
+}

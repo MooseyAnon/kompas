@@ -14,10 +14,8 @@ import {
   pdfPages,
 } from '../src/main/modules/cvs/render';
 import {
-  acceptDraft,
   budgetFor,
   tailorByRules,
-  tailorWithModel,
   tighter,
   type RoleBrief,
 } from '../src/main/modules/cvs/tailor';
@@ -371,77 +369,6 @@ describe('tailoring', () => {
     ]);
     expect(tailored.entries.at(-1)?.kind).toBe('education');
     expect(tailored.skills[0]).toBe('Prototyping');
-  });
-
-  it('checks a model draft: no invented numbers, skills or entries', () => {
-    const cv = base();
-    const accepted = acceptDraft(
-      cv,
-      {
-        headline: 'Product designer for fintech',
-        summary: 'Designs payments products people trust.',
-        entries: [
-          {
-            index: 0,
-            bullets: [
-              'Grew conversion 12% by redesigning the payments app',
-              'Increased revenue by 300%',
-              'Modelled a phone stand in Fusion 360',
-            ],
-          },
-          { index: 7, bullets: ['Invented job'] },
-        ],
-        skills: ['Prototyping', 'Kubernetes'],
-      },
-      budgetFor(cv),
-    )!;
-    expect(accepted.headline).toBe('Product designer for fintech');
-    expect(accepted.entries[0].bullets).toEqual([
-      'Grew conversion 12% by redesigning the payments app',
-      'Modelled a phone stand in Fusion 360',
-    ]);
-    expect(accepted.entries.map((entry) => entry.kind)).toEqual([
-      'work',
-      'education',
-    ]);
-    expect(accepted.skills).toEqual(['Prototyping']);
-    expect(acceptDraft(cv, { nope: true }, budgetFor(cv))).toBeNull();
-  });
-
-  it('only uses a local model, with tools off', async () => {
-    const generate = vi.fn().mockResolvedValue({
-      status: 'completed',
-      output: {
-        headline: 'Designer',
-        summary: 'Summary.',
-        entries: [{ index: 0, bullets: ['Ran research with 40 merchants'] }],
-        skills: ['Figma'],
-      },
-    });
-    const inference = {
-      getSettingsSnapshot: vi.fn().mockResolvedValue({
-        settings: { providerId: 'ollama', modelId: 'qwen' },
-        resolvedModel: { id: 'qwen', installed: true, locality: 'local' },
-      }),
-      generate,
-    };
-    const cv = base();
-    const result = await tailorWithModel(
-      inference as never,
-      cv,
-      role,
-      budgetFor(cv),
-    );
-    expect(result?.skills).toEqual(['Figma']);
-    expect(generate.mock.calls[0][0].toolNames).toEqual([]);
-
-    inference.getSettingsSnapshot.mockResolvedValue({
-      settings: { providerId: 'openai', modelId: 'gpt' },
-      resolvedModel: { id: 'gpt', installed: true, locality: 'remote' },
-    });
-    expect(
-      await tailorWithModel(inference as never, cv, role, budgetFor(cv)),
-    ).toBeNull();
   });
 });
 

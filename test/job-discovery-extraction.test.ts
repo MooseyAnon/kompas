@@ -52,7 +52,7 @@ const output = () => ({
   requiredSkills: [field('Requires TypeScript'), field('Rust')],
   preferredSkills: [field('Python is a plus')],
   educationRequirements: [],
-  minimumYearsExperience: field('3+ years of professional experience'),
+  minimumYearsExperience: 3,
   seniority: {
     value: 'internship',
     evidence: 'Software Intern',
@@ -657,7 +657,7 @@ it('tolerates punctuation changes, short quotes and independent placement infere
         evidence: 'Currently pursuing a degree',
         reason: 'Student role',
       },
-      minimumYearsExperience: field('0'),
+      minimumYearsExperience: 0,
     },
     source,
   );
@@ -666,8 +666,8 @@ it('tolerates punctuation changes, short quotes and independent placement infere
   expect(result.jd.responsibilities).toHaveLength(1);
   expect(result.jd.seniority?.value).toBe('internship');
   expect(result.jd.estimatedExperienceBand?.value).toBe('0-2');
-  expect(result.jd.minimumYearsExperience).toBeNull();
-  expect(result.diagnostics).toEqual(['minimumYearsExperience']);
+  expect(result.jd.minimumYearsExperience).toEqual({ value: 0 });
+  expect(result.diagnostics).toEqual([]);
 });
 
 it('reads older saved JD shapes with no compensation or skill fields', () => {

@@ -32,7 +32,7 @@ const modelOutput = {
   requiredSkills: [],
   preferredSkills: [],
   educationRequirements: [],
-  minimumYearsExperience: field('', ''),
+  minimumYearsExperience: null,
   seniority: null,
   estimatedExperienceBand: null,
   employmentType: field('', ''),

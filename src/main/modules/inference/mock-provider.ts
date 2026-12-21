@@ -306,7 +306,7 @@ function jobDescriptionOutput(
     requiredSkills: [field('TypeScript')],
     preferredSkills: [],
     educationRequirements: [],
-    minimumYearsExperience: field(''),
+    minimumYearsExperience: null,
     seniority: absentInference(),
     estimatedExperienceBand: absentInference(),
     employmentType: field(''),

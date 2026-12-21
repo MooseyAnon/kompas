@@ -217,7 +217,12 @@ export const JSON_SCHEMA_LIMITS = {
 
 export type JsonSchemaNode =
   | {
-      type: 'string' | 'number' | 'integer' | 'boolean' | ['string', 'null'];
+      type:
+        | 'string'
+        | 'number'
+        | 'integer'
+        | 'boolean'
+        | ['string' | 'integer', 'null'];
       enum?: (string | number | boolean)[];
       minLength?: number;
       maxLength?: number;
@@ -251,7 +256,7 @@ const scalarNodeSchema = z
   .object({
     type: z.union([
       z.enum(['string', 'number', 'integer', 'boolean']),
-      z.tuple([z.literal('string'), z.literal('null')]),
+      z.tuple([z.enum(['string', 'integer']), z.literal('null')]),
     ]),
     enum: z
       .array(z.union([z.string(), z.number(), z.boolean()]))
@@ -266,11 +271,11 @@ const scalarNodeSchema = z
       node.minLength !== undefined || node.maxLength !== undefined;
     if (!hasLengthBounds) return true;
 
-    const isStringType = node.type === 'string' || Array.isArray(node.type);
+    const type = Array.isArray(node.type) ? node.type[0] : node.type;
     const minLength = node.minLength ?? 0;
     const maxLength = node.maxLength ?? JSON_SCHEMA_MAX_STRING_LENGTH;
 
-    return isStringType && minLength <= maxLength;
+    return type === 'string' && minLength <= maxLength;
   });
 
 function arrayNodeSchema(depth: number) {

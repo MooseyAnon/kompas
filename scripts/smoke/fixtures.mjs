@@ -11,13 +11,13 @@ const CV_LINES = [
   '2022 - 2024',
 ];
 
-export async function writePdf(directory) {
+export async function writePdf(directory, extraLines = []) {
   const file = path.join(directory, 'My Smoke CV.pdf');
   const document = await PDFDocument.create();
   const font = await document.embedFont(StandardFonts.Helvetica);
   const page = document.addPage([612, 792]);
 
-  for (const [index, line] of CV_LINES.entries()) {
+  for (const [index, line] of [...CV_LINES, ...extraLines].entries()) {
     page.drawText(line, { x: 50, y: 730 - index * 24, font, size: 12 });
   }
 

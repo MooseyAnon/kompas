@@ -128,12 +128,14 @@ export function DocumentsSection({
   skills,
   onChanged,
   onSettings,
+  onViewStories,
 }: {
   profile: Profile;
   experiences: Experience[];
   skills: string[];
   onChanged: () => void;
   onSettings: () => void;
+  onViewStories?: (id: string, name: string) => void;
 }) {
   const [docs, setDocs] = useState<Document[]>([]);
   const [imports, setImports] = useState<Omit<CvImport, 'draft'>[]>([]);
@@ -460,6 +462,17 @@ export function DocumentsSection({
                       }
                     >
                       {found ? 'Resume review' : 'Parse CV'}
+                    </Button>
+                  )}
+                  {doc.category === 'cv' && onViewStories && (
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={(): void =>
+                        onViewStories(doc.id, doc.originalName)
+                      }
+                    >
+                      View extracted stories
                     </Button>
                   )}
                   <Button

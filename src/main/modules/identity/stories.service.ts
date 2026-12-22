@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import {
   hasStoryDetails,
+  jsonSchemaObjectSchema,
   storyEvidenceSchema,
   storyFieldsObject,
   type GenerationEvent,
-  type JsonSchemaObject,
+  type JsonSchemaNode,
   type StoriesList,
   type StorySource,
 } from '../../../shared/contracts';
@@ -22,7 +23,46 @@ const proposalSchema = storyFieldsObject.extend({
 const outputSchema = z.strictObject({
   stories: z.array(proposalSchema).max(3),
 });
-const responseSchema = z.toJSONSchema(outputSchema) as JsonSchemaObject;
+const starText: JsonSchemaNode = {
+  type: ['string', 'null'],
+  minLength: 1,
+  maxLength: 2000,
+};
+const responseSchema = jsonSchemaObjectSchema.parse({
+  type: 'object',
+  additionalProperties: false,
+  required: ['stories'],
+  properties: {
+    stories: {
+      type: 'array',
+      maxItems: 3,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: [
+          'title',
+          'situation',
+          'task',
+          'action',
+          'result',
+          'evidence',
+        ],
+        properties: {
+          title: { type: 'string', minLength: 1, maxLength: 200 },
+          situation: starText,
+          task: starText,
+          action: starText,
+          result: starText,
+          evidence: {
+            type: 'array',
+            maxItems: 6,
+            items: { type: 'string', minLength: 1, maxLength: 500 },
+          },
+        },
+      },
+    },
+  },
+});
 
 const systemPrompt = [
   'experience-stories-v1. Organise the saved experience into zero to three distinct',
@@ -180,6 +220,7 @@ export class StoriesService {
         telemetryOperation: 'stories.extract',
         providerId,
         modelId,
+        thinking: false,
         execution: {
           priority: 'background',
           retry: { maxRetries: 1 },

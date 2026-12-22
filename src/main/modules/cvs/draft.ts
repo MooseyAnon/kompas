@@ -1,7 +1,11 @@
-import type { CvContent, CvEntry } from '../../../shared/contracts';
+import {
+  showsRequirement,
+  type CvContent,
+  type CvEntry,
+} from '../../../shared/contracts';
 import { gatesIn, mentionsGate } from './claims';
 import { headingOf, registerFromCv, type EvidenceRegister } from './evidence';
-import { gapsFor, shows } from './gaps';
+import { gapsFor } from './gaps';
 import {
   formatFromAdvert,
   type CvReview,
@@ -122,7 +126,7 @@ function rulesCoverage(
 
   return criteria.map(({ text, priority }) => {
     const ids = lines
-      .filter((item) => shows(item.quote.toLowerCase(), text))
+      .filter((item) => showsRequirement(item.quote.toLowerCase(), text))
       .map((item) => item.id);
     return {
       criterion: text,

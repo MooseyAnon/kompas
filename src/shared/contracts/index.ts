@@ -11,6 +11,7 @@ export * from './applications';
 export * from './job-discovery';
 export * from './cv-imports';
 export * from './cvs';
+export * from './cv-evidence';
 export * from './interviews';
 export * from './interview-insights';
 export * from './inference';

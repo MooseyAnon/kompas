@@ -17,6 +17,8 @@ import {
   confirmQuestion,
   isYesNo,
   kindOf,
+  knownExperience,
+  notShown,
   placeName,
   placesFromCv,
   saveFact,
@@ -207,8 +209,25 @@ export function SkillChat({
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
 
+  // What their CV and profile already show (null until it's read): she
+  // never asks about those, only what's left.
+  const [known, setKnown] = useState<string | null>(null);
+  const knownRef = useRef(known);
+  knownRef.current = known;
+  const skillsKey = skills.join('\n');
+  useEffect(() => {
+    let current = true;
+    void knownExperience().then((text) => {
+      if (current) setKnown(text);
+    });
+    return () => {
+      current = false;
+    };
+  }, [skillsKey]);
+  const toAsk = (list: string[], text: string) => notShown(unasked(list), text);
+
   const askNext = () => {
-    const [next] = unasked(skillsRef.current);
+    const [next] = toAsk(skillsRef.current, knownRef.current ?? '');
     setDraft('');
     setLines(null);
     if (!next) {
@@ -236,16 +255,18 @@ export function SkillChat({
     });
   };
 
-  // First question after a beat; later ones only while you linger.
+  // First question after a beat (once she knows what the CV shows);
+  // later ones only while you linger.
+  const knowsCv = known !== null;
   useEffect(() => {
-    if (step.kind !== 'waiting') return;
+    if (step.kind !== 'waiting' || !knowsCv) return;
     const timer = window.setTimeout(
       askNext,
       eager ? EAGER_DELAY_MS : FIRST_DELAY_MS,
     );
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step.kind, eager]);
+  }, [step.kind, eager, knowsCv]);
 
   useEffect(() => {
     if (step.kind !== 'saying') return;
@@ -282,7 +303,7 @@ export function SkillChat({
 
   // New questions turned up after she'd gone (e.g. the CV writer found
   // gaps): come back for them.
-  const pending = unasked(skills).join('\n');
+  const pending = known === null ? '' : toAsk(skills, known).join('\n');
   useEffect(() => {
     if (step.kind === 'gone' && pending) setStep({ kind: 'waiting' });
   }, [step.kind, pending]);

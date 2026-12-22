@@ -10,6 +10,7 @@ import {
   listExperiences,
   replaceConfirmedSkills,
 } from '../../../api';
+import { showsRequirement } from '../../../../shared/contracts';
 
 /**
  * The companion's little check-ins about skills a role asks for that the
@@ -196,6 +197,17 @@ export type Place = { title: string; organisation: string | null };
 const placeKey = (place: Place) =>
   `${place.title}|${place.organisation ?? ''}`.toLowerCase();
 
+type CvDraft = NonNullable<Awaited<ReturnType<typeof getCvImport>>['draft']>;
+
+/** The draft of their latest read CV, if there is one. */
+async function latestCv(): Promise<CvDraft | null> {
+  const imports = await listCvImports();
+  const latest = imports.find(
+    (item) => item.status === 'ready' || item.status === 'partial',
+  );
+  return latest ? (await getCvImport(latest.id)).draft : null;
+}
+
 /**
  * Where their stories can belong: the jobs, degrees and projects on their
  * latest CV, then any added to the profile since; most recent first.
@@ -203,20 +215,13 @@ const placeKey = (place: Place) =>
 export async function placesFromCv(): Promise<Place[]> {
   const places: Place[] = [];
   try {
-    const imports = await listCvImports();
-    const latest = imports.find(
-      (item) => item.status === 'ready' || item.status === 'partial',
-    );
-    if (latest) {
-      const { draft } = await getCvImport(latest.id);
-      for (const entry of draft?.experiences ?? []) {
-        const title = entry.roleTitle.value?.trim();
-        if (title && entry.category !== 'other')
-          places.push({
-            title,
-            organisation: entry.organisation.value?.trim() || null,
-          });
-      }
+    for (const entry of (await latestCv())?.experiences ?? []) {
+      const title = entry.roleTitle.value?.trim();
+      if (title && entry.category !== 'other')
+        places.push({
+          title,
+          organisation: entry.organisation.value?.trim() || null,
+        });
     }
   } catch {
     // No CV to read: the profile's own entries still count.
@@ -237,6 +242,66 @@ export async function placesFromCv(): Promise<Place[]> {
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
+  });
+}
+
+/** Everything their latest CV says, line by line. */
+function cvLines(cv: CvDraft): (string | null)[] {
+  const { profile, experiences, extras, details } = cv;
+  return [
+    profile.currentRole.value,
+    profile.summary.value,
+    ...experiences.flatMap((entry) => [
+      entry.roleTitle.value,
+      entry.organisation.value,
+      entry.description.value,
+    ]),
+    ...extras.skills.map((skill) => skill.value),
+    ...(details?.work.flat() ?? []),
+    ...(details?.projects.flatMap((project) => [
+      ...project.description,
+      ...project.technologies,
+    ]) ?? []),
+    ...(details?.skills.flat() ?? []),
+  ];
+}
+
+/**
+ * Everything they've already told Kompas about their experience, as one
+ * lower-case text: their latest CV, the profile's entries and stories, and
+ * their confirmed skills. Whatever can't be read is left out.
+ */
+export async function knownExperience(): Promise<string> {
+  const [cv, experiences, skills] = await Promise.all([
+    latestCv().catch(() => null),
+    listExperiences().catch(() => []),
+    listConfirmedSkills().catch(() => []),
+  ]);
+  return [
+    ...(cv ? cvLines(cv) : []),
+    ...experiences.flatMap((entry) => [
+      entry.roleTitle,
+      entry.organisation,
+      entry.description,
+    ]),
+    ...skills,
+  ]
+    .filter(Boolean)
+    .join(' \n ')
+    .toLowerCase();
+}
+
+/**
+ * Requirements their CV or profile doesn't show yet: the ones worth
+ * asking about. Years, degrees and logistics are always asked, since a
+ * word on the CV can't confirm them.
+ */
+export function notShown(requirements: string[], known: string): string[] {
+  return requirements.filter((requirement) => {
+    const kind = kindOf(requirement);
+    const isFact =
+      kind === 'years' || kind === 'credential' || kind === 'logistics';
+    return isFact || !showsRequirement(known, requirement);
   });
 }
 

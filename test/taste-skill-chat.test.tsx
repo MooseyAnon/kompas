@@ -8,7 +8,7 @@ vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 
 const { DISMISSED_REST_MS, EXIT_MS, SkillChat } =
   await import('../src/renderer/presentation/taste/skills/SkillChat');
-const { answers, unasked, opener, kindOf } =
+const { answers, unasked, opener, kindOf, notShown } =
   await import('../src/renderer/presentation/taste/skills/skillTalk');
 
 let container: HTMLDivElement;
@@ -229,6 +229,38 @@ describe('the companion’s skill check-ins', () => {
     });
     expect(typed()).toBe(line);
     expect(answers().hasAttribute('data-ready')).toBe(true);
+  });
+
+  it('skips what the CV or profile already shows, but not facts', () => {
+    const known =
+      'product designer \n northwind pay \n led weekly design critiques ' +
+      'and stakeholder communication \n figma \n right to work in the uk';
+    expect(
+      notShown(
+        [
+          'Figma',
+          'Communication',
+          'Usability testing',
+          'Fintech experience',
+          'Right to work in the UK',
+        ],
+        known,
+      ),
+    ).toEqual([
+      'Usability testing',
+      'Fintech experience',
+      'Right to work in the UK',
+    ]);
+  });
+
+  it('never asks about a skill already in the profile', async () => {
+    // Figma is one of their confirmed skills; CAD isn't.
+    await act(async () => root.render(<SkillChat skills={['Figma', 'CAD']} />));
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('heard of CAD');
+    expect(container.textContent).not.toContain('Figma');
   });
 
   it('tells industries and soft skills from tools', () => {

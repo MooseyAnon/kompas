@@ -1,3 +1,4 @@
+import { companyName } from './roleCard';
 import React, { useEffect, useRef } from 'react';
 import { useCompanyBrief } from './useCompanyBrief';
 import type { OpportunityDetail } from '../../../../shared/contracts/job-discovery';
@@ -11,7 +12,8 @@ export function FullRole({
   onClose: () => void;
 }) {
   const close = useRef<HTMLButtonElement>(null);
-  const companyBrief = useCompanyBrief(role.company);
+  const company = companyName(role.company);
+  const companyBrief = useCompanyBrief(company);
 
   useEffect(() => {
     close.current?.focus();
@@ -35,7 +37,7 @@ export function FullRole({
         <header>
           <div>
             <h2>{role.title}</h2>
-            {role.company && <p>{role.company}</p>}
+            {company && <p>{company}</p>}
           </div>
           <button type="button" ref={close} onClick={onClose}>
             Close
@@ -43,7 +45,7 @@ export function FullRole({
         </header>
         {companyBrief && (
           <p className="taste-full-role-company">
-            <strong>About {role.company}</strong> {companyBrief}
+            <strong>About {company}</strong> {companyBrief}
           </p>
         )}
         <div className="taste-full-role-text">

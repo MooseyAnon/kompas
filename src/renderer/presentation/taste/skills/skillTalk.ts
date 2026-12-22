@@ -254,7 +254,7 @@ export async function saveStory(skill: string, story: string): Promise<void> {
 
 const POLL_MS = 1000;
 /** A little longer than the engine's own limit (two minutes). */
-const MAX_WAIT_MS = 130_000;
+const MAX_WAIT_MS = 305_000;
 
 /**
  * Whether this computer can turn speech into text yet (the transcription
@@ -280,7 +280,20 @@ export async function transcribe(recordingId: string): Promise<string> {
   if (job.status === 'succeeded' && !job.transcriptId) throw new Error('empty');
   if (job.status !== 'succeeded' || !job.transcriptId)
     throw new Error(job.errorCode ?? 'failed');
-  return (await audioSttTranscriptsGet(job.transcriptId)).text.trim();
+  const words = spoken((await audioSttTranscriptsGet(job.transcriptId)).text);
+  if (!words) throw new Error('empty');
+  return words;
+}
+
+/**
+ * The words in a transcript, without the engine's notes on sounds that
+ * aren't speech ("[Music]", "[BLANK_AUDIO]", "(wind blowing)").
+ */
+export function spoken(text: string): string {
+  return text
+    .replace(/\[[^\]]*\]|\([^)]*\)|\*[^*]*\*|♪+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** Why voice didn't give words, in her voice. */

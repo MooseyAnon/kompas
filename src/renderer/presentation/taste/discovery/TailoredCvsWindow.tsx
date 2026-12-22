@@ -1,3 +1,4 @@
+import { companyName } from './roleCard';
 import { Download, Eye, FileText, RotateCw, X } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import type { TailoredCv } from '../../../../shared/contracts';
@@ -79,7 +80,7 @@ export function TailoredCvsWindow({
               <li key={item.id} data-status={item.status}>
                 <div className="taste-cvs-name">
                   <strong>{item.roleTitle}</strong>
-                  <span>{item.company ?? 'Unknown company'}</span>
+                  <span>{companyName(item.company) ?? 'Unknown company'}</span>
                   <button
                     type="button"
                     className="taste-cvs-see-role"

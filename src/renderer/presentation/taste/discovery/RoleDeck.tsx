@@ -18,7 +18,7 @@ import { addToPool } from '../skills/skillTalk';
 import { FullRole } from './FullRole';
 import { RoleCardView } from './RoleCardView';
 import { SwipeHint, markSwipeHintSeen, swipeHintSeen } from './SwipeHint';
-import { roleCardOf } from './roleCard';
+import { companyName, roleCardOf } from './roleCard';
 /** Swiping moves through the deck: on to the next role, or back. */
 export type Direction = 'next' | 'back';
 
@@ -610,7 +610,7 @@ export function RoleDeck({
         className="taste-role-header"
         key={`header-${current.opportunityId}`}
       >
-        <CompanyMark name={current.company} />
+        <CompanyMark name={companyName(current.company)} />
         <h1 className="taste-role-title">{current.title}</h1>
       </header>
 

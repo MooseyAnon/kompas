@@ -44,12 +44,29 @@ const QUESTION_WAIT_MS = 6000;
 /** Finishing the recording should be quick; past this, let it go. */
 const STOP_WAIT_MS = 10_000;
 /** Longest to wait for the words before offering to type instead. */
-const TRANSCRIBE_WAIT_MS = 135_000;
-/** Answers stop themselves at two minutes. */
-const MAX_TALK_S = 120;
-/** No sound this long into a recording: say so while they can fix it. */
+const TRANSCRIBE_WAIT_MS = 310_000;
+/** Answers stop themselves at five minutes (the most a recording holds). */
+const MAX_TALK_S = 300;
+/**
+ * No sound at all in the first seconds: say so while they can fix it. Only
+ * at the start; later quiet is just them thinking.
+ */
 const QUIET_AFTER_S = 3;
-const QUIET_LEVEL = 0.015;
+const QUIET_UNTIL_S = 10;
+const QUIET_LEVEL = 0.004;
+
+/**
+ * The one recording this window has going. Kept outside the chat so a
+ * recording left behind (a double tap, a chat that moved on) is always let
+ * go before the next one starts.
+ */
+let live: MicrophoneRecorder | null = null;
+
+async function letGo(recorder: MicrophoneRecorder | null) {
+  if (!recorder) return;
+  if (live === recorder) live = null;
+  await recorder.cancel().catch(() => undefined);
+}
 
 /** The mic was refused (often: macOS still asking for permission). */
 function isPermissionError(error: unknown): boolean {
@@ -137,6 +154,8 @@ export function SkillChat({
   const [lastRecording, setLastRecording] = useState<string | null>(null);
   // Why voice didn't work this time, said kindly above the text box.
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
+  // Getting the mic ready: a second tap meanwhile does nothing.
+  const [micStarting, setMicStarting] = useState(false);
   // On her way out: she shrinks, hops into a hole and it closes after her.
   const [leaving, setLeaving] = useState<Step | null>(null);
   const goAway = (where: Step) => setLeaving(where);
@@ -231,7 +250,12 @@ export function SkillChat({
     if (step.kind === 'gone' && pending) setStep({ kind: 'waiting' });
   }, [step.kind, pending]);
 
-  useEffect(() => () => recorder.current?.dispose(), []);
+  useEffect(
+    () => () => {
+      void letGo(recorder.current);
+    },
+    [],
+  );
 
   const learn = async (
     skill: string,
@@ -282,38 +306,50 @@ export function SkillChat({
   };
 
   const startRecording = async (skill: string, confidence?: Confidence) => {
+    if (micStarting) return;
+    setMicStarting(true);
     setVoiceNote(null);
-    if (!(await voiceReady())) {
-      setDraft('');
-      typeInstead(
-        skill,
-        confidence,
-        'Voice needs a quick setup on this computer first 🎙️ Type it for now?',
-      );
-      return;
-    }
-    loudest.current = 0;
-    const next = new MicrophoneRecorder({
-      onError: () =>
-        typeInstead(skill, confidence, 'Lost the mic there 😅 Type it?'),
-      onLevel: (level) => {
-        if (level > loudest.current) loudest.current = level;
-      },
-    });
-    recorder.current = next;
     try {
-      await next.start('Skill chat');
+      if (!(await voiceReady())) {
+        setDraft('');
+        typeInstead(
+          skill,
+          confidence,
+          'Voice needs a quick setup on this computer first 🎙️ Type it for now?',
+        );
+        return;
+      }
+      // Anything still going from before is let go first.
+      await letGo(live);
+      loudest.current = 0;
+      const next = new MicrophoneRecorder({
+        onError: () => {
+          if (recorder.current !== next) return;
+          void letGo(next);
+          typeInstead(skill, confidence, 'Lost the mic there 😅 Type it?');
+        },
+        onLevel: (level) => {
+          if (level > loudest.current) loudest.current = level;
+        },
+      });
+      live = next;
+      try {
+        await next.start('Skill chat');
+      } catch (error) {
+        void letGo(next);
+        // The first time, macOS asks whether Kompas may use the mic. Stay
+        // put so they can allow it and simply tap "Say it" again.
+        setVoiceNote(
+          isPermissionError(error)
+            ? 'Allow the mic for Kompas (your Mac may ask), then tap Say it again 🎙️'
+            : 'The mic’s busy for a sec 😅 Tap Say it again, or type it',
+        );
+        return;
+      }
+      recorder.current = next;
       setStep({ kind: 'recording', skill, confidence });
-    } catch (error) {
-      recorder.current = null;
-      // The first time, macOS asks whether Kompas may use the mic, and the
-      // request can fail while that question is still on screen. Stay put
-      // so they can allow it and simply tap "Say it" again.
-      setVoiceNote(
-        isPermissionError(error)
-          ? 'Allow the mic for Kompas (your Mac may ask), then tap Say it again 🎙️'
-          : 'The mic’s busy for a sec 😅 Tap Say it again, or type it',
-      );
+    } finally {
+      setMicStarting(false);
     }
   };
 
@@ -348,11 +384,12 @@ export function SkillChat({
     try {
       if (!current) throw new Error('no recording');
       const recording = await withTimeout(current.stop(), STOP_WAIT_MS);
+      if (live === current) live = null;
       setLastRecording(recording.id);
       await writeDown(recording.id, skill, confidence);
     } catch {
       // Nothing was saved (or stopping never finished): let it go.
-      void current?.cancel().catch(() => undefined);
+      void letGo(current);
       setLastRecording(null);
       setVoiceNote(
         loudest.current < QUIET_LEVEL
@@ -367,7 +404,7 @@ export function SkillChat({
     return null;
 
   const close = () => {
-    recorder.current?.dispose();
+    void letGo(recorder.current);
     recorder.current = null;
     // Sent away: rest a good while, not straight back with the same thing.
     goAway({ kind: 'later', wait: DISMISSED_REST_MS });
@@ -532,9 +569,11 @@ export function SkillChat({
         <div className="taste-chat-choices">
           <button
             type="button"
+            disabled={micStarting}
             onClick={() => void startRecording(skill, confidence)}
           >
-            <Mic aria-hidden="true" /> Say it
+            <Mic aria-hidden="true" />{' '}
+            {micStarting ? 'Getting the mic…' : 'Say it'}
           </button>
           <button
             type="button"
@@ -564,12 +603,14 @@ export function SkillChat({
         <p className="taste-chat-live">
           <span aria-hidden="true" /> Listening… {clock(seconds)}
         </p>
-        {seconds >= QUIET_AFTER_S && loudest.current < QUIET_LEVEL && (
-          <p className="taste-chat-note" role="alert">
-            I can’t hear anything yet 🤔 Is the right mic picked in your Mac’s
-            sound settings?
-          </p>
-        )}
+        {seconds >= QUIET_AFTER_S &&
+          seconds < QUIET_UNTIL_S &&
+          loudest.current < QUIET_LEVEL && (
+            <p className="taste-chat-note" role="alert">
+              I can’t hear anything yet 🤔 Is the right mic picked in your Mac’s
+              sound settings?
+            </p>
+          )}
         <div className="taste-chat-choices">
           <button
             type="button"

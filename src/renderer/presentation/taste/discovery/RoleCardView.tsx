@@ -4,6 +4,7 @@ import React from 'react';
 import starCharm from '../assets/star-charm.png';
 import starCircle from '../assets/star-circle.svg';
 import starSquare from '../assets/star-square.svg';
+import { companyName } from './roleCard';
 import type { RoleCard, RoleLine } from './roleCard';
 
 function Line({ line, icon }: { line: RoleLine; icon: string }) {
@@ -67,7 +68,7 @@ function stickerShape(skill: string, index: number) {
 
 /** The big frosted-glass card for the role being shown. */
 export function RoleCardView({ card }: { card: RoleCard }) {
-  const companyBrief = useCompanyBrief(card.company);
+  const companyBrief = useCompanyBrief(companyName(card.company));
 
   return (
     <article className="taste-role-card" aria-label={`${card.title} details`}>
@@ -101,7 +102,8 @@ export function RoleCardView({ card }: { card: RoleCard }) {
           {card.summary && <p className="taste-role-summary">{card.summary}</p>}
           {companyBrief && (
             <p className="taste-role-company">
-              <strong>Who’s {card.company}? 🏢</strong> {companyBrief}
+              <strong>Who’s {companyName(card.company)}? 🏢</strong>{' '}
+              {companyBrief}
             </p>
           )}
         </div>

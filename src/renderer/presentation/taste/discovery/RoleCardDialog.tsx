@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { OpportunityDetail } from '../../../../shared/contracts/job-discovery';
 import { getReviewOpportunity } from '../../../api';
 import { RoleCardView } from './RoleCardView';
-import { roleCardOf } from './roleCard';
+import { companyName, roleCardOf } from './roleCard';
 import './RoleCardDialog.css';
 
 /**
@@ -63,7 +63,7 @@ export function RoleCardDialog({
         <header>
           {role && (
             <div>
-              {role.company && <p>{role.company}</p>}
+              {companyName(role.company) && <p>{companyName(role.company)}</p>}
               <h2>{role.title}</h2>
             </div>
           )}

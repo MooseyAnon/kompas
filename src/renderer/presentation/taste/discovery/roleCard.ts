@@ -233,3 +233,28 @@ export function roleCardOf(role: OpportunityDetail): RoleCard {
       .map((item) => sticker(item.text)),
   };
 }
+
+const HIRING =
+  /\b(hiring|careers?|jobs?|join (us|our team)|vacanc(y|ies)|apply|open roles?|we'?re growing)\b/i;
+
+/**
+ * Just the company's name, without what job boards tack on
+ * ("Emma - we are hiring!", "Monzo | Careers", "Zinc is hiring").
+ */
+export function companyName(raw: string | null): string | null {
+  if (!raw) return null;
+  let name = raw.trim();
+  // "Emma - we are hiring!", "Monzo | Careers", "Nevis: Join us"
+  const parts = name.split(/\s+[-–—|:·•]\s+|\s*\|\s*/);
+  if (parts.length > 1) {
+    const kept = parts.filter((part) => !HIRING.test(part));
+    name = (kept[0] ?? parts[0]).trim();
+  }
+  // "Zinc is hiring", "Zinc (we're hiring!)"
+  name = name
+    .replace(/\s*\((?=[^)]*\b(hiring|careers?|jobs?)\b)[^)]*\)\s*/i, ' ')
+    .replace(/\s+(is|are)\s+hiring\b.*$/i, '')
+    .replace(/[\s!.,]+$/, '')
+    .trim();
+  return name || raw.trim();
+}

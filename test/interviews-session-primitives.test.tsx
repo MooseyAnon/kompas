@@ -925,8 +925,8 @@ describe('voice answers', () => {
     const error = query('interview-voice-error')!;
     expect(error.getAttribute('role')).toBe('alert');
     expect(error.textContent).toContain('Microphone access was blocked');
-    // The reserved capture is released; no recording exists.
-    expect(calls('capture.cancel')).toHaveLength(1);
+    // The mic is asked for first, so nothing was ever reserved.
+    expect(calls('capture.begin')).toHaveLength(0);
     expect(calls('capture.complete')).toHaveLength(0);
 
     await click(query('interview-voice-type-instead'));

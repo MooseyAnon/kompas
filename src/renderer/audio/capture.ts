@@ -92,7 +92,25 @@ export class MicrophoneRecorder {
       throw new MicrophoneUnavailableError();
     }
 
-    const begin = await audioCaptureBegin(label);
+    // Ask for the mic first: the first time, macOS shows its permission
+    // question here, and no recording is reserved while it waits.
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        channelCount: 1,
+        echoCancellation: true,
+        noiseSuppression: true,
+      },
+      video: false,
+    });
+
+    let begin: Awaited<ReturnType<typeof audioCaptureBegin>>;
+    try {
+      begin = await audioCaptureBegin(label);
+    } catch (error) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw error;
+    }
+    this.stream = stream;
     this.captureId = begin.captureId;
     this.token = begin.token;
     this.targetRate = begin.sampleRate;
@@ -104,21 +122,6 @@ export class MicrophoneRecorder {
     this.resampleCursor = 0;
     this.uploadChain = Promise.resolve();
     this.uploadError = null;
-
-    try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-        },
-        video: false,
-      });
-    } catch (error) {
-      // Permission denied / no device: release the reserved capture session.
-      await audioCaptureCancel(this.captureId, this.token).catch(() => {});
-      throw error;
-    }
 
     this.context = new AudioContext();
     this.source = this.context.createMediaStreamSource(this.stream);
@@ -134,6 +137,11 @@ export class MicrophoneRecorder {
     // not copy input to output, so nothing is played back (no echo).
     this.processor.connect(this.context.destination);
     this.active = true;
+    // A context made after awaits can start suspended, which would record
+    // nothing at all.
+    if (this.context.state === 'suspended') {
+      await this.context.resume().catch(() => {});
+    }
   }
 
   /** Stop capture, flush the tail and finalize the recording. */

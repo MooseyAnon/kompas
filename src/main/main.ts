@@ -450,6 +450,8 @@ function resolveWhisperResourcesDir(): string {
 function createDocumentsPlatform(): DocumentsPlatform {
   if (process.env.CAREER_SMOKE === '1') {
     return {
+      cvSmoke: process.env.CAREER_SMOKE_CV === '1',
+
       async pickFile(): Promise<string | null> {
         const file = process.env.CAREER_SMOKE_PICK_FILE;
 
@@ -458,6 +460,10 @@ function createDocumentsPlatform(): DocumentsPlatform {
 
       async openPath(absolutePath: string): Promise<string> {
         return fs.existsSync(absolutePath) ? '' : 'missing managed file';
+      },
+
+      async pickExport(): Promise<string | null> {
+        return process.env.CAREER_SMOKE_CV_EXPORT ?? null;
       },
     };
   }

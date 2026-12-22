@@ -478,6 +478,18 @@ function createDocumentsPlatform(): DocumentsPlatform {
     openPath(absolutePath: string): Promise<string> {
       return shell.openPath(absolutePath);
     },
+
+    async pickExport(suggestedName: string): Promise<string | null> {
+      if (!mainWindow) return null;
+
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: 'Export CV PDF',
+        defaultPath: suggestedName,
+        filters: [{ name: 'PDF', extensions: ['pdf'] }],
+      });
+
+      return result.canceled ? null : (result.filePath ?? null);
+    },
   };
 }
 
@@ -570,6 +582,7 @@ function createMainDispatcher(
     ? {
         db: activeStorage.db,
         fileStore: activeStorage.fileStore,
+        generatedFileStore: activeStorage.generatedFileStore,
         audioFileStore: activeStorage.audioFileStore,
         audioStagingDir: activeStorage.audioStagingDir,
       }

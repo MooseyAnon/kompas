@@ -48,6 +48,7 @@ describe('CompanyBriefService', () => {
     );
     const entry = inference.generate.mock.calls[0][0];
     expect(entry.toolNames).toEqual([]);
+    expect(entry.thinking).toBe(false);
     expect(entry.messages[1].content).toContain('dojo.tech');
   });
 

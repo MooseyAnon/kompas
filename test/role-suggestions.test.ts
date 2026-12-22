@@ -67,5 +67,6 @@ describe('role suggestions from a CV', () => {
       reading: false,
     });
     expect(generate.mock.calls[0][0].toolNames).toEqual([]);
+    expect(generate.mock.calls[0][0].thinking).toBe(false);
   });
 });

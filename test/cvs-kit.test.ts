@@ -301,6 +301,7 @@ describe('the v2 writer', () => {
     const request = inference.generate.mock.calls[0][0];
     expect(inference.generate).toHaveBeenCalledTimes(1);
     expect(request.toolNames).toEqual([]);
+    expect(request.thinking).toBe(false);
     expect(request.limits.contextTokens).toBe(8192);
     expect(request.messages[0].content).toMatch(/^cv-tailor-v3\./);
   });

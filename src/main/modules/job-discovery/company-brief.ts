@@ -116,6 +116,8 @@ export class CompanyBriefService {
         },
       ],
       responseFormat: { type: 'json_schema', schema: RESPONSE_JSON_SCHEMA },
+      // A thinking model would spend the output budget before answering.
+      thinking: false,
       toolNames: [],
       limits: { maxOutputTokens: MAX_OUTPUT_TOKENS },
     });

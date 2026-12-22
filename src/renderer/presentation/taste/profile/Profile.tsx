@@ -955,6 +955,7 @@ export function Profile({
                     (mine) => mine.toLowerCase() === skill.toLowerCase(),
                   ),
               )}
+              asksAboutEntries
               onLearned={() => void reload()}
             />
           )}

@@ -21,10 +21,19 @@ const button = (text: string) =>
     b.textContent?.includes(text),
   )!;
 
-let places: { title: string; organisation: string | null }[] = [];
+type ProfileEntry = {
+  title: string;
+  organisation: string | null;
+  category?: string;
+  description?: string;
+};
+let places: ProfileEntry[] = [];
+/** The latest read CV's draft, or null for none. */
+let cv: unknown = null;
 
 beforeEach(() => {
   places = [];
+  cv = null;
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,17 +54,20 @@ beforeEach(() => {
         return ok({ names: skills });
       }
       if (action === 'experiences.create') return ok({ item: payload });
+      if (action === 'list' && cv)
+        return ok({ items: [{ id: 'cv1', status: 'ready' }] });
+      if (action === 'get' && cv) return ok({ item: { id: 'cv1', draft: cv } });
       if (action === 'experiences.list')
         return ok({
           items: places.map((place, n) => ({
             id: `e${n}`,
             profileId: 'local',
-            category: 'employment',
+            category: place.category ?? 'employment',
             roleTitle: place.title,
             organisation: place.organisation,
             startDate: null,
             endDate: null,
-            description: '',
+            description: place.description ?? '',
             verificationStatus: 'confirmed',
             sourceDocumentId: null,
             createdAt: '2026-12-01T00:00:00.000Z',
@@ -391,6 +403,146 @@ describe('the companion’s skill check-ins', () => {
     );
     expect(learned).toHaveBeenCalled();
     expect(container.textContent).toContain('Noted ✨');
+  });
+
+  it('asks what they did in a job their CV says little about', async () => {
+    places = [
+      { title: 'Barista', organisation: 'Fernhill Café' },
+      {
+        title: 'Design Intern',
+        organisation: 'Northwind',
+        description: 'Ran three user interviews.\nRedrew the sign-up flow.',
+      },
+    ];
+    const learned = vi.fn();
+    await act(async () =>
+      root.render(
+        <SkillChat skills={[]} asksAboutEntries onLearned={learned} />,
+      ),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('looks a bit quiet on your CV');
+    expect(container.textContent).toContain('Barista, Fernhill Café');
+    expect(container.textContent).not.toContain('Northwind');
+
+    await act(async () => button('Type it').click());
+    const box = container.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        'value',
+      )!.set!.call(box, 'I trained two new starters on the till');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Send').click());
+
+    // Filed under that job straight away: no "where was this?", no skill.
+    expect(container.textContent).not.toContain('where was this?');
+    const story = backend.mock.calls.find(
+      ([input]) => input.action === 'experiences.create',
+    )![0].payload;
+    expect(story.roleTitle).toBe('Barista, Fernhill Café');
+    expect(story.description).toBe(
+      'At: Barista, Fernhill Café\nI trained two new starters on the till',
+    );
+    expect(
+      backend.mock.calls.some(([input]) => input.action === 'skills.replace'),
+    ).toBe(false);
+    expect(learned).toHaveBeenCalled();
+  });
+
+  it('finds thin projects on the CV, after the skills', async () => {
+    cv = {
+      profile: { currentRole: { value: null }, summary: { value: null } },
+      extras: { skills: [] },
+      experiences: [
+        {
+          category: 'employment',
+          roleTitle: { value: 'Shop Assistant' },
+          organisation: { value: 'Alder Books' },
+          description: { value: 'Short.' },
+        },
+        {
+          category: 'project',
+          roleTitle: { value: 'Campus Map App' },
+          organisation: { value: null },
+          description: { value: '' },
+        },
+      ],
+      // The full lines: the job has plenty, the project has none.
+      details: {
+        work: [['Ran the till.', 'Set up the window displays.']],
+        education: [],
+        projects: [{ description: [], technologies: [] }],
+        skills: [],
+        inferences: [],
+      },
+    };
+    await act(async () =>
+      root.render(<SkillChat skills={['CAD']} asksAboutEntries />),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('heard of CAD');
+
+    await act(async () => button('Nope').click());
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(container.textContent).toContain('What did you do on it?');
+    expect(container.textContent).toContain('Campus Map App');
+    expect(container.textContent).not.toContain('Alder Books');
+  });
+
+  it('skips an entry for good, and leaves out ones already told about', async () => {
+    places = [
+      { title: 'Barista', organisation: 'Fernhill Café' },
+      { title: 'Tutor', organisation: null },
+      {
+        title: 'Tutoring',
+        organisation: null,
+        category: 'other',
+        description: 'At: Tutor\nI tutored GCSE maths.',
+      },
+    ];
+    await act(async () =>
+      root.render(<SkillChat skills={[]} asksAboutEntries />),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('Barista, Fernhill Café');
+
+    await act(async () => button('Skip this one').click());
+    expect(answers()['entry:barista, fernhill café'].heard).toBe(false);
+    await act(async () => {
+      vi.advanceTimersByTime(2000);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_MS);
+    });
+    // Tutor already has a story: nothing left to ask.
+    expect(container.textContent).toBe('');
+    expect(
+      backend.mock.calls.some(
+        ([input]) => input.action === 'experiences.create',
+      ),
+    ).toBe(false);
+  });
+
+  it('only asks about entries where it’s turned on', async () => {
+    places = [{ title: 'Barista', organisation: 'Fernhill Café' }];
+    await act(async () => root.render(<SkillChat skills={[]} />));
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(EXIT_MS);
+    });
+    expect(container.textContent).toBe('');
   });
 
   it('asks which role a story happened in, and files it there', async () => {

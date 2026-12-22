@@ -158,6 +158,7 @@ export function JobDiscovery({
       skills={followUpSkills}
       roleTitle={followUp.title}
       eager
+      asksAboutEntries
       onLearned={() => {
         const { opportunityId } = followUp;
         void cvs.start(opportunityId).catch(() => undefined);

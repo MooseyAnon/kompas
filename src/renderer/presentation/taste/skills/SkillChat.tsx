@@ -15,6 +15,8 @@ import {
   saveStory,
   confirmChoices,
   confirmQuestion,
+  entryKey,
+  entryQuestion,
   isYesNo,
   kindOf,
   knownExperience,
@@ -23,6 +25,7 @@ import {
   placesFromCv,
   saveFact,
   storyAt,
+  thinEntries,
   transcribe,
   unasked,
   voiceReady,
@@ -30,6 +33,7 @@ import {
   type Place,
   type QuestionKind,
   type Confidence,
+  type ThinEntry,
 } from './skillTalk';
 import { Said } from './Said';
 import './SkillChat.css';
@@ -159,6 +163,7 @@ export function SkillChat({
   skills,
   roleTitle = null,
   eager = false,
+  asksAboutEntries = false,
   onLearned,
   className,
 }: {
@@ -168,6 +173,11 @@ export function SkillChat({
   roleTitle?: string | null;
   /** Ask straight away (e.g. while their CV is being written). */
   eager?: boolean;
+  /**
+   * Once the skills run out, ask what they did in jobs and projects their
+   * CV says little about.
+   */
+  asksAboutEntries?: boolean;
   /** A skill now counts as yours (to nudge the match up). */
   onLearned?: (skill: string) => void;
   className?: string;
@@ -210,21 +220,34 @@ export function SkillChat({
   skillsRef.current = skills;
 
   // What their CV and profile already show (null until it's read): she
-  // never asks about those, only what's left.
+  // never asks about those, only what's left. Thin entries are read with
+  // it, and asked about after the skills.
   const [known, setKnown] = useState<string | null>(null);
   const knownRef = useRef(known);
   knownRef.current = known;
+  const [entries, setEntries] = useState<ThinEntry[]>([]);
+  const entryByKey = new Map(
+    entries.map((entry) => [entryKey(entry.place), entry]),
+  );
+  const entryRef = useRef(entryByKey);
+  entryRef.current = entryByKey;
   const skillsKey = skills.join('\n');
   useEffect(() => {
     let current = true;
-    void knownExperience().then((text) => {
-      if (current) setKnown(text);
+    void Promise.all([
+      knownExperience(),
+      asksAboutEntries ? thinEntries() : [],
+    ]).then(([text, thin]) => {
+      if (!current) return;
+      setEntries(thin);
+      setKnown(text);
     });
     return () => {
       current = false;
     };
-  }, [skillsKey]);
-  const toAsk = (list: string[], text: string) => notShown(unasked(list), text);
+  }, [skillsKey, asksAboutEntries]);
+  const toAsk = (list: string[], text: string) =>
+    notShown(unasked([...list, ...entryRef.current.keys()]), text);
 
   const askNext = () => {
     const [next] = toAsk(skillsRef.current, knownRef.current ?? '');
@@ -235,8 +258,14 @@ export function SkillChat({
       return;
     }
     // Years, degrees, industries and logistics start with a yes or no;
-    // skills, strengths and experience get the fuller chat.
+    // skills, strengths and experience get the fuller chat, and a thin
+    // entry goes straight to "what did you do there?".
     const ask = kindOf(next);
+    if (ask === 'entry') {
+      setThinking(false);
+      setStep({ kind: 'tell', skill: next });
+      return;
+    }
     if (isYesNo(ask)) {
       setThinking(false);
       setStep({ kind: 'confirm', skill: next, ask });
@@ -322,6 +351,9 @@ export function SkillChat({
     /** Where it happened; left out, she asks first (if there's a CV). */
     place?: Place | null,
   ) => {
+    // A thin entry's story belongs to that entry: no need to ask where.
+    const entry = entryRef.current.get(skill);
+    if (entry) place = entry.place;
     const told = typeof story !== 'string' || Boolean(story.trim());
     if (told && place === undefined) {
       const places = await placesFromCv();
@@ -352,13 +384,18 @@ export function SkillChat({
       return;
     }
 
-    // A requirement sentence is saved under the model's short name for it.
-    const name = isSkillName(skill) ? skill : (lines?.label ?? null);
+    // A requirement sentence is saved under the model's short name for it,
+    // and a thin entry's story under the entry (it's not a skill).
+    const name = entry
+      ? null
+      : isSkillName(skill)
+        ? skill
+        : (lines?.label ?? null);
+    const topic = entry ? placeName(entry.place) : (name ?? skill);
     remember(skill, { heard: true, confidence, told });
     try {
       if (name && (!confidence || counts(confidence))) await addSkill(name);
-      if (words.trim())
-        await saveStory(name ?? skill, storyAt(place ?? null, words));
+      if (words.trim()) await saveStory(topic, storyAt(place ?? null, words));
       onLearned?.(name ?? skill);
     } catch {
       setStep({
@@ -496,18 +533,27 @@ export function SkillChat({
   };
 
   // The question stays in view while they answer, so it's never lost.
-  const question = (skill: string) =>
-    lines?.story ??
-    (kindOf(skill) === 'skill'
-      ? `Ooh, tell me about a time you used ${skill.trim()}?`
-      : 'Ooh, tell me about a time you showed that?');
-  // And what it's about: the skill or the line from the job ad, unless
-  // the question already names it.
+  const question = (skill: string) => {
+    const entry = entryRef.current.get(skill);
+    if (entry) return entryQuestion(entry);
+    return (
+      lines?.story ??
+      (kindOf(skill) === 'skill'
+        ? `Ooh, tell me about a time you used ${skill.trim()}?`
+        : 'Ooh, tell me about a time you showed that?')
+    );
+  };
+  // What it's about: the entry, the skill or the line from the job ad,
+  // unless the question already names it.
+  const subject = (skill: string) => {
+    const entry = entryRef.current.get(skill);
+    return entry ? placeName(entry.place) : skill.trim();
+  };
   const about = (skill: string) =>
     question(skill)
       .toLowerCase()
-      .includes(skill.trim().toLowerCase()) ? null : (
-      <q className="taste-chat-about">{skill}</q>
+      .includes(subject(skill).toLowerCase()) ? null : (
+      <q className="taste-chat-about">{subject(skill)}</q>
     );
 
   // A yes to a yes-or-no question is the whole answer: note it, move on.
@@ -705,13 +751,30 @@ export function SkillChat({
             <Keyboard aria-hidden="true" /> Type it
           </button>
         </div>
-        <button
-          type="button"
-          className="taste-chat-skip"
-          onClick={() => void learn(skill, confidence, '')}
-        >
-          Skip, just add it
-        </button>
+        {entryRef.current.has(skill) ? (
+          <button
+            type="button"
+            className="taste-chat-skip"
+            onClick={() => {
+              remember(skill, { heard: false });
+              setStep({
+                kind: 'saying',
+                text: 'No stress 🫶 maybe another time!',
+                after: 'next',
+              });
+            }}
+          >
+            Skip this one
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="taste-chat-skip"
+            onClick={() => void learn(skill, confidence, '')}
+          >
+            Skip, just add it
+          </button>
+        )}
       </Said>
     );
   } else if (step.kind === 'recording') {
@@ -787,12 +850,16 @@ export function SkillChat({
           </p>
         )}
         <textarea
-          aria-label={`Your experience with ${skill}`}
+          aria-label={`Your experience with ${subject(skill)}`}
           value={draft}
           autoFocus
           rows={4}
           maxLength={2000}
-          placeholder="Spill ☕ e.g. I used it to…"
+          placeholder={
+            entryRef.current.has(skill)
+              ? 'Spill ☕ e.g. I ran…, I built…, I helped…'
+              : 'Spill ☕ e.g. I used it to…'
+          }
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => event.stopPropagation()}
         />

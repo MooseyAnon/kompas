@@ -123,7 +123,9 @@ export type QuestionKind =
   | 'domain'
   | 'years'
   | 'credential'
-  | 'logistics';
+  | 'logistics'
+  /** A job or project on their CV that says little: what did you do? */
+  | 'entry';
 
 const YEARS = /\b\d+\s*\+?\s*(?:-\s*\d+\s*)?(?:years?|yrs)\b|\byears of\b/i;
 const CREDENTIAL =
@@ -139,6 +141,7 @@ const SOFT_SKILL =
 
 export function kindOf(requirement: string): QuestionKind {
   const text = requirement.trim();
+  if (isEntryKey(text)) return 'entry';
   if (YEARS.test(text)) return 'years';
   if (CREDENTIAL.test(text)) return 'credential';
   if (LOGISTICS.test(text)) return 'logistics';
@@ -294,15 +297,154 @@ export async function knownExperience(): Promise<string> {
 /**
  * Requirements their CV or profile doesn't show yet: the ones worth
  * asking about. Years, degrees and logistics are always asked, since a
- * word on the CV can't confirm them.
+ * word on the CV can't confirm them, and so are thin entries.
  */
 export function notShown(requirements: string[], known: string): string[] {
   return requirements.filter((requirement) => {
     const kind = kindOf(requirement);
-    const isFact =
-      kind === 'years' || kind === 'credential' || kind === 'logistics';
-    return isFact || !showsRequirement(known, requirement);
+    // A thin entry is on the CV by definition: it's asked anyway.
+    const alwaysAsked =
+      kind === 'years' ||
+      kind === 'credential' ||
+      kind === 'logistics' ||
+      kind === 'entry';
+    return alwaysAsked || !showsRequirement(known, requirement);
   });
+}
+
+// ---- Entries their CV says little about ------------------------------------
+
+/**
+ * A job or project on their CV with little or no detail. Most people
+ * using Kompas are students with short CVs, so "what did you do there?"
+ * often adds more to a CV than any one missing skill.
+ */
+export type ThinEntry = { place: Place; project: boolean };
+
+/** With fewer detail lines than this, an entry is worth asking about. */
+const THIN_LINES = 2;
+/** Marks a thin entry's question key, e.g. "entry:Barista, Fernhill Café". */
+const ENTRY_PREFIX = 'entry:';
+const ASKABLE = ['employment', 'project'] as const;
+
+/** The question key for a thin entry, remembered like any question. */
+export const entryKey = (place: Place) => `${ENTRY_PREFIX}${placeName(place)}`;
+
+export function isEntryKey(key: string): boolean {
+  return key.startsWith(ENTRY_PREFIX);
+}
+
+/** A description's detail lines, without list markers or crumbs. */
+function detailLines(text: string | null): string[] {
+  return (text ?? '')
+    .split(/\n+|(?:^|\s)[•▪●◦]\s+/)
+    .map((line) => line.replace(/^[-–*•▪●◦]\s*/, '').trim())
+    .filter((line) => line.length > 2);
+}
+
+/**
+ * Each CV entry's detail lines. The import keeps every line of work and
+ * project detail in `details`, in the same order as those entries, so
+ * those are used when their counts match (as the CV writer does).
+ */
+function linesOfCv(cv: CvDraft): string[][] {
+  const { details, experiences } = cv;
+  const count = (category: string) =>
+    experiences.filter((entry) => entry.category === category).length;
+  const work =
+    details?.work.length === count('employment') ? details.work : null;
+  const projects =
+    details?.projects.length === count('project')
+      ? details.projects.map((project) => project.description)
+      : null;
+
+  let workIndex = 0;
+  let projectIndex = 0;
+  return experiences.map((entry) => {
+    const full =
+      entry.category === 'employment'
+        ? work?.[workIndex++]
+        : entry.category === 'project'
+          ? projects?.[projectIndex++]
+          : undefined;
+    return full?.length
+      ? full.flatMap(detailLines)
+      : detailLines(entry.description.value);
+  });
+}
+
+/**
+ * Jobs and projects on their latest CV (or added to the profile since)
+ * with fewer than two detail lines, in CV order, leaving out any they've
+ * already told her about. An entry rich anywhere (say, rewritten in the
+ * profile) isn't thin.
+ */
+export async function thinEntries(): Promise<ThinEntry[]> {
+  const [cv, experiences] = await Promise.all([
+    latestCv().catch(() => null),
+    listExperiences().catch(() => []),
+  ]);
+  const found = new Map<string, ThinEntry & { rich: boolean }>();
+  const add = (
+    title: string | null,
+    organisation: string | null,
+    category: string,
+    lines: string[],
+  ) => {
+    const isAskable = (ASKABLE as readonly string[]).includes(category);
+    if (!title?.trim() || !isAskable) return;
+
+    const place = {
+      title: title.trim(),
+      organisation: organisation?.trim() || null,
+    };
+    const key = placeKey(place);
+    const rich = lines.length >= THIN_LINES || Boolean(found.get(key)?.rich);
+    found.set(key, {
+      place: found.get(key)?.place ?? place,
+      project: category === 'project',
+      rich,
+    });
+  };
+
+  if (cv) {
+    const lines = linesOfCv(cv);
+    cv.experiences.forEach((entry, index) =>
+      add(
+        entry.roleTitle.value,
+        entry.organisation.value,
+        entry.category,
+        lines[index],
+      ),
+    );
+  }
+  for (const experience of experiences)
+    add(
+      experience.roleTitle,
+      experience.organisation,
+      experience.category,
+      detailLines(experience.description),
+    );
+
+  // A story already filed under an entry ("At: <entry>") has told her.
+  const stories = experiences
+    .filter((experience) => experience.category === 'other')
+    .map((experience) => experience.description.toLowerCase());
+  const toldAbout = (place: Place) =>
+    stories.some((story) =>
+      story.startsWith(`at: ${placeName(place).toLowerCase()}\n`),
+    );
+
+  return [...found.values()]
+    .filter((entry) => !entry.rich && !toldAbout(entry.place))
+    .map(({ place, project }) => ({ place, project }));
+}
+
+/** What she asks about a thin entry (the entry is shown under it). */
+export function entryQuestion(entry: ThinEntry): string {
+  return entry.project
+    ? 'This one looks a bit quiet on your CV 👀 What did you do on it?'
+    : 'This one looks a bit quiet on your CV 👀 What did you get up to there?';
 }
 
 export const placeName = (place: Place) =>

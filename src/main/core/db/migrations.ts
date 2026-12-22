@@ -24,6 +24,7 @@ import experienceDatePrecisionSql from '../../../../migrations/021_experience_da
 import targetedPageLimitSql from '../../../../migrations/022_targeted_page_limit.sql?raw';
 import companyJobSourcesSql from '../../../../migrations/023_company_job_sources.sql?raw';
 import emailAccountsSql from '../../../../migrations/024_email_accounts.sql?raw';
+import experienceStoriesSql from '../../../../migrations/025_experience_stories.sql?raw';
 
 /** A single forward-only schema migration. */
 export interface Migration {
@@ -114,4 +115,5 @@ export const MIGRATIONS: Migration[] = [
   ...interviewLifecycleMigrations,
   ...refinementMigrations,
   { version: 26, name: '024_email_accounts', sql: emailAccountsSql },
+  { version: 27, name: '025_experience_stories', sql: experienceStoriesSql },
 ];

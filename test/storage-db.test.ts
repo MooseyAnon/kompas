@@ -45,6 +45,8 @@ describe('migration runner', () => {
         'career_targets',
         'documents',
         'experiences',
+        'experience_stories',
+        'experience_story_extractions',
         'operation_runs',
         'schema_migrations',
         'settings',

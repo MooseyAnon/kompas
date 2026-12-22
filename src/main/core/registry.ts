@@ -23,6 +23,7 @@ import {
   type PathOpener,
 } from '../modules/documents/documents.service';
 import { createDocumentsModule } from '../modules/documents/documents.module';
+import { createCvSmokeCommands } from '../modules/documents/cv/smoke-commands';
 import { ApplicationsRepository } from '../modules/applications/applications.repository';
 import { ApplicationsService } from '../modules/applications/applications.service';
 import { createApplicationsModule } from '../modules/applications/applications.module';
@@ -86,6 +87,8 @@ export interface DocumentsPlatform {
   openPath: PathOpener;
 
   pickExport?: ExportPicker;
+
+  cvSmoke?: boolean;
 }
 
 export interface AppServices {
@@ -277,6 +280,7 @@ function registerDocumentModules(
   modules: ModuleManifest[],
   services: AppServices,
   storage: StorageHandles,
+  identity: IdentityService,
 ): ApplicationsService | undefined {
   const { documentsPlatform, telemetry, inference } = services;
 
@@ -293,7 +297,14 @@ function registerDocumentModules(
     pickExport: documentsPlatform.pickExport,
     telemetry,
   });
-  modules.push(createDocumentsModule(documents));
+  const manifest = createDocumentsModule(documents);
+  if (documentsPlatform.cvSmoke) {
+    Object.assign(
+      manifest.commands,
+      createCvSmokeCommands(documents, identity),
+    );
+  }
+  modules.push(manifest);
 
   const applications = new ApplicationsService(
     new ApplicationsRepository(storage.db),
@@ -379,7 +390,12 @@ function registerStorageModules(
   const audio = createAudioServices(services, storage);
   registerInterviewModules(modules, services, storage, identity, audio);
 
-  const applications = registerDocumentModules(modules, services, storage);
+  const applications = registerDocumentModules(
+    modules,
+    services,
+    storage,
+    identity,
+  );
   registerDiscoveryModule(
     modules,
     services,

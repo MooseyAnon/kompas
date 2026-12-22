@@ -8,6 +8,7 @@ import { onboardingSmoke, profileSmoke } from './smoke/profile.mjs';
 import { interviewsSmoke } from './smoke/interviews.mjs';
 import { settingsSmoke, shellSmoke } from './smoke/shell.mjs';
 import { resetSmoke } from './smoke/reset.mjs';
+import { cvSmoke } from './smoke/cv.mjs';
 
 const journeys = {
   core: coreSmoke,
@@ -21,6 +22,7 @@ const journeys = {
   settings: settingsSmoke,
   interviews: interviewsSmoke,
   reset: resetSmoke,
+  cv: cvSmoke,
 };
 
 const phase = process.argv[2];

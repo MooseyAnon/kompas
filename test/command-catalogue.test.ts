@@ -10,7 +10,7 @@ import type { WebService } from '../src/main/modules/web/web.service';
 
 // Compose the same optional services as the packaged app. Handlers are never
 // invoked: only the registered module manifests are inspected.
-function catalogue(devActions: boolean) {
+function catalogue(devActions: boolean, cvSmoke = false): string[] {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cw-catalogue-'));
   const storage = openStorage(dir);
   try {
@@ -22,6 +22,7 @@ function catalogue(devActions: boolean) {
       documentsPlatform: {
         pickFile: async () => null,
         openPath: async () => '',
+        cvSmoke,
       },
       inference: { service: {} as InferenceService, devActions },
       audioTranscription: { resourcesDir: path.join(dir, 'missing-whisper') },
@@ -59,5 +60,19 @@ describe('complete registered IPC catalogue', () => {
     expect(production.filter((command) => !smoke.includes(command))).toEqual(
       [],
     );
+  });
+
+  it('only exposes temporary CV smoke commands with the explicit CV flag', (): void => {
+    const ordinary = catalogue(true);
+    expect(
+      catalogue(true, true).filter(
+        (command): boolean => !ordinary.includes(command),
+      ),
+    ).toEqual([
+      'documents@1.__dev.cv.baseline',
+      'documents@1.__dev.cv.export',
+      'documents@1.__dev.cv.load',
+      'documents@1.__dev.cv.save',
+    ]);
   });
 });

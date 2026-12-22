@@ -226,3 +226,19 @@ it.skipIf(process.env.CW_CV_PDF_SMOKE !== '1')(
   },
   60_000,
 );
+
+it.skipIf(process.env.CW_CV_PDF_SMOKE !== '1')(
+  'cancels an in-flight browser render and can print again afterwards',
+  async (): Promise<void> => {
+    const controller = new AbortController();
+    const snapshot = baseline();
+    const rendering = renderCvPdf(snapshot, controller.signal);
+    controller.abort();
+
+    await expect(rendering).rejects.toThrow('generation was cancelled');
+    expect((await renderCvPdf(snapshot)).subarray(0, 5).toString()).toBe(
+      '%PDF-',
+    );
+  },
+  30_000,
+);

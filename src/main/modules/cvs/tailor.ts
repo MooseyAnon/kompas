@@ -45,7 +45,8 @@ const TWO_PAGES: CvBudget = {
 const MIN_BULLETS = 2;
 /** Projects stay short: the jobs carry the CV. */
 const MAX_PROJECT_BULLETS = 3;
-const MAX_EDUCATION_BULLETS = 2;
+/** Room for a grade and a project or two: graduates lean on their degree. */
+const MAX_EDUCATION_BULLETS = 3;
 
 export function budgetFor(cv: CvContent, now = new Date()): CvBudget {
   return yearsOfWork(cv, now) >= YEARS_FOR_TWO_PAGES ? TWO_PAGES : ONE_PAGE;

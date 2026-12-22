@@ -409,6 +409,53 @@ describe('the v2 writer', () => {
     );
   });
 
+  it('adds a degree story to the degree, keeping its own lines', async () => {
+    const degree = {
+      kind: 'education' as const,
+      title: 'BSc Product Design',
+      organisation: 'Northfield University',
+      start: '2021',
+      end: '2024',
+      bullets: ['First-class honours.'],
+    };
+    const cv: CvContent = {
+      ...ELLIOT,
+      entries: [...ELLIOT.entries, degree],
+      stories: [
+        {
+          topic: 'BSc Product Design, Northfield University',
+          text:
+            'At: BSc Product Design, Northfield University\n' +
+            'My final project was a bike-share app I tested with students.',
+        },
+      ],
+    };
+    const story = registerFromCv(cv).items.find(
+      (item) => item.role === 'answer',
+    )!;
+    expect(story.entryIndex).toBe(1);
+
+    // Written under the job, the degree's line moves to the degree.
+    const projectLine = {
+      text: 'Final project: a bike-share app, tested with students.',
+      evidence: [story.id],
+    };
+    const inference = localInference(draftReply([...GOOD_LINES, projectLine]));
+    const draft = await writeTailoredCv(
+      inference as never,
+      cv,
+      growthRole,
+      budgetFor(cv),
+    );
+
+    expect(draft.usedModel).toBe(true);
+    expect(draft.content.entries[1].bullets).toEqual([
+      'First-class honours.',
+      projectLine.text,
+    ]);
+    expect(printedProblems(draft)).toEqual([]);
+  });
+
   it('keeps a job the model left out, with its own lines', async () => {
     const inference = localInference(draftReply(GOOD_LINES));
     const draft = await writeTailoredCv(

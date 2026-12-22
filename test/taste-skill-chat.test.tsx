@@ -453,6 +453,33 @@ describe('the companion’s skill check-ins', () => {
     expect(learned).toHaveBeenCalled();
   });
 
+  it('asks about a thin degree first, in its own words', async () => {
+    places = [
+      { title: 'Barista', organisation: 'Fernhill Café' },
+      {
+        title: 'BSc Product Design',
+        organisation: 'Northfield University',
+        category: 'education',
+        description: 'First-class honours.',
+      },
+    ];
+    await act(async () =>
+      root.render(<SkillChat skills={[]} asksAboutEntries />),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('Tell me about your degree');
+    expect(container.textContent).toContain(
+      'BSc Product Design, Northfield University',
+    );
+
+    await act(async () => button('Type it').click());
+    expect(
+      container.querySelector('textarea')!.getAttribute('placeholder'),
+    ).toContain('My final project');
+  });
+
   it('finds thin projects on the CV, after the skills', async () => {
     cv = {
       profile: { currentRole: { value: null }, summary: { value: null } },

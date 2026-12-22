@@ -315,7 +315,7 @@ function placed(
         here?.role === 'heading' &&
         home !== null &&
         home !== here.entryIndex &&
-        base.entries[home]?.kind !== 'education';
+        Boolean(base.entries[home]);
       (misplaced ? entryFor(home) : entries[position]).lines.push(line);
     }
   });
@@ -346,7 +346,7 @@ function entriesOf(
     const index = heading?.role === 'heading' ? heading.entryIndex : null;
     if (index === null || used.has(index)) continue;
     const entry = base.entries[index];
-    if (!entry || entry.kind === 'education') continue;
+    if (!entry) continue;
     used.add(index);
 
     const lines = pick.lines.filter(
@@ -356,7 +356,11 @@ function entriesOf(
       citations.set(tidy(line.text, MAX_LINE_CHARS), [
         ...new Set(line.evidence),
       ]);
-    const bullets = lines.map((line) => tidy(line.text, MAX_LINE_CHARS));
+    const written = lines.map((line) => tidy(line.text, MAX_LINE_CHARS));
+    const bullets =
+      entry.kind === 'education'
+        ? [...uncitedLines(entry, index, lines, register), ...written]
+        : written;
 
     // With every line dropped, the candidate's own lines stand in.
     entries.push({
@@ -368,14 +372,42 @@ function entriesOf(
 }
 
 /**
- * The model's entries plus every job it left out, with that job's own
- * lines, in CV order. A dropped job reads as a gap in someone's history
- * (and loses the stories filed under it); the page budget still trims
- * the oldest entries when there's no room.
+ * A degree's own lines that none of the model's lines rewrote. A degree
+ * keeps every fact it had (a grade, a dissertation) and gains lines from
+ * what the candidate told Kopi about it.
+ */
+function uncitedLines(
+  entry: CvEntry,
+  index: number,
+  lines: CitedLine[],
+  register: EvidenceRegister,
+): string[] {
+  const cited = new Set(lines.flatMap((line) => line.evidence));
+  return entry.bullets.filter(
+    (bullet) =>
+      !register.items.some(
+        (item) =>
+          item.role === 'detail' &&
+          item.entryIndex === index &&
+          item.quote === bullet &&
+          cited.has(item.id),
+      ),
+  );
+}
+
+/** Entries the CV always keeps, even when the model leaves them out. */
+const ALWAYS_KEPT: CvEntry['kind'][] = ['work', 'education'];
+
+/**
+ * The model's entries plus every job and degree it left out, with their
+ * own lines, in CV order. A dropped job reads as a gap in someone's
+ * history (and loses the stories filed under it); the page budget still
+ * trims the oldest jobs when there's no room.
  */
 function withEveryJob(picked: PlacedEntry[], base: CvContent): CvEntry[] {
   const left = base.entries.flatMap((entry, index) =>
-    entry.kind === 'work' && !picked.some((pick) => pick.index === index)
+    ALWAYS_KEPT.includes(entry.kind) &&
+    !picked.some((pick) => pick.index === index)
       ? [{ index, entry }]
       : [],
   );
@@ -414,7 +446,7 @@ function coverageOf(
 
 /**
  * The CV from a checked model draft: its entries (with the candidate's
- * other jobs and education always kept), a summary that passed or the
+ * other jobs and degrees always kept), a summary that passed or the
  * candidate's own, and skills chosen by Kompas's rules. Null when the
  * model gave no usable entry.
  */
@@ -430,10 +462,8 @@ function draftToCv(
   const citations = new Map<string, string[]>();
   const picked = entriesOf(draft, base, register, failed, citations);
   if (!picked.length) return null;
-  const chosen = withEveryJob(picked, base);
-
-  const education = base.entries.filter((entry) => entry.kind === 'education');
-  for (const [line, ids] of ownCitations(register, [...chosen, ...education]))
+  const entries = withEveryJob(picked, base);
+  for (const [line, ids] of ownCitations(register, entries))
     if (!citations.has(line)) citations.set(line, ids);
 
   const summaryText = tidy(draft.summary.text, MAX_SUMMARY_CHARS);
@@ -445,7 +475,7 @@ function draftToCv(
   const content: CvContent = {
     ...base,
     summary: summaryPassed ? summaryText : base.summary,
-    entries: [...chosen, ...education],
+    entries,
     skills: tailorByRules(base, role, budget).skills,
   };
 

@@ -315,17 +315,27 @@ export function notShown(requirements: string[], known: string): string[] {
 // ---- Entries their CV says little about ------------------------------------
 
 /**
- * A job or project on their CV with little or no detail. Most people
- * using Kompas are students with short CVs, so "what did you do there?"
- * often adds more to a CV than any one missing skill.
+ * A job, degree or project on their CV with little or no detail. Most
+ * people using Kompas are students and graduates with short CVs, so
+ * "what did you do there?" often adds more to a CV than any one missing
+ * skill.
  */
-export type ThinEntry = { place: Place; project: boolean };
+export type ThinEntry = { place: Place; kind: 'job' | 'degree' | 'project' };
 
 /** With fewer detail lines than this, an entry is worth asking about. */
 const THIN_LINES = 2;
 /** Marks a thin entry's question key, e.g. "entry:Barista, Fernhill Café". */
 const ENTRY_PREFIX = 'entry:';
-const ASKABLE = ['employment', 'project'] as const;
+const KIND_OF_CATEGORY: Record<string, ThinEntry['kind']> = {
+  employment: 'job',
+  education: 'degree',
+  project: 'project',
+};
+/**
+ * Degrees first: for a graduate their degree (and the projects in it) is
+ * often most of what they've done.
+ */
+const ASK_ORDER: ThinEntry['kind'][] = ['degree', 'job', 'project'];
 
 /** The question key for a thin entry, remembered like any question. */
 export const entryKey = (place: Place) => `${ENTRY_PREFIX}${placeName(place)}`;
@@ -345,7 +355,8 @@ function detailLines(text: string | null): string[] {
 /**
  * Each CV entry's detail lines. The import keeps every line of work and
  * project detail in `details`, in the same order as those entries, so
- * those are used when their counts match (as the CV writer does).
+ * those are used when their counts match (as the CV writer does); a
+ * degree's lines are its description, as on the CV.
  */
 function linesOfCv(cv: CvDraft): string[][] {
   const { details, experiences } = cv;
@@ -374,10 +385,10 @@ function linesOfCv(cv: CvDraft): string[][] {
 }
 
 /**
- * Jobs and projects on their latest CV (or added to the profile since)
- * with fewer than two detail lines, in CV order, leaving out any they've
- * already told her about. An entry rich anywhere (say, rewritten in the
- * profile) isn't thin.
+ * Jobs, degrees and projects on their latest CV (or added to the profile
+ * since) with fewer than two detail lines, leaving out any they've
+ * already told her about; degrees first, then in CV order. An entry rich
+ * anywhere (say, rewritten in the profile) isn't thin.
  */
 export async function thinEntries(): Promise<ThinEntry[]> {
   const [cv, experiences] = await Promise.all([
@@ -391,8 +402,8 @@ export async function thinEntries(): Promise<ThinEntry[]> {
     category: string,
     lines: string[],
   ) => {
-    const isAskable = (ASKABLE as readonly string[]).includes(category);
-    if (!title?.trim() || !isAskable) return;
+    const kind = KIND_OF_CATEGORY[category];
+    if (!title?.trim() || !kind) return;
 
     const place = {
       title: title.trim(),
@@ -402,7 +413,7 @@ export async function thinEntries(): Promise<ThinEntry[]> {
     const rich = lines.length >= THIN_LINES || Boolean(found.get(key)?.rich);
     found.set(key, {
       place: found.get(key)?.place ?? place,
-      project: category === 'project',
+      kind,
       rich,
     });
   };
@@ -437,14 +448,17 @@ export async function thinEntries(): Promise<ThinEntry[]> {
 
   return [...found.values()]
     .filter((entry) => !entry.rich && !toldAbout(entry.place))
-    .map(({ place, project }) => ({ place, project }));
+    .map(({ place, kind }) => ({ place, kind }))
+    .sort((a, b) => ASK_ORDER.indexOf(a.kind) - ASK_ORDER.indexOf(b.kind));
 }
 
 /** What she asks about a thin entry (the entry is shown under it). */
 export function entryQuestion(entry: ThinEntry): string {
-  return entry.project
-    ? 'This one looks a bit quiet on your CV 👀 What did you do on it?'
-    : 'This one looks a bit quiet on your CV 👀 What did you get up to there?';
+  if (entry.kind === 'degree')
+    return 'Tell me about your degree 🎓 Any projects or modules you loved?';
+  if (entry.kind === 'project')
+    return 'This one looks a bit quiet on your CV 👀 What did you do on it?';
+  return 'This one looks a bit quiet on your CV 👀 What did you get up to there?';
 }
 
 export const placeName = (place: Place) =>

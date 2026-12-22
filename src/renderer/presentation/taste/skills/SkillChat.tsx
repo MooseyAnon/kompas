@@ -97,6 +97,13 @@ function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
 const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
+/** A nudge in the text box, fitting what she asked about. */
+function placeholderFor(entry: ThinEntry | undefined): string {
+  if (entry?.kind === 'degree') return 'Spill ☕ e.g. My final project was…';
+  if (entry) return 'Spill ☕ e.g. I ran…, I built…, I helped…';
+  return 'Spill ☕ e.g. I used it to…';
+}
+
 /** How long her hop into the hole takes. */
 export const EXIT_MS = 1100;
 const MOVE_ON_MS = 1800;
@@ -855,11 +862,7 @@ export function SkillChat({
           autoFocus
           rows={4}
           maxLength={2000}
-          placeholder={
-            entryRef.current.has(skill)
-              ? 'Spill ☕ e.g. I ran…, I built…, I helped…'
-              : 'Spill ☕ e.g. I used it to…'
-          }
+          placeholder={placeholderFor(entryRef.current.get(skill))}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => event.stopPropagation()}
         />

@@ -104,16 +104,22 @@ export function isSkillName(skill: string): boolean {
 
 /**
  * What kind of thing a role asks for decides how she asks about it:
- * - `skill`: a tool or skill (Figma, CAD): heard of it? how confident?
- *   then a story about using it.
+ * - `skill`: a tool or hands-on skill (Figma, prototyping): heard of it?
+ *   how confident? then a story about using it.
  * - `experience`: a sentence about the work (led a design system): does
  *   that sound like you? then a story.
+ * - `strength`: a soft skill (communication, business acumen): is it one
+ *   of your strengths? then a story.
+ * - `domain`: an industry or kind of workplace (fintech, a fast-paced
+ *   startup): worked in it? then which job it was.
  * - `years`, `credential`, `logistics`: a plain yes or no is the whole
  *   answer (5+ years, a degree, the right to work), nothing to tell.
  */
 export type QuestionKind =
   | 'skill'
   | 'experience'
+  | 'strength'
+  | 'domain'
   | 'years'
   | 'credential'
   | 'logistics';
@@ -123,24 +129,39 @@ const CREDENTIAL =
   /\b(?:degree|bachelor'?s?|master'?s?|bsc|msc|ba|ma|mba|phd|diploma|certificat\w*|certified|qualification|chartered|licen[cs]ed)\b/i;
 const LOGISTICS =
   /\b(?:right to work|work permit|visa|sponsor\w*|based in|located in|relocat\w*|willing to|able to travel|travel\b|driving licen[cs]e|security clearance|on-?site|in the office|days? a week|hybrid|start date|notice period|available to start|shift|weekends?)\b/i;
+/** Industries, sectors and kinds of workplace: "have you worked in that?" */
+const DOMAIN =
+  /\b(?:fin-?tech|insur-?tech|health-?tech|med-?tech|ed-?tech|prop-?tech|legal-?tech|gov-?tech|climate-?tech|banking|financial services|payments industry|insurance|healthcare|e-?commerce|retail|crypto\w*|web3|blockchain|gaming|telecoms?|automotive|public sector|non-?profits?|charit(?:y|ies)|b2b|b2c|saas|marketplaces?|regulat\w*|industry|sector|start-?ups?|scale-?ups?|agency|agencies|consultanc(?:y|ies)|fast-?paced|early-?stage|high-?growth|in-?house)\b/i;
+/** Soft skills and ways of working: "does that sound like you?" */
+const SOFT_SKILL =
+  /\b(?:communicat\w*|collaborat\w*|teamwork|leadership|mentor\w*|empath\w*|curiosity|curious|mindset|mentality|attitude|ownership|craft|acumen|judge?ment|sense|thinking|problem[- ]solving|decision[- ]making|stakeholders?|storytelling|facilitat\w*|adaptab\w*|initiative|self-?starter|proactiv\w*|attention to detail|detail-?oriented|\w+-oriented|interpersonal|influenc\w*|negotiat\w*|resilien\w*|creativ\w*|passion\w*|autonom\w*|focus|organi[sz]\w*|prioriti[sz]\w*|time management)\b/i;
 
 export function kindOf(requirement: string): QuestionKind {
   const text = requirement.trim();
   if (YEARS.test(text)) return 'years';
   if (CREDENTIAL.test(text)) return 'credential';
   if (LOGISTICS.test(text)) return 'logistics';
-  return isSkillName(text) ? 'skill' : 'experience';
+  if (DOMAIN.test(text)) return 'domain';
+  if (!isSkillName(text)) return 'experience';
+  return SOFT_SKILL.test(text) ? 'strength' : 'skill';
 }
 
-/** Kinds where yes or no is the whole answer. */
+/**
+ * Kinds asked as a plain yes or no. For a `domain` a yes then asks which
+ * job it was; for the rest the yes is the whole answer.
+ */
 export const isYesNo = (kind: QuestionKind) =>
-  kind === 'years' || kind === 'credential' || kind === 'logistics';
+  kind === 'years' ||
+  kind === 'credential' ||
+  kind === 'logistics' ||
+  kind === 'domain';
 
 /** The yes-or-no question, in her voice. */
 export function confirmQuestion(kind: QuestionKind): string {
   if (kind === 'years')
     return 'Quick check 👀 do you have this much experience?';
   if (kind === 'credential') return 'Quick check 🎓 do you have this?';
+  if (kind === 'domain') return 'Quick check 💼 have you worked in this?';
   return 'Quick check 🗺️ does this work for you?';
 }
 
@@ -148,18 +169,24 @@ export function confirmQuestion(kind: QuestionKind): string {
 export function confirmChoices(kind: QuestionKind): [string, string] {
   if (kind === 'logistics') return ['👍 Works for me', '🙅 Not really'];
   if (kind === 'credential') return ['🎓 Yes, I do', '🙅 No'];
+  if (kind === 'domain') return ['🙌 Yes, I’ve worked in that', '🙅 Not yet'];
   return ['👍 Yes', '🙅 Not yet'];
 }
 
 /**
  * A yes to a yes-or-no question, kept with the profile's stories so the
- * match and the CV writer can count it (no story to tell).
+ * match and the CV writer can count it (no story to tell). Filed under a
+ * job when they said where (an industry they worked in).
  */
-export async function saveFact(requirement: string): Promise<void> {
+export async function saveFact(
+  requirement: string,
+  place: Place | null = null,
+): Promise<void> {
+  const fact = `Confirmed: ${requirement.trim()}`;
   await createExperience({
     category: 'other',
     roleTitle: requirement.trim().slice(0, 200),
-    description: `Confirmed: ${requirement.trim()}`.slice(0, 10_000),
+    description: storyAt(place, fact).slice(0, 10_000),
   });
 }
 
@@ -226,9 +253,18 @@ export function storyAt(place: Place | null, story: string): string {
 
 /** The opening question, in the companion's voice. */
 export function opener(skill: string): string {
-  return isSkillName(skill)
-    ? `Hey, heard of ${skill.trim()} before? 👀`
-    : 'Quick one 👀 does this sound like you?';
+  const kind = kindOf(skill);
+  if (kind === 'skill') return `Hey, heard of ${skill.trim()} before? 👀`;
+  if (kind === 'strength') return 'Quick one 👀 is this one of your strengths?';
+  return 'Quick one 👀 does this sound like you?';
+}
+
+/** The yes and no to the opening question. */
+export function openerChoices(skill: string): [string, string] {
+  const kind = kindOf(skill);
+  if (kind === 'skill') return ['👍 Yep', '🙅 Nope'];
+  if (kind === 'strength') return ['💪 Yep, it’s a strength', '🙅 Not really'];
+  return ['👍 Yep, that’s me', '🙅 Not really'];
 }
 
 /** Could you use it at work? Then it counts as one of your skills. */

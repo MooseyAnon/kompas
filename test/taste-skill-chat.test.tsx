@@ -199,6 +199,110 @@ describe('the companion’s skill check-ins', () => {
     );
   });
 
+  it('tells industries and soft skills from tools', () => {
+    for (const domain of [
+      'Fintech or a fast-paced startup',
+      'Fintech experience',
+      'Regulated Environment Experience',
+      'B2C mobile products',
+      'Agency background',
+    ])
+      expect(kindOf(domain), domain).toBe('domain');
+    for (const soft of [
+      'Communication',
+      'Business acumen',
+      'Ownership Mentality',
+      'Cross-functional collaboration',
+      'Solution-oriented mindset',
+      'Systems thinking',
+      'Product sense',
+      'organisation',
+    ])
+      expect(kindOf(soft), soft).toBe('strength');
+    for (const tool of [
+      'Figma',
+      'Miro',
+      'Prototyping',
+      'Usability testing',
+      'Design systems',
+      'WCAG compliance',
+    ])
+      expect(kindOf(tool), tool).toBe('skill');
+    expect(kindOf('communication skills')).toBe('strength');
+    expect(
+      kindOf('Experience collaborating closely with engineers and PMs'),
+    ).toBe('experience');
+    expect(opener('Communication')).toBe(
+      'Quick one 👀 is this one of your strengths?',
+    );
+  });
+
+  it('asks whether they worked in an industry, then where', async () => {
+    places = [{ title: 'Product Designer', organisation: 'Northwind Pay' }];
+    const learned = vi.fn();
+    await act(async () =>
+      root.render(
+        <SkillChat
+          skills={['Fintech or a fast-paced startup']}
+          onLearned={learned}
+        />,
+      ),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('have you worked in this?');
+    expect(container.textContent).toContain('Fintech or a fast-paced startup');
+    expect(container.textContent).not.toContain('Know it, never used it');
+    expect(
+      backend.mock.calls.some(([input]) => input.action === 'skills.question'),
+    ).toBe(false);
+
+    await act(async () => button('Yes, I’ve worked in that').click());
+    expect(container.textContent).toContain('where was that?');
+    await act(async () => button('Product Designer, Northwind Pay').click());
+
+    const fact = backend.mock.calls.find(
+      ([input]) => input.action === 'experiences.create',
+    )![0].payload;
+    expect(fact.description).toBe(
+      'At: Product Designer, Northwind Pay\n' +
+        'Confirmed: Fintech or a fast-paced startup',
+    );
+    expect(learned).toHaveBeenCalledWith('Fintech or a fast-paced startup');
+    expect(answers()['fintech or a fast-paced startup'].heard).toBe(true);
+  });
+
+  it('notes a “not yet” about an industry without asking where', async () => {
+    places = [{ title: 'Product Designer', organisation: 'Northwind Pay' }];
+    await act(async () => root.render(<SkillChat skills={['Healthcare']} />));
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    await act(async () => button('Not yet').click());
+    expect(container.textContent).not.toContain('where was that?');
+    expect(container.textContent).toContain('No stress');
+    expect(
+      backend.mock.calls.some(
+        ([input]) => input.action === 'experiences.create',
+      ),
+    ).toBe(false);
+  });
+
+  it('asks whether a soft skill is a strength, not confidence', async () => {
+    await act(async () =>
+      root.render(<SkillChat skills={['Communication']} />),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('is this one of your strengths?');
+    expect(container.textContent).not.toContain('heard of');
+    await act(async () => button('Yep, it’s a strength').click());
+    expect(container.textContent).not.toContain('Know it, never used it');
+    expect(container.textContent).toContain('a time you showed that');
+  });
+
   it('asks a plain yes or no about years, then moves on', async () => {
     const learned = vi.fn();
     await act(async () =>

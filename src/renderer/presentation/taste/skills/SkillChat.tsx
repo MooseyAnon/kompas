@@ -10,6 +10,7 @@ import {
   counts,
   isSkillName,
   opener,
+  openerChoices,
   remember,
   saveStory,
   confirmChoices,
@@ -111,6 +112,8 @@ type Step =
       story: string;
       places: Place[];
     }
+  /** Which job they worked in an industry at (a yes to a `domain`). */
+  | { kind: 'workedAt'; skill: string; places: Place[] }
   | { kind: 'saying'; text: string; after: 'next' | 'rest' }
   | { kind: 'later'; wait?: number }
   | { kind: 'gone' };
@@ -179,15 +182,16 @@ export function SkillChat({
       goAway({ kind: 'gone' });
       return;
     }
-    setThinking(true);
-    // Years, degrees and logistics are just a yes or no; skills and
-    // experience get the fuller chat.
+    // Years, degrees, industries and logistics start with a yes or no;
+    // skills, strengths and experience get the fuller chat.
     const ask = kindOf(next);
-    setStep(
-      isYesNo(ask)
-        ? { kind: 'confirm', skill: next, ask }
-        : { kind: 'heard', skill: next },
-    );
+    if (isYesNo(ask)) {
+      setThinking(false);
+      setStep({ kind: 'confirm', skill: next, ask });
+      return;
+    }
+    setThinking(true);
+    setStep({ kind: 'heard', skill: next });
     void Promise.race([
       writeSkillQuestion(next, roleTitle).catch(() => null),
       new Promise<null>((done) =>
@@ -413,7 +417,9 @@ export function SkillChat({
   // The question stays in view while they answer, so it's never lost.
   const question = (skill: string) =>
     lines?.story ??
-    `Ooh, tell me about a time you used ${isSkillName(skill) ? skill : 'it'}?`;
+    (kindOf(skill) === 'skill'
+      ? `Ooh, tell me about a time you used ${skill.trim()}?`
+      : 'Ooh, tell me about a time you showed that?');
   // And what it's about: the skill or the line from the job ad, unless
   // the question already names it.
   const about = (skill: string) =>
@@ -424,7 +430,20 @@ export function SkillChat({
     );
 
   // A yes to a yes-or-no question is the whole answer: note it, move on.
-  const confirm = async (skill: string, yes: boolean) => {
+  // For an industry they worked in, she first asks which job it was.
+  const confirm = async (
+    skill: string,
+    yes: boolean,
+    /** Where they worked in it; left out, she asks first (if there's a CV). */
+    place?: Place | null,
+  ) => {
+    if (yes && place === undefined && kindOf(skill) === 'domain') {
+      const places = await placesFromCv();
+      if (places.length) {
+        setStep({ kind: 'workedAt', skill, places });
+        return;
+      }
+    }
     remember(skill, { heard: yes });
     setStep({
       kind: 'saying',
@@ -433,13 +452,34 @@ export function SkillChat({
     });
     if (!yes) return;
     try {
-      await saveFact(skill);
+      await saveFact(skill, place ?? null);
       onLearned?.(skill);
     } catch {
       // Not saved; she'll ask again another time.
       remember(skill, { heard: false });
     }
   };
+
+  // Their jobs, degrees and projects to pick from, then "something else".
+  const placeChoices = (
+    places: Place[],
+    pick: (place: Place | null) => void,
+  ) => (
+    <div className="taste-chat-choices taste-chat-stack">
+      {places.slice(0, 5).map((place) => (
+        <button
+          key={placeName(place)}
+          type="button"
+          onClick={() => pick(place)}
+        >
+          {placeName(place)}
+        </button>
+      ))}
+      <button type="button" onClick={() => pick(null)}>
+        Side project or something else
+      </button>
+    </div>
+  );
 
   let bubble: React.ReactNode = null;
   if (step.kind === 'saying') {
@@ -453,22 +493,30 @@ export function SkillChat({
       </p>
     );
   } else if (step.kind === 'heard') {
+    // Only tools and hands-on skills get "heard of it?" and the confidence
+    // scale; the model's opener is kept to those so it fits the answers.
+    const asksSkill = kindOf(step.skill) === 'skill';
+    const [yes, no] = openerChoices(step.skill);
     bubble = (
       <>
-        <p>{lines?.heardOf ?? opener(step.skill)}</p>
-        {!isSkillName(step.skill) && <q>{step.skill}</q>}
+        <p>
+          {asksSkill
+            ? (lines?.heardOf ?? opener(step.skill))
+            : opener(step.skill)}
+        </p>
+        {!asksSkill && <q>{step.skill}</q>}
         <div className="taste-chat-choices">
           <button
             type="button"
             onClick={() =>
               setStep(
-                isSkillName(step.skill)
+                asksSkill
                   ? { kind: 'confidence', skill: step.skill }
                   : { kind: 'tell', skill: step.skill },
               )
             }
           >
-            👍 {isSkillName(step.skill) ? 'Yep' : 'Yep, that’s me'}
+            {yes}
           </button>
           <button
             type="button"
@@ -482,7 +530,7 @@ export function SkillChat({
               });
             }}
           >
-            🙅 {isSkillName(step.skill) ? 'Nope' : 'Not really'}
+            {no}
           </button>
         </div>
       </>
@@ -513,23 +561,19 @@ export function SkillChat({
       <>
         <p>Love it 🙌 where was this?</p>
         <q className="taste-chat-about">{skill}</q>
-        <div className="taste-chat-choices taste-chat-stack">
-          {places.slice(0, 5).map((place) => (
-            <button
-              key={placeName(place)}
-              type="button"
-              onClick={() => void learn(skill, confidence, story, place)}
-            >
-              {placeName(place)}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => void learn(skill, confidence, story, null)}
-          >
-            Side project or something else
-          </button>
-        </div>
+        {placeChoices(
+          places,
+          (place) => void learn(skill, confidence, story, place),
+        )}
+      </>
+    );
+  } else if (step.kind === 'workedAt') {
+    const { skill, places } = step;
+    bubble = (
+      <>
+        <p>Ooh nice 🙌 where was that?</p>
+        <q className="taste-chat-about">{skill}</q>
+        {placeChoices(places, (place) => void confirm(skill, true, place))}
       </>
     );
   } else if (step.kind === 'confidence') {

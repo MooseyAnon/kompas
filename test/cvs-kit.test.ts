@@ -202,6 +202,29 @@ const ELLIOT: CvContent = {
   stories: [],
 };
 
+const FERNHILL = {
+  kind: 'work' as const,
+  title: 'Junior Designer',
+  organisation: 'Fernhill Studio',
+  start: '2020',
+  end: '2022',
+  bullets: ['I designed the onboarding screens.'],
+};
+
+/** Elliot with an earlier job and a story Kopi filed under it. */
+const WITH_FERNHILL: CvContent = {
+  ...ELLIOT,
+  entries: [...ELLIOT.entries, FERNHILL],
+  stories: [
+    {
+      topic: 'Usability testing',
+      text:
+        'At: Junior Designer, Fernhill Studio\n' +
+        'I ran usability tests on the onboarding flow.',
+    },
+  ],
+};
+
 const growthRole: RoleBrief = {
   title: 'Growth Product Designer',
   company: 'Brookstage',
@@ -334,55 +357,101 @@ describe('the v2 writer', () => {
     expect(printedProblems(draft)).toEqual([]);
   });
 
-  it('keeps a story under the job Kopi filed it at', async () => {
-    const cv = {
-      ...ELLIOT,
-      entries: [
-        ...ELLIOT.entries,
-        {
-          kind: 'work' as const,
-          title: 'Junior Designer',
-          organisation: 'Fernhill Studio',
-          start: '2020',
-          end: '2022',
-          bullets: ['I designed the onboarding screens.'],
-        },
-      ],
-      stories: [
-        {
-          topic: 'Usability testing',
-          text:
-            'At: Junior Designer, Fernhill Studio\n' +
-            'I ran usability tests on the onboarding flow.',
-        },
-      ],
-    };
-    const story = registerFromCv(cv).items.find(
+  it('moves a story’s line to the job Kopi filed it at', async () => {
+    const story = registerFromCv(WITH_FERNHILL).items.find(
       (item) => item.role === 'answer',
     )!;
     expect(story.entryIndex).toBe(1);
 
-    // Cited under the other job, the story's line fails twice and is
-    // dropped; the job's own lines stay.
-    const borrowed = {
+    // Written under the other job, the story's line lands under its own.
+    const misplaced = {
       text: 'Ran usability tests on the onboarding flow.',
       evidence: [story.id],
     };
+    const inference = localInference(draftReply([...GOOD_LINES, misplaced]));
+    const draft = await writeTailoredCv(
+      inference as never,
+      WITH_FERNHILL,
+      growthRole,
+      budgetFor(WITH_FERNHILL),
+    );
+
+    expect(inference.generate).toHaveBeenCalledTimes(1);
+    expect(draft.content.entries.map((entry) => entry.bullets)).toEqual([
+      GOOD_LINES.map((line) => line.text),
+      [misplaced.text],
+    ]);
+    expect(printedProblems(draft)).toEqual([]);
+  });
+
+  it('takes a job named by its heading text instead of its ID', async () => {
+    const reply = {
+      ...draftReply(GOOD_LINES),
+      entries: [
+        {
+          heading: 'Product Designer, Alderlane Payments | May 2022 – Nov 2026',
+          lines: GOOD_LINES,
+        },
+      ],
+    };
+    const inference = localInference(reply);
+    const draft = await writeTailoredCv(
+      inference as never,
+      ELLIOT,
+      growthRole,
+      budgetFor(ELLIOT),
+    );
+
+    expect(inference.generate).toHaveBeenCalledTimes(1);
+    expect(draft.usedModel).toBe(true);
+    expect(draft.content.entries[0].bullets).toEqual(
+      GOOD_LINES.map((line) => line.text),
+    );
+  });
+
+  it('keeps a job the model left out, with its own lines', async () => {
+    const inference = localInference(draftReply(GOOD_LINES));
+    const draft = await writeTailoredCv(
+      inference as never,
+      WITH_FERNHILL,
+      growthRole,
+      budgetFor(WITH_FERNHILL),
+    );
+
+    expect(draft.usedModel).toBe(true);
+    expect(draft.content.entries.map((entry) => entry.organisation)).toEqual([
+      'Alderlane Payments',
+      'Fernhill Studio',
+    ]);
+    expect(draft.content.entries[1].bullets).toEqual(FERNHILL.bullets);
+    expect(printedProblems(draft)).toEqual([]);
+  });
+
+  it('still drops a line that mixes two jobs’ facts', async () => {
+    const items = registerFromCv(WITH_FERNHILL).items;
+    const fernhillLine = items.find(
+      (item) => item.role === 'detail' && item.entryIndex === 1,
+    )!;
+    const mixed = {
+      text: 'Designed onboarding screens and owned merchant checkout.',
+      evidence: ['E4', fernhillLine.id],
+    };
     const inference = localInference(
-      draftReply([...GOOD_LINES, borrowed]),
-      draftReply([...GOOD_LINES, borrowed]),
+      draftReply([...GOOD_LINES, mixed]),
+      draftReply([...GOOD_LINES, mixed]),
     );
     const draft = await writeTailoredCv(
       inference as never,
-      cv,
+      WITH_FERNHILL,
       growthRole,
-      budgetFor(cv),
+      budgetFor(WITH_FERNHILL),
     );
 
     expect(inference.generate).toHaveBeenCalledTimes(2);
     expect(draft.content.entries[0].bullets).toEqual(
       GOOD_LINES.map((line) => line.text),
     );
+    expect(draft.content.entries[1].bullets).toEqual(FERNHILL.bullets);
   });
 
   it('lets a story with no job (or one not on the CV) support any entry', () => {

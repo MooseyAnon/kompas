@@ -27,9 +27,11 @@ import { tailorByRules, type CvBudget, type RoleBrief } from './tailor';
  * Generator Kit's generator prompt). Kompas numbers every line of the
  * candidate's evidence; the local model picks entries, writes lines that
  * cite those IDs, and maps the job's criteria to the evidence. Every line
- * is then checked against what it cites. A draft that fails gets one
- * repair attempt; lines that still fail are dropped, and with nothing
- * usable left Kompas's own rules write the CV instead.
+ * is then moved under the job its evidence belongs to and checked
+ * against what it cites. A draft that fails gets one repair attempt;
+ * lines that still fail are dropped, jobs the model left out keep their
+ * own lines, and with nothing usable left Kompas's own rules write the
+ * CV instead.
  */
 
 export interface TailorInference {
@@ -221,7 +223,12 @@ function draftFailures(
     for (const line of entry.lines) {
       const failure =
         entryIndex === null
-          ? { line, problems: [`${entry.heading} is not an entry heading`] }
+          ? {
+              line,
+              problems: [
+                `${entry.heading} is not an entry heading's ID (e.g. E3)`,
+              ],
+            }
           : lineFailure(line, register, entryIndex);
       if (failure) failures.push(failure);
     }
@@ -234,7 +241,94 @@ function draftFailures(
   return failures;
 }
 
+// ---- Putting lines under the right job ------------------------------------
+
+/**
+ * The one job a line's evidence belongs to: the entry of every heading,
+ * detail or filed answer it cites (an unfiled answer fits any job). Null
+ * when it cites no job's evidence, or more than one job's.
+ */
+function homeOf(line: CitedLine, register: EvidenceRegister): number | null {
+  const entries = new Set<number>();
+  for (const id of line.evidence) {
+    const entryIndex = register.byId.get(id)?.entryIndex;
+    if (entryIndex !== undefined && entryIndex !== null)
+      entries.add(entryIndex);
+  }
+  return entries.size === 1 ? [...entries][0] : null;
+}
+
+/**
+ * A heading's ID from the model's pick: the ID itself, or the heading's
+ * exact text ("Junior Designer, Fernhill Studio | 2020 – 2022"), which a
+ * small model often gives instead. Anything else is returned unchanged
+ * and fails the checks.
+ */
+function headingIdFor(pick: string, register: EvidenceRegister): string {
+  if (register.byId.get(pick)?.role === 'heading') return pick;
+
+  const text = tidy(pick, MAX_LINE_CHARS).toLowerCase();
+  const heading = register.items.find(
+    (item) =>
+      item.role === 'heading' &&
+      tidy(item.quote, MAX_LINE_CHARS).toLowerCase() === text,
+  );
+  return heading?.id ?? pick;
+}
+
+/**
+ * The draft with headings as IDs and every line moved to the job its
+ * evidence belongs to. A small model often writes a good line from a
+ * story Kopi filed under one job but puts it under another; moving it
+ * keeps the story on the CV, where it belongs. Lines are kept as the
+ * same objects, then checked as usual where they land.
+ */
+function placed(
+  draft: ModelDraft,
+  base: CvContent,
+  register: EvidenceRegister,
+): ModelDraft {
+  const headingOfEntry = new Map<number, string>();
+  for (const item of register.items)
+    if (item.role === 'heading' && item.entryIndex !== null)
+      headingOfEntry.set(item.entryIndex, item.id);
+
+  const entries = draft.entries.map((entry) => ({
+    heading: headingIdFor(entry.heading, register),
+    lines: [] as CitedLine[],
+  }));
+  const entryFor = (index: number) => {
+    const heading = headingOfEntry.get(index)!;
+    let entry = entries.find((pick) => pick.heading === heading);
+    if (!entry) {
+      entry = { heading, lines: [] };
+      entries.push(entry);
+    }
+    return entry;
+  };
+
+  draft.entries.forEach((pick, position) => {
+    const here = register.byId.get(entries[position].heading);
+    for (const line of pick.lines) {
+      const home = homeOf(line, register);
+      const misplaced =
+        here?.role === 'heading' &&
+        home !== null &&
+        home !== here.entryIndex &&
+        base.entries[home]?.kind !== 'education';
+      (misplaced ? entryFor(home) : entries[position]).lines.push(line);
+    }
+  });
+  return { ...draft, entries };
+}
+
 // ---- Turning a checked draft into a CV ------------------------------------
+
+/** A CV entry and where it sits on the candidate's CV. */
+interface PlacedEntry {
+  index: number;
+  entry: CvEntry;
+}
 
 /** The model's entries as CV entries, keeping only lines that passed. */
 function entriesOf(
@@ -243,9 +337,9 @@ function entriesOf(
   register: EvidenceRegister,
   failed: Set<CitedLine>,
   citations: Map<string, string[]>,
-): CvEntry[] {
+): PlacedEntry[] {
   const used = new Set<number>();
-  const entries: CvEntry[] = [];
+  const entries: PlacedEntry[] = [];
 
   for (const pick of draft.entries) {
     const heading = register.byId.get(pick.heading);
@@ -265,9 +359,29 @@ function entriesOf(
     const bullets = lines.map((line) => tidy(line.text, MAX_LINE_CHARS));
 
     // With every line dropped, the candidate's own lines stand in.
-    entries.push(bullets.length ? { ...entry, bullets } : entry);
+    entries.push({
+      index,
+      entry: bullets.length ? { ...entry, bullets } : entry,
+    });
   }
   return entries;
+}
+
+/**
+ * The model's entries plus every job it left out, with that job's own
+ * lines, in CV order. A dropped job reads as a gap in someone's history
+ * (and loses the stories filed under it); the page budget still trims
+ * the oldest entries when there's no room.
+ */
+function withEveryJob(picked: PlacedEntry[], base: CvContent): CvEntry[] {
+  const left = base.entries.flatMap((entry, index) =>
+    entry.kind === 'work' && !picked.some((pick) => pick.index === index)
+      ? [{ index, entry }]
+      : [],
+  );
+  return [...picked, ...left]
+    .sort((a, b) => a.index - b.index)
+    .map((pick) => pick.entry);
 }
 
 /** The model's coverage, with unknown IDs removed and gates kept. */
@@ -300,8 +414,9 @@ function coverageOf(
 
 /**
  * The CV from a checked model draft: its entries (with the candidate's
- * education always kept), a summary that passed or the candidate's own,
- * and skills chosen by Kompas's rules. Null when no entry is left.
+ * other jobs and education always kept), a summary that passed or the
+ * candidate's own, and skills chosen by Kompas's rules. Null when the
+ * model gave no usable entry.
  */
 function draftToCv(
   draft: ModelDraft,
@@ -313,8 +428,9 @@ function draftToCv(
 ): TailoredDraft | null {
   const failed = new Set(failures.map((failure) => failure.line));
   const citations = new Map<string, string[]>();
-  const chosen = entriesOf(draft, base, register, failed, citations);
-  if (!chosen.length) return null;
+  const picked = entriesOf(draft, base, register, failed, citations);
+  if (!picked.length) return null;
+  const chosen = withEveryJob(picked, base);
 
   const education = base.entries.filter((entry) => entry.kind === 'education');
   for (const [line, ids] of ownCitations(register, [...chosen, ...education]))
@@ -472,22 +588,28 @@ export async function tailorWithModel(
       }),
     );
 
-  let raw = await ask();
-  let parsed = modelDraft.safeParse(raw);
-  let failures = parsed.success ? draftFailures(parsed.data, register) : [];
+  const check = (reply: unknown) => {
+    const parsed = modelDraft.safeParse(reply);
+    if (!parsed.success) return null;
+    const draft = placed(parsed.data, base, register);
+    return { draft, failures: draftFailures(draft, register) };
+  };
 
-  if (!parsed.success || failures.length) {
+  let raw = await ask();
+  let checked = check(raw);
+
+  if (!checked || checked.failures.length) {
     messages.push(
       { role: 'assistant', content: JSON.stringify(raw) },
-      { role: 'user', content: repairRequest(raw, failures) },
+      { role: 'user', content: repairRequest(raw, checked?.failures ?? []) },
     );
     raw = await ask();
-    parsed = modelDraft.safeParse(raw);
-    failures = parsed.success ? draftFailures(parsed.data, register) : [];
+    checked = check(raw);
   }
 
-  if (!parsed.success) return null;
-  return draftToCv(parsed.data, base, role, budget, register, failures);
+  if (!checked) return null;
+  const { draft, failures } = checked;
+  return draftToCv(draft, base, role, budget, register, failures);
 }
 
 /**

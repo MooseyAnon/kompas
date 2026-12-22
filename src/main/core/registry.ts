@@ -18,6 +18,7 @@ import { StoriesService } from '../modules/identity/stories.service';
 import { DocumentsRepository } from '../modules/documents/documents.repository';
 import {
   DocumentsService,
+  type ExportPicker,
   type FilePicker,
   type PathOpener,
 } from '../modules/documents/documents.service';
@@ -72,6 +73,8 @@ export interface StorageHandles {
 
   fileStore: FileStore;
 
+  generatedFileStore?: FileStore;
+
   /** Managed store + private staging directory for the shared audio module. */
   audioFileStore?: FileStore;
 
@@ -83,6 +86,8 @@ export interface DocumentsPlatform {
   pickFile: FilePicker;
 
   openPath: PathOpener;
+
+  pickExport?: ExportPicker;
 }
 
 export interface AppServices {
@@ -286,8 +291,10 @@ function registerDocumentModules(
   const documents = new DocumentsService({
     repository: new DocumentsRepository(storage.db),
     fileStore: storage.fileStore,
+    generatedFileStore: storage.generatedFileStore,
     pickFile: documentsPlatform.pickFile,
     openPath: documentsPlatform.openPath,
+    pickExport: documentsPlatform.pickExport,
     telemetry,
   });
   modules.push(createDocumentsModule(documents));

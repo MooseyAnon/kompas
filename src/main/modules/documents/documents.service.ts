@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import {
   DOCUMENT_MAX_BYTES,
   SUPPORTED_DOCUMENT_TYPES,
@@ -7,10 +8,20 @@ import {
   type DocumentCategory,
   type DocumentsImportOutput,
 } from '../../../shared/contracts';
+import {
+  cvSnapshotSchema,
+  type CvSnapshot,
+} from '../../../shared/contracts/cv';
 import { LOCAL_PROFILE_ID } from '../../core/db/database';
 import type { FileStore } from '../../core/files/file-store';
 import { AppError } from '../../ipc/errors';
 import type { TelemetryService } from '../telemetry/telemetry.service';
+import { renderCvPdf, type CvPdfRenderer } from './cv/pdf';
+import {
+  GeneratedCvFiles,
+  generatedPdfPath,
+  isGenerated,
+} from './generated-cv-files';
 import {
   toPublicDocument,
   type DocumentRecord,
@@ -31,11 +42,19 @@ export type FilePicker = () => Promise<string | null>;
 /** Opens a managed file by absolute path; resolves to '' on success or an error string. */
 export type PathOpener = (absolutePath: string) => Promise<string>;
 
+/** Main-owned Save dialog; the destination is never sent to the renderer. */
+export type ExportPicker = (suggestedName: string) => Promise<string | null>;
+
+export type CvExportResult = { cancelled: true } | { cancelled: false };
+
 export interface DocumentsServiceDeps {
   repository: DocumentsRepository;
   fileStore: FileStore;
   pickFile: FilePicker;
   openPath: PathOpener;
+  pickExport?: ExportPicker;
+  generatedFileStore?: FileStore;
+  renderPdf?: CvPdfRenderer;
   telemetry?: TelemetryService;
 }
 
@@ -76,6 +95,9 @@ export class DocumentsService {
   private readonly fileStore: FileStore;
   private readonly pickFile: FilePicker;
   private readonly openPath: PathOpener;
+  private readonly pickExport?: ExportPicker;
+  private readonly generated?: GeneratedCvFiles;
+  private readonly renderPdf: CvPdfRenderer;
   private readonly telemetry?: TelemetryService;
 
   constructor(deps: DocumentsServiceDeps) {
@@ -83,6 +105,14 @@ export class DocumentsService {
     this.fileStore = deps.fileStore;
     this.pickFile = deps.pickFile;
     this.openPath = deps.openPath;
+    this.pickExport = deps.pickExport;
+    this.renderPdf = deps.renderPdf ?? renderCvPdf;
+    if (deps.generatedFileStore) {
+      this.generated = new GeneratedCvFiles(
+        deps.generatedFileStore,
+        deps.repository,
+      );
+    }
     this.telemetry = deps.telemetry;
   }
 
@@ -126,6 +156,76 @@ export class DocumentsService {
     return this.repository.list();
   }
 
+  /** Render and save a new immutable document; the caller retains its working copy. */
+  async saveGeneratedCv(
+    snapshot: CvSnapshot,
+    signal?: AbortSignal,
+  ): Promise<Document> {
+    const generated = this.requireGeneratedFiles();
+    assertSaveNotCancelled(signal);
+
+    // Take a private copy before awaiting the renderer so the PDF and source agree.
+    const validated = cvSnapshotSchema.safeParse(snapshot);
+    if (!validated.success)
+      throw new AppError('INVALID_INPUT', 'The CV snapshot is invalid.');
+
+    const source = Buffer.from(JSON.stringify(validated.data));
+    if (source.length > DOCUMENT_MAX_BYTES)
+      throw new AppError('INVALID_INPUT', 'The CV source is too large.');
+
+    const pdf = await this.renderPdf(validated.data, signal);
+    assertSaveNotCancelled(signal);
+    if (
+      pdf.length > DOCUMENT_MAX_BYTES ||
+      !pdf
+        .subarray(0, MAGIC_BY_EXTENSION.pdf.length)
+        .equals(MAGIC_BY_EXTENSION.pdf)
+    ) {
+      throw new AppError(
+        'IO_ERROR',
+        'The rendered CV PDF is invalid or too large.',
+      );
+    }
+
+    const id = globalThis.crypto.randomUUID();
+    const record: DocumentRecord = {
+      id,
+      profileId: LOCAL_PROFILE_ID,
+      category: 'cv',
+      originalName: cvPdfName(validated.data.displayName),
+      mediaType: 'application/pdf',
+      relativePath: generatedPdfPath(id),
+      sha256: createHash('sha256').update(pdf).digest('hex'),
+      sizeBytes: pdf.length,
+      createdAt: new Date().toISOString(),
+    };
+    generated.save(record, pdf, source);
+
+    return toPublicDocument(record);
+  }
+
+  /** Reload an editable snapshot; an externally missing PDF need not strand the source. */
+  loadGeneratedCv(id: string): CvSnapshot {
+    const record = this.requireGeneratedRecord(id);
+
+    return this.requireGeneratedFiles().load(record);
+  }
+
+  /** Export a separate, writable copy via a native, main-process destination picker. */
+  async exportGeneratedCv(id: string): Promise<CvExportResult> {
+    const record = this.requireGeneratedRecord(id);
+    const generated = this.requireGeneratedFiles();
+    if (!this.pickExport)
+      throw new AppError('IO_ERROR', 'CV export is unavailable.');
+
+    const destination = await this.pickExport(record.originalName);
+    if (!destination) return { cancelled: true };
+
+    await generated.export(record, destination);
+
+    return { cancelled: false };
+  }
+
   /** Trusted in-process extraction by managed document ID; no path crosses IPC. */
   async extract(id: string, signal?: AbortSignal): Promise<ExtractedDocument> {
     const record = this.repository.get(id);
@@ -135,7 +235,7 @@ export class DocumentsService {
 
     let absolutePath: string;
     try {
-      absolutePath = this.fileStore.resolve(record.relativePath);
+      absolutePath = this.resolveRecordPath(record);
     } catch {
       throw new ExtractionError('DOCUMENT_UNAVAILABLE');
     }
@@ -163,7 +263,7 @@ export class DocumentsService {
 
     let absolutePath: string;
     try {
-      absolutePath = this.fileStore.resolve(record.relativePath);
+      absolutePath = this.resolveRecordPath(record);
     } catch {
       throw new AppError('IO_ERROR', 'The managed file could not be located.');
     }
@@ -189,7 +289,8 @@ export class DocumentsService {
     this.repository.delete(id);
 
     try {
-      this.fileStore.remove(record.relativePath);
+      if (isGenerated(record)) this.requireGeneratedFiles().remove(record);
+      else this.fileStore.remove(record.relativePath);
     } catch {
       // DB record is gone; a missing/undeletable file is reconciled later.
     }
@@ -204,6 +305,31 @@ export class DocumentsService {
     }
 
     return record;
+  }
+
+  private requireGeneratedRecord(id: string): DocumentRecord {
+    const record = this.requireRecord(id);
+    if (!isGenerated(record) || record.profileId !== LOCAL_PROFILE_ID) {
+      throw new AppError(
+        'NOT_FOUND',
+        'That document has no generated CV source.',
+      );
+    }
+
+    return record;
+  }
+
+  private requireGeneratedFiles(): GeneratedCvFiles {
+    if (!this.generated)
+      throw new AppError('IO_ERROR', 'Generated CV storage is unavailable.');
+
+    return this.generated;
+  }
+
+  private resolveRecordPath(record: DocumentRecord): string {
+    return isGenerated(record)
+      ? this.requireGeneratedFiles().resolvePdf(record)
+      : this.fileStore.resolve(record.relativePath);
   }
 
   private async storeFile(
@@ -247,6 +373,20 @@ export class DocumentsService {
       detail,
     });
   }
+}
+
+function assertSaveNotCancelled(signal?: AbortSignal): void {
+  if (signal?.aborted)
+    throw new AppError('IO_ERROR', 'Saving the generated CV was cancelled.');
+}
+
+function cvPdfName(displayName: string): string {
+  const safe = displayName
+    .replace(/[<>:"/\\|?*\p{Cc}]/gu, '_')
+    .replace(/^[.]+|[. ]+$/g, '');
+  const stem = safe.replace(/\.pdf$/i, '');
+
+  return `${stem || 'CV'}.pdf`;
 }
 
 /** Reject unreadable, non-regular or oversized source files before copying. */

@@ -42,6 +42,11 @@ type PublicDocumentRow = Omit<DocumentRow, 'profile_id' | 'relative_path'>;
 export class DocumentsRepository {
   constructor(private readonly db: SqliteDatabase) {}
 
+  /** Fence generated-file publication against startup orphan reconciliation. */
+  withWriteLock<T>(work: () => T): T {
+    return this.db.transaction(work).immediate();
+  }
+
   /** Number of managed documents recorded (used by diagnostics/internal checks). */
   count(): number {
     const row = this.db

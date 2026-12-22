@@ -31,11 +31,14 @@ import {
   generateProfileSummary,
   type SummaryInference,
 } from './identity.summary';
+import { storyCommands } from './stories.commands';
+import type { StoriesService } from './stories.service';
 
 /** Build the statically-registered `identity` module manifest (API major v1). */
 export function createIdentityModule(
   service: IdentityService,
   inference?: SummaryInference,
+  stories?: StoriesService,
 ): ModuleManifest {
   return {
     id: IDENTITY_MODULE_ID,
@@ -44,6 +47,7 @@ export function createIdentityModule(
       ...profileCommands(service, inference),
       ...targetCommands(service),
       ...experienceCommands(service),
+      ...(stories ? storyCommands(stories) : {}),
     },
   };
 }

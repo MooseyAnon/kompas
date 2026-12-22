@@ -13,6 +13,8 @@ import type { TelemetryService } from '../modules/telemetry/telemetry.service';
 import { IdentityRepository } from '../modules/identity/identity.repository';
 import { IdentityService } from '../modules/identity/identity.service';
 import { createIdentityModule } from '../modules/identity/identity.module';
+import { StoriesRepository } from '../modules/identity/stories.repository';
+import { StoriesService } from '../modules/identity/stories.service';
 import { DocumentsRepository } from '../modules/documents/documents.repository';
 import {
   DocumentsService,
@@ -354,11 +356,18 @@ function registerStorageModules(
     new SavedSearchesRepository(storage.db),
   );
   const importRepository = new CvImportsRepository(storage.db);
+  const inference = services.inference?.service;
+  const stories = new StoriesService(
+    new StoriesRepository(storage.db),
+    inference,
+  );
   const identity = new IdentityService(
     new IdentityRepository(storage.db),
     (id) => importRepository.get(id),
+    stories,
   );
-  modules.push(createIdentityModule(identity, services.inference?.service));
+  modules.push(createIdentityModule(identity, inference, stories));
+  services.maintenance?.registerBusy((): boolean => stories.isActive());
 
   const audio = createAudioServices(services, storage);
   registerInterviewModules(modules, services, storage, identity, audio);

@@ -6,6 +6,7 @@ export * from './system';
 export * from './telemetry';
 export * from './identity';
 export * from './experience-dates';
+export * from './experience-stories';
 export * from './documents';
 export * from './applications';
 export * from './job-discovery';

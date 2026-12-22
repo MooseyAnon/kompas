@@ -260,6 +260,43 @@ describe('Taste profile page and navigation', () => {
     expect(back().disabled).toBe(true);
   });
 
+  it('opens settings from the gear on the ID card', async () => {
+    await act(async () => root.render(<TasteShell />));
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Profile"]')!
+        .click(),
+    );
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          '.taste-id [aria-label="App settings"]',
+        )!
+        .click(),
+    );
+
+    const window = container.querySelector(
+      '[role="dialog"][aria-label="Settings"]',
+    );
+    expect(window?.textContent).toContain('Control Panel');
+    expect(window?.textContent).toContain('Local AI');
+
+    // System has Taste's extras; dev builds (like tests) can switch looks.
+    const system = [...container.querySelectorAll('button')].find((item) =>
+      item.textContent?.trim().endsWith('System'),
+    )!;
+    await act(async () => system.click());
+    expect(window?.textContent).toContain('Replay onboarding');
+    expect(window?.textContent).toContain('Switch to classic');
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Close"]')!
+        .click(),
+    );
+    expect(container.querySelector('[aria-label="Settings"]')).toBeNull();
+  });
+
   it('opens with their ID card dropping in, then dawn on the roles', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     await act(async () => root.render(<TasteShell opening="welcome" />));

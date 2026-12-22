@@ -313,8 +313,11 @@ function createWindow(): void {
         : DEV_SERVER_URL,
     );
   } else {
+    // Release builds use the Taste look only; packaged smoke runs check
+    // the classic screens, so they open on those.
     mainWindow.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
+      process.env.CAREER_SMOKE === '1' ? { query: { theme: 'classic' } } : {},
     );
   }
 }

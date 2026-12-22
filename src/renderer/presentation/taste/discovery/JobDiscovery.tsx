@@ -12,6 +12,12 @@ import { useRoleSearch } from './useRoleSearch';
 import { useDiscoveryDeck } from './useDiscoveryDeck';
 import './JobDiscovery.css';
 
+/**
+ * After Generate CV, Kopi asks at most this many questions in one go: the
+ * ones most likely to change that CV.
+ */
+const FOLLOW_UP_QUESTIONS = 4;
+
 /** Job discovery in the Taste theme: reveal, swipe, then all caught up. */
 export function JobDiscovery({
   onDoneForDay,
@@ -42,6 +48,22 @@ export function JobDiscovery({
     title: string;
     missing: string[];
   } | null>(null);
+  // Answers about the role just filed: its CV is rewritten once with all of
+  // them (when she's done, or when they move on), not after each one.
+  const learnedFor = useRef<string | null>(null);
+  const startCv = useRef(cvs.start);
+  startCv.current = cvs.start;
+  const rewriteCv = () => {
+    const opportunityId = learnedFor.current;
+    learnedFor.current = null;
+    if (opportunityId)
+      void startCv.current(opportunityId).catch(() => undefined);
+  };
+  const followUpId = followUp?.opportunityId;
+  // Moving on to another role, or leaving: rewrite with what was said.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => rewriteCv(), [followUpId]);
+
   // The search finished while a card was open: reload once the deck ends.
   const reloadWhenDone = useRef(false);
   const swiping = deck.phase === 'deck';
@@ -141,7 +163,8 @@ export function JobDiscovery({
   const overlay = finder ?? folder;
 
   // What to ask while the CV is written: what the CV writer found missing
-  // for this role, then what the match flagged.
+  // for this role (required before preferred), then what the match
+  // flagged, then thin jobs and projects, back to back and only a few.
   const followUpSkills = followUp
     ? [
         ...new Set([
@@ -158,12 +181,14 @@ export function JobDiscovery({
       skills={followUpSkills}
       roleTitle={followUp.title}
       eager
+      limit={FOLLOW_UP_QUESTIONS}
       asksAboutEntries
       onLearned={() => {
         const { opportunityId } = followUp;
-        void cvs.start(opportunityId).catch(() => undefined);
+        learnedFor.current = opportunityId;
         void deck.refreshMatch(opportunityId).catch(() => undefined);
       }}
+      onFinished={rewriteCv}
     />
   ) : null;
 

@@ -1,20 +1,40 @@
 /**
- * Which look the app uses after onboarding. "meadow" is the current
- * default; "taste" is the new theme, built area by area (Job discovery
- * first). Kept per computer, like the motion preference.
+ * Which look the app uses. Taste is the default and the only look in
+ * release builds; "meadow" (the classic look) can be switched to only in
+ * dev builds, for internal use. Kept per computer.
  */
 export type ThemeName = 'meadow' | 'taste';
 
 const STORAGE_KEY = 'kompas.theme';
 const CHANGE_EVENT = 'kompas:theme-change';
 
-export function readTheme(): ThemeName {
+/** Only dev builds (`npm start`) can switch looks. */
+export const canSwitchTheme: boolean = import.meta.env.DEV;
+
+/**
+ * Packaged smoke runs still check the classic screens: the main process
+ * opens the window with `?theme=classic` for them.
+ */
+function startsClassic(): boolean {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === 'taste'
-      ? 'taste'
-      : 'meadow';
+    return (
+      new URLSearchParams(window.location.search).get('theme') === 'classic'
+    );
   } catch {
-    return 'meadow';
+    return false;
+  }
+}
+
+export function readTheme(): ThemeName {
+  if (startsClassic()) return 'meadow';
+  if (!canSwitchTheme) return 'taste';
+
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) === 'meadow'
+      ? 'meadow'
+      : 'taste';
+  } catch {
+    return 'taste';
   }
 }
 

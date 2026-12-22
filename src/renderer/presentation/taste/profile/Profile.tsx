@@ -29,6 +29,7 @@ import { Celebration } from './Celebration';
 import { SkillChat } from '../skills/SkillChat';
 import { pool } from '../skills/skillTalk';
 import { FilesWindow } from './FilesWindow';
+import { SettingsWindow } from '../settings/SettingsWindow';
 import { SearchWindow } from '../search/SearchWindow';
 import box from './assets/box.png';
 import coral from './assets/coral.png';
@@ -406,7 +407,16 @@ function Garden({ data, now }: { data: ProfileData; now: Date }) {
 }
 
 /** The lanyard ID card, which drops in when Profile opens. */
-export function IdCard({ data, now }: { data: ProfileData; now: Date }) {
+export function IdCard({
+  data,
+  now,
+  onSettings,
+}: {
+  data: ProfileData;
+  now: Date;
+  /** Shows a settings gear on the card (on Profile, not onboarding). */
+  onSettings?: () => void;
+}) {
   const { profile, targets, applications } = data;
   const name = profile.displayName.trim() || 'You';
   const dreamJob = targets[0]?.roleTitle ?? profile.currentRole ?? '—';
@@ -435,6 +445,16 @@ export function IdCard({ data, now }: { data: ProfileData; now: Date }) {
       <div className="taste-id-card">
         <span className="taste-id-slot" aria-hidden="true" />
         <div className="taste-id-face">
+          {onSettings && (
+            <button
+              type="button"
+              className="taste-id-settings"
+              aria-label="App settings"
+              onClick={onSettings}
+            >
+              <Settings aria-hidden="true" />
+            </button>
+          )}
           <p className="taste-id-since">
             MEMBER NO. {look.member} · since {shortDate(profile.createdAt)}
           </p>
@@ -900,6 +920,7 @@ export function Profile({
   const { data, failed, reload } = useProfileData();
   const [now, setNow] = useState(() => new Date());
   const [filesOpen, setFilesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [finding, setFinding] = useState(false);
 
   // Keep "12 MIN AGO" honest while the page stays open.
@@ -917,7 +938,8 @@ export function Profile({
     <Stage
       label="Profile"
       docked={
-        data && !failed ? (
+        // The skills sit above the page: out of the way of an open window.
+        data && !failed && !filesOpen && !settingsOpen ? (
           <div className="taste-skills-dock">
             <Skills skills={data.skills} onChanged={reload} />
           </div>
@@ -939,7 +961,11 @@ export function Profile({
         <div className="taste-profile">
           <RoutineTimer sent={sent} now={now} />
           <Garden data={data} now={now} />
-          <IdCard data={data} now={now} />
+          <IdCard
+            data={data}
+            now={now}
+            onSettings={() => setSettingsOpen(true)}
+          />
           <Targets
             data={data}
             onAdded={reload}
@@ -947,7 +973,7 @@ export function Profile({
           />
           <StampLog data={data} now={now} />
           <Files count={data.fileCount} onOpen={() => setFilesOpen(true)} />
-          {!celebrate && !filesOpen && !finding && (
+          {!celebrate && !filesOpen && !settingsOpen && !finding && (
             <SkillChat
               skills={pool().filter(
                 (skill) =>
@@ -970,6 +996,9 @@ export function Profile({
                   .catch(() => undefined);
               }}
             />
+          )}
+          {settingsOpen && (
+            <SettingsWindow onClose={() => setSettingsOpen(false)} />
           )}
           {filesOpen && (
             <FilesWindow

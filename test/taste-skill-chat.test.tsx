@@ -180,6 +180,59 @@ describe('the companion’s skill check-ins', () => {
     expect(container.textContent).toBe('');
   });
 
+  it('asks a few back to back after Generate CV, then finishes once', async () => {
+    const learned = vi.fn();
+    const finished = vi.fn();
+    await act(async () =>
+      root.render(
+        <SkillChat
+          skills={['CAD', 'Rust', 'Go']}
+          eager
+          limit={2}
+          onLearned={learned}
+          onFinished={finished}
+        />,
+      ),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('Hey, heard of CAD before?');
+
+    await act(async () => button('Yep').click());
+    await act(async () => button('Could use it').click());
+    await act(async () => button('Type it').click());
+    const box = container.querySelector('textarea')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        HTMLTextAreaElement.prototype,
+        'value',
+      )!.set!.call(box, 'Modelled a phone stand for a uni project');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Send').click());
+    expect(learned).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.taste-chat-sr-only')!.textContent).toBe(
+      'Ooh love that ✨ One more thing for this CV…',
+    );
+
+    // Straight on to the next one: no hop into her hole, no rest.
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.querySelector('.taste-chat[data-leaving]')).toBeNull();
+    expect(container.textContent).toContain('Hey, heard of Rust before?');
+    expect(finished).not.toHaveBeenCalled();
+
+    // Two asked: she's done, and doesn't get to Go.
+    await act(async () => button('Nope').click());
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(finished).toHaveBeenCalledTimes(1);
+    expect(container.textContent).not.toContain('Go');
+  });
+
   it('closes only her bubble, then rests a minute if left closed', async () => {
     await act(async () => root.render(<SkillChat skills={['CAD', 'Rust']} />));
     await act(async () => {

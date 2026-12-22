@@ -527,6 +527,35 @@
   text-align: center;
 }
 
+/* App settings, tucked in the card's top-right corner. */
+.taste-id-settings {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid color-mix(in srgb, var(--id-accent) 40%, white);
+  border-radius: 50%;
+  background: #ffffffcc;
+  color: var(--id-accent);
+  cursor: pointer;
+  transition: rotate 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.taste-id-settings:hover,
+.taste-id-settings:focus-visible {
+  rotate: 60deg;
+}
+
+.taste-id-settings svg {
+  width: 19px;
+  height: 19px;
+}
+
 .taste-id-since {
   position: absolute;
   left: 0;

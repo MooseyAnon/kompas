@@ -13,7 +13,11 @@ import { getInferenceHardware, systemPing } from '../../../api';
 import { Button } from '../../../presentation/components/Button';
 import { Card } from '../../../presentation/components/Card';
 import { Disclosure } from '../../../presentation/components/Disclosure';
-import { replayOnboarding, saveTheme } from '../../../presentation/taste/theme';
+import {
+  canSwitchTheme,
+  replayOnboarding,
+  saveTheme,
+} from '../../../presentation/taste/theme';
 import { errorText } from '../shared';
 import './SystemSettings.css';
 
@@ -31,8 +35,11 @@ function capacity(bytes: number | null): string {
 
 export function SystemSettings({
   onOpenLocalAi,
+  showLookSwitch = true,
 }: {
   onOpenLocalAi: () => void;
+  /** The dev-only look switch (Taste's own settings leave it out). */
+  showLookSwitch?: boolean;
 }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const sequence = useRef(0);
@@ -151,28 +158,30 @@ export function SystemSettings({
           Refresh
         </Button>
       </div>
-      <Card padding="compact" className="system-theme">
-        <div>
-          <h3>Taste look (preview)</h3>
-          <p>
-            Try the new look: job discovery, Profile and onboarding. Switch back
-            any time from its Classic view button. Replaying onboarding saves
-            your answers to your profile and search.
-          </p>
-        </div>
-        <div className="system-taste-actions">
-          <Button
-            variant="secondary"
-            data-testid="system-try-taste"
-            onClick={() => saveTheme('taste')}
-          >
-            Try Taste
-          </Button>
-          <Button variant="ghost" onClick={replayOnboarding}>
-            Replay onboarding
-          </Button>
-        </div>
-      </Card>
+      {canSwitchTheme && showLookSwitch && (
+        <Card padding="compact" className="system-theme">
+          <div>
+            <h3>Taste look (dev only)</h3>
+            <p>
+              Taste is the app's look. Only dev builds can switch to this
+              classic one, from Taste's settings. Replaying onboarding saves
+              your answers to your profile and search.
+            </p>
+          </div>
+          <div className="system-taste-actions">
+            <Button
+              variant="secondary"
+              data-testid="system-try-taste"
+              onClick={() => saveTheme('taste')}
+            >
+              Back to Taste
+            </Button>
+            <Button variant="ghost" onClick={replayOnboarding}>
+              Replay onboarding
+            </Button>
+          </div>
+        </Card>
+      )}
       {load.state === 'loading' && (
         <p role="status">Reading system information…</p>
       )}

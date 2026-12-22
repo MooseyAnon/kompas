@@ -178,15 +178,22 @@ export function SkillChat({
   roleTitle = null,
   eager = false,
   asksAboutEntries = false,
+  limit,
   onLearned,
+  onFinished,
   className,
 }: {
   /** Missing skills, most important first. */
   skills: string[];
   /** The role they're on, so the questions fit it. */
   roleTitle?: string | null;
-  /** Ask straight away (e.g. while their CV is being written). */
+  /**
+   * Ask straight away and one after another, without resting between
+   * questions (e.g. while their CV is being written).
+   */
   eager?: boolean;
+  /** Ask at most this many questions this time. */
+  limit?: number;
   /**
    * Once the skills run out, ask what they did in jobs and projects their
    * CV says little about.
@@ -194,6 +201,8 @@ export function SkillChat({
   asksAboutEntries?: boolean;
   /** A skill now counts as yours (to nudge the match up). */
   onLearned?: (skill: string) => void;
+  /** She's out of questions (or reached `limit`) and has gone. */
+  onFinished?: () => void;
   className?: string;
 }) {
   const [step, setStep] = useState<Step>({ kind: 'waiting' });
@@ -279,17 +288,48 @@ export function SkillChat({
       current = false;
     };
   }, [skillsKey, asksAboutEntries]);
+  // Answered and still being saved (a spoken story is written down
+  // first): not asked again meanwhile.
+  const saving = useRef(new Set<string>());
+  // How many she's asked this time, for `limit`.
+  const asked = useRef(0);
+  // Out of questions: `onFinished` waits until every answer is saved.
+  const finishing = useRef(false);
+  const finishWhenSaved = () => {
+    if (!finishing.current || saving.current.size) return;
+    finishing.current = false;
+    onFinished?.();
+  };
+  const saved = (skill: string) => {
+    saving.current.delete(skill);
+    finishWhenSaved();
+  };
   const toAsk = (list: string[], text: string) =>
-    notShown(unasked([...list, ...entryRef.current.keys()]), text);
+    notShown(unasked([...list, ...entryRef.current.keys()]), text).filter(
+      (skill) => !saving.current.has(skill),
+    );
+  const atLimit = () => limit !== undefined && asked.current >= limit;
+  // Is there another question after the one just answered?
+  const more = (answered: string) =>
+    !atLimit() &&
+    toAsk(skillsRef.current, knownRef.current ?? '').some(
+      (skill) => skill !== answered,
+    );
 
   const askNext = () => {
-    const [next] = toAsk(skillsRef.current, knownRef.current ?? '');
+    const [next] = atLimit()
+      ? []
+      : toAsk(skillsRef.current, knownRef.current ?? '');
     setDraft('');
     setLines(null);
     if (!next) {
       goAway({ kind: 'gone' });
+      finishing.current = true;
+      finishWhenSaved();
       return;
     }
+
+    asked.current += 1;
     // Years, degrees, industries and logistics start with a yes or no;
     // skills, strengths and experience get the fuller chat, and a thin
     // entry goes straight to "what did you do there?".
@@ -396,10 +436,17 @@ export function SkillChat({
       }
       place = null;
     }
+    // While a CV is written she keeps going; otherwise she rests a while.
+    const going = eager && more(skill);
+    saving.current.add(skill);
     setStep({
       kind: 'saying',
-      text: 'Ooh love that ✨ Adding it to your profile so your CVs can flex it',
-      after: 'rest',
+      text: going
+        ? 'Ooh love that ✨ One more thing for this CV…'
+        : eager
+          ? 'Love it ✨ That’s all I needed. Updating your CV now'
+          : 'Ooh love that ✨ Adding it to your profile so your CVs can flex it',
+      after: eager ? 'next' : 'rest',
     });
 
     // A spoken story is saved once its words are written down. If they
@@ -409,6 +456,7 @@ export function SkillChat({
     try {
       words = await story;
     } catch (error) {
+      saved(skill);
       if (busyElsewhere(stepRef.current, skill)) return;
       setLeaving(null);
       setDraft('');
@@ -436,6 +484,8 @@ export function SkillChat({
         text: 'Hmm, that didn’t save 😭 I’ll ask again another time',
         after: 'rest',
       });
+    } finally {
+      saved(skill);
     }
   };
 
@@ -625,12 +675,15 @@ export function SkillChat({
       after: 'next',
     });
     if (!yes) return;
+    saving.current.add(skill);
     try {
       await saveFact(skill, place ?? null);
       onLearned?.(skill);
     } catch {
       // Not saved; she'll ask again another time.
       remember(skill, { heard: false });
+    } finally {
+      saved(skill);
     }
   };
 

@@ -3,7 +3,11 @@ import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { claimProblems } from '../src/main/modules/cvs/claims';
 import type { TailoredDraft } from '../src/main/modules/cvs/draft';
-import { registerFromText } from '../src/main/modules/cvs/evidence';
+import {
+  registerFromCv,
+  registerFromText,
+  storyEntry,
+} from '../src/main/modules/cvs/evidence';
 import {
   formatFromAdvert,
   kitOutputOf,
@@ -298,7 +302,7 @@ describe('the v2 writer', () => {
     expect(inference.generate).toHaveBeenCalledTimes(1);
     expect(request.toolNames).toEqual([]);
     expect(request.limits.contextTokens).toBe(8192);
-    expect(request.messages[0].content).toMatch(/^cv-tailor-v2\./);
+    expect(request.messages[0].content).toMatch(/^cv-tailor-v3\./);
   });
 
   it('asks for one repair, then drops a line that still fails', async () => {
@@ -327,6 +331,70 @@ describe('the v2 writer', () => {
       GOOD_LINES.map((line) => line.text),
     );
     expect(printedProblems(draft)).toEqual([]);
+  });
+
+  it('keeps a story under the job Kopi filed it at', async () => {
+    const cv = {
+      ...ELLIOT,
+      entries: [
+        ...ELLIOT.entries,
+        {
+          kind: 'work' as const,
+          title: 'Junior Designer',
+          organisation: 'Fernhill Studio',
+          start: '2020',
+          end: '2022',
+          bullets: ['I designed the onboarding screens.'],
+        },
+      ],
+      stories: [
+        {
+          topic: 'Usability testing',
+          text:
+            'At: Junior Designer, Fernhill Studio\n' +
+            'I ran usability tests on the onboarding flow.',
+        },
+      ],
+    };
+    const story = registerFromCv(cv).items.find(
+      (item) => item.role === 'answer',
+    )!;
+    expect(story.entryIndex).toBe(1);
+
+    // Cited under the other job, the story's line fails twice and is
+    // dropped; the job's own lines stay.
+    const borrowed = {
+      text: 'Ran usability tests on the onboarding flow.',
+      evidence: [story.id],
+    };
+    const inference = localInference(
+      draftReply([...GOOD_LINES, borrowed]),
+      draftReply([...GOOD_LINES, borrowed]),
+    );
+    const draft = await writeTailoredCv(
+      inference as never,
+      cv,
+      growthRole,
+      budgetFor(cv),
+    );
+
+    expect(inference.generate).toHaveBeenCalledTimes(2);
+    expect(draft.content.entries[0].bullets).toEqual(
+      GOOD_LINES.map((line) => line.text),
+    );
+  });
+
+  it('lets a story with no job (or one not on the CV) support any entry', () => {
+    expect(storyEntry(ELLIOT, 'I ran A/B tests.')).toBeNull();
+    expect(
+      storyEntry(ELLIOT, 'At: Designer, Somewhere Else\nI ran A/B tests.'),
+    ).toBeNull();
+    expect(
+      storyEntry(
+        ELLIOT,
+        'At: product designer, alderlane payments\nI ran A/B tests.',
+      ),
+    ).toBe(0);
   });
 
   it('falls back to its own rules when the model’s reply is unusable', async () => {

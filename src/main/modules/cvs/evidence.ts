@@ -26,7 +26,10 @@ export interface Evidence {
   source: EvidenceSource;
   quote: string;
   role: EvidenceRole;
-  /** The CV entry a heading or detail line belongs to. */
+  /**
+   * The CV entry a heading or detail line belongs to, or the entry an
+   * answer was filed under (null: it can support any entry).
+   */
   entryIndex: number | null;
 }
 
@@ -45,13 +48,40 @@ const LINK = /\bhttps?:\/\/\S+|\bwww\.\S+/i;
 const PHONE = /^\+?[\d ()-]{7,}$/;
 const YEAR = /\b(19|20)\d{2}\b/;
 
-function register(lines: Line[], answers: string[]): EvidenceRegister {
+/** A Kopi story's first line names where it happened. */
+const STORY_PLACE = /^At: (.+)\n/;
+
+/** "Product Designer, Wharf Finch", as Kopi names a job when filing. */
+const placeOf = (entry: CvEntry) =>
+  (entry.organisation
+    ? `${entry.title}, ${entry.organisation}`
+    : entry.title
+  ).toLowerCase();
+
+/**
+ * The CV entry a story was filed under ("At: Product Designer, Wharf
+ * Finch"), or null when it names none or a place not on the CV.
+ */
+export function storyEntry(cv: CvContent, story: string): number | null {
+  const place = STORY_PLACE.exec(story)?.[1]?.trim().toLowerCase();
+  if (!place) return null;
+
+  const index = cv.entries.findIndex((entry) => placeOf(entry) === place);
+  return index < 0 ? null : index;
+}
+
+function register(
+  lines: Line[],
+  answers: string[],
+  /** The entry each answer was filed under (null: any entry). */
+  answerEntries: (number | null)[] = [],
+): EvidenceRegister {
   const items: Evidence[] = [
     ...lines.map((line) => ({ ...line, source: 'candidate_cv' as const })),
-    ...answers.map((answer) => ({
+    ...answers.map((answer, index) => ({
       quote: answer,
       role: 'answer' as const,
-      entryIndex: null,
+      entryIndex: answerEntries[index] ?? null,
       source: 'verified_answers' as const,
     })),
   ].map((item, index) => ({ id: `E${index + 1}`, ...item }));
@@ -101,6 +131,7 @@ export function registerFromCv(cv: CvContent): EvidenceRegister {
   return register(
     lines,
     cv.stories.map((story) => story.text),
+    cv.stories.map((story) => storyEntry(cv, story.text)),
   );
 }
 

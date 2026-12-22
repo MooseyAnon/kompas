@@ -29,6 +29,7 @@ import {
   type QuestionKind,
   type Confidence,
 } from './skillTalk';
+import { Said } from './Said';
 import './SkillChat.css';
 
 /** She pops up a moment after the page settles... */
@@ -99,17 +100,31 @@ type Step =
   | { kind: 'heard'; skill: string }
   | { kind: 'confidence'; skill: string }
   | { kind: 'tell'; skill: string; confidence?: Confidence }
-  | { kind: 'typing'; skill: string; confidence?: Confidence }
+  /** Typing it; `place` is set when they already said where it was. */
+  | {
+      kind: 'typing';
+      skill: string;
+      confidence?: Confidence;
+      place?: Place | null;
+    }
   | { kind: 'recording'; skill: string; confidence?: Confidence }
-  | { kind: 'transcribing'; skill: string; confidence?: Confidence }
+  | {
+      kind: 'transcribing';
+      skill: string;
+      confidence?: Confidence;
+      place?: Place | null;
+    }
   /** A yes-or-no question (years, a degree, the right to work). */
   | { kind: 'confirm'; skill: string; ask: QuestionKind }
-  /** Which role (or degree, or project) a story happened in. */
+  /**
+   * Which role (or degree, or project) a story happened in. A spoken
+   * story is still being written down meanwhile (`Words`).
+   */
   | {
       kind: 'where';
       skill: string;
       confidence?: Confidence;
-      story: string;
+      story: Story;
       places: Place[];
     }
   /** Which job they worked in an industry at (a yes to a `domain`). */
@@ -117,6 +132,21 @@ type Step =
   | { kind: 'saying'; text: string; after: 'next' | 'rest' }
   | { kind: 'later'; wait?: number }
   | { kind: 'gone' };
+
+/** Words being written down from a recording, in the background. */
+type Words = Promise<string>;
+/** What they told her: typed, or spoken and still being written down. */
+type Story = string | Words;
+
+/** Steps where she's between questions. */
+const IDLE_STEPS: Step['kind'][] = ['saying', 'later', 'gone', 'waiting'];
+
+/**
+ * Is she in the middle of another question? Then a story that didn't
+ * come through waits for another time rather than interrupting it.
+ */
+const busyElsewhere = (step: Step, skill: string) =>
+  !IDLE_STEPS.includes(step.kind) && !('skill' in step && step.skill === skill);
 
 /**
  * The companion pops up with one question at a time about a skill you
@@ -141,6 +171,9 @@ export function SkillChat({
   className?: string;
 }) {
   const [step, setStep] = useState<Step>({ kind: 'waiting' });
+  // The step as it is now, for work that finishes later (a transcript).
+  const stepRef = useRef(step);
+  stepRef.current = step;
   const [draft, setDraft] = useState('');
   // The local model's wording for the current skill (null: our own).
   const [lines, setLines] = useState<SkillQuestion | null>(null);
@@ -264,11 +297,12 @@ export function SkillChat({
   const learn = async (
     skill: string,
     confidence: Confidence | undefined,
-    story: string,
+    story: Story,
     /** Where it happened; left out, she asks first (if there's a CV). */
     place?: Place | null,
   ) => {
-    if (story.trim() && place === undefined) {
+    const told = typeof story !== 'string' || Boolean(story.trim());
+    if (told && place === undefined) {
       const places = await placesFromCv();
       if (places.length) {
         setStep({ kind: 'where', skill, confidence, story, places });
@@ -276,18 +310,34 @@ export function SkillChat({
       }
       place = null;
     }
-    // A requirement sentence is saved under the model's short name for it.
-    const name = isSkillName(skill) ? skill : (lines?.label ?? null);
-    remember(skill, { heard: true, confidence, told: Boolean(story) });
     setStep({
       kind: 'saying',
       text: 'Ooh love that ✨ Adding it to your profile so your CVs can flex it',
       after: 'rest',
     });
+
+    // A spoken story is saved once its words are written down. If they
+    // don't come, she asks them to type it (same place), unless she's
+    // already moved on, in which case she asks again another time.
+    let words: string;
+    try {
+      words = await story;
+    } catch (error) {
+      if (busyElsewhere(stepRef.current, skill)) return;
+      setLeaving(null);
+      setDraft('');
+      setVoiceNote(voiceTrouble(error instanceof Error ? error.message : ''));
+      setStep({ kind: 'typing', skill, confidence, place: place ?? null });
+      return;
+    }
+
+    // A requirement sentence is saved under the model's short name for it.
+    const name = isSkillName(skill) ? skill : (lines?.label ?? null);
+    remember(skill, { heard: true, confidence, told });
     try {
       if (name && (!confidence || counts(confidence))) await addSkill(name);
-      if (story.trim())
-        await saveStory(name ?? skill, storyAt(place ?? null, story));
+      if (words.trim())
+        await saveStory(name ?? skill, storyAt(place ?? null, words));
       onLearned?.(name ?? skill);
     } catch {
       setStep({
@@ -363,8 +413,9 @@ export function SkillChat({
     recordingId: string,
     skill: string,
     confidence: Confidence | undefined,
+    place?: Place | null,
   ) => {
-    setStep({ kind: 'transcribing', skill, confidence });
+    setStep({ kind: 'transcribing', skill, confidence, place });
     const attempt = ++transcription.current;
     let heard = '';
     let trouble: string | null = null;
@@ -377,20 +428,22 @@ export function SkillChat({
     if (attempt !== transcription.current) return;
     if (heard) setDraft(heard);
     setVoiceNote(trouble ?? 'Here’s what I heard, fix anything then send ✨');
-    setStep({ kind: 'typing', skill, confidence });
+    setStep({ kind: 'typing', skill, confidence, place });
   };
 
+  // Done talking: the recording is saved, then she moves straight on (to
+  // "where was this?") while the words are written down in the background.
   const stopRecording = async (skill: string, confidence?: Confidence) => {
     if (step.kind !== 'recording') return;
     const current = recorder.current;
     recorder.current = null;
     setStep({ kind: 'transcribing', skill, confidence });
+
+    let recordingId: string;
     try {
       if (!current) throw new Error('no recording');
-      const recording = await withTimeout(current.stop(), STOP_WAIT_MS);
+      recordingId = (await withTimeout(current.stop(), STOP_WAIT_MS)).id;
       if (live === current) live = null;
-      setLastRecording(recording.id);
-      await writeDown(recording.id, skill, confidence);
     } catch {
       // Nothing was saved (or stopping never finished): let it go.
       void letGo(current);
@@ -401,7 +454,14 @@ export function SkillChat({
           : 'That recording didn’t save 😅 Try again, or type it',
       );
       setStep({ kind: 'typing', skill, confidence });
+      return;
     }
+
+    setLastRecording(recordingId);
+    const words = withTimeout(transcribe(recordingId), TRANSCRIBE_WAIT_MS);
+    // Awaited once they've said where it was; until then, not unhandled.
+    words.catch(() => undefined);
+    await learn(skill, confidence, words);
   };
 
   if (step.kind === 'waiting' || step.kind === 'gone' || step.kind === 'later')
@@ -483,7 +543,7 @@ export function SkillChat({
 
   let bubble: React.ReactNode = null;
   if (step.kind === 'saying') {
-    bubble = <p>{step.text}</p>;
+    bubble = <Said key={step.text} text={step.text} />;
   } else if (step.kind === 'heard' && thinking) {
     bubble = (
       <p className="taste-chat-dots" aria-label="Thinking">
@@ -497,13 +557,11 @@ export function SkillChat({
     // scale; the model's opener is kept to those so it fits the answers.
     const asksSkill = kindOf(step.skill) === 'skill';
     const [yes, no] = openerChoices(step.skill);
+    const line = asksSkill
+      ? (lines?.heardOf ?? opener(step.skill))
+      : opener(step.skill);
     bubble = (
-      <>
-        <p>
-          {asksSkill
-            ? (lines?.heardOf ?? opener(step.skill))
-            : opener(step.skill)}
-        </p>
+      <Said key={`heard:${step.skill}`} text={line}>
         {!asksSkill && <q>{step.skill}</q>}
         <div className="taste-chat-choices">
           <button
@@ -533,13 +591,12 @@ export function SkillChat({
             {no}
           </button>
         </div>
-      </>
+      </Said>
     );
   } else if (step.kind === 'confirm') {
     const [yes, no] = confirmChoices(step.ask);
     bubble = (
-      <>
-        <p>{confirmQuestion(step.ask)}</p>
+      <Said key={`confirm:${step.skill}`} text={confirmQuestion(step.ask)}>
         <q>{step.skill}</q>
         <div className="taste-chat-choices">
           <button type="button" onClick={() => void confirm(step.skill, true)}>
@@ -553,35 +610,33 @@ export function SkillChat({
             {no}
           </button>
         </div>
-      </>
+      </Said>
     );
   } else if (step.kind === 'where') {
     const { skill, confidence, story, places } = step;
     bubble = (
-      <>
-        <p>Love it 🙌 where was this?</p>
+      <Said key={`where:${skill}`} text="Love it 🙌 where was this?">
         <q className="taste-chat-about">{skill}</q>
         {placeChoices(
           places,
           (place) => void learn(skill, confidence, story, place),
         )}
-      </>
+      </Said>
     );
   } else if (step.kind === 'workedAt') {
     const { skill, places } = step;
     bubble = (
-      <>
-        <p>Ooh nice 🙌 where was that?</p>
+      <Said key={`workedAt:${skill}`} text="Ooh nice 🙌 where was that?">
         <q className="taste-chat-about">{skill}</q>
         {placeChoices(places, (place) => void confirm(skill, true, place))}
-      </>
+      </Said>
     );
   } else if (step.kind === 'confidence') {
     bubble = (
-      <>
-        <p>
-          {lines?.confidence ?? `How confident are you with ${step.skill}?`}
-        </p>
+      <Said
+        key={`confidence:${step.skill}`}
+        text={lines?.confidence ?? `How confident are you with ${step.skill}?`}
+      >
         <div className="taste-chat-choices taste-chat-stack">
           {CONFIDENCE.map((option) => (
             <button
@@ -601,13 +656,12 @@ export function SkillChat({
             </button>
           ))}
         </div>
-      </>
+      </Said>
     );
   } else if (step.kind === 'tell') {
     const { skill, confidence } = step;
     bubble = (
-      <>
-        <p>{question(skill)}</p>
+      <Said key={`tell:${skill}`} text={question(skill)}>
         {about(skill)}
         {voiceNote && <p className="taste-chat-note">{voiceNote}</p>}
         <div className="taste-chat-choices">
@@ -637,7 +691,7 @@ export function SkillChat({
         >
           Skip, just add it
         </button>
-      </>
+      </Said>
     );
   } else if (step.kind === 'recording') {
     bubble = (
@@ -666,7 +720,7 @@ export function SkillChat({
       </>
     );
   } else if (step.kind === 'transcribing') {
-    const { skill, confidence } = step;
+    const { skill, confidence, place } = step;
     bubble = (
       <>
         <p className="taste-chat-question">{question(skill)}</p>
@@ -678,7 +732,7 @@ export function SkillChat({
           onClick={() => {
             transcription.current += 1;
             setVoiceNote(null);
-            setStep({ kind: 'typing', skill, confidence });
+            setStep({ kind: 'typing', skill, confidence, place });
           }}
         >
           Type it instead
@@ -686,12 +740,12 @@ export function SkillChat({
       </>
     );
   } else if (step.kind === 'typing') {
-    const { skill, confidence } = step;
+    const { skill, confidence, place } = step;
     bubble = (
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (draft.trim()) void learn(skill, confidence, draft);
+          if (draft.trim()) void learn(skill, confidence, draft, place);
         }}
       >
         <p className="taste-chat-question">{question(skill)}</p>
@@ -702,7 +756,9 @@ export function SkillChat({
             {lastRecording && !draft.trim() && (
               <button
                 type="button"
-                onClick={() => void writeDown(lastRecording, skill, confidence)}
+                onClick={() =>
+                  void writeDown(lastRecording, skill, confidence, place)
+                }
               >
                 Try writing it again
               </button>

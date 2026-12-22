@@ -38,6 +38,10 @@ let jobs: {
   errorCode: string | null;
   transcriptId: string | null;
 }[];
+// What a job reports when it's polled again (after starting as running).
+let later: { status: string; errorCode: null; transcriptId: string };
+let places: { title: string; organisation: string | null }[];
+let saved: Record<string, unknown>[];
 
 const button = (text: string) =>
   Array.from(container.querySelectorAll('button')).find((b) =>
@@ -54,21 +58,59 @@ beforeEach(() => {
     { status: 'failed', errorCode: 'timed_out', transcriptId: null },
     { status: 'succeeded', errorCode: null, transcriptId: 't-1' },
   ];
-  const backend = vi.fn(async ({ action }: { action: string }) => {
-    const ok = (data: unknown) => ({ ok: true, data });
-    if (action === 'stt.providers.list')
-      return ok({ items: [{ providerId: 'whisper-cpp', ready: true }] });
-    if (action === 'stt.jobs.start') {
-      const job = jobs.shift()!;
-      return ok({ job: { id: 'job', ...job } });
-    }
-    if (action === 'stt.transcripts.get')
-      return ok({ transcript: { text: 'I built a card reader stand in CAD' } });
-    return {
-      ok: false,
-      error: { code: 'NOT_FOUND', message: 'x', correlationId: 'x' },
-    };
-  });
+  later = { status: 'succeeded', errorCode: null, transcriptId: 't-1' };
+  places = [];
+  saved = [];
+  const backend = vi.fn(
+    async ({
+      action,
+      payload,
+    }: {
+      action: string;
+      payload: Record<string, unknown>;
+    }) => {
+      const ok = (data: unknown) => ({ ok: true, data });
+      if (action === 'skills.list') return ok({ names: [] });
+      if (action === 'skills.replace') return ok({ names: payload.names });
+      if (action === 'experiences.create') {
+        saved.push(payload);
+        return ok({ item: payload });
+      }
+      if (action === 'experiences.list')
+        return ok({
+          items: places.map((place, n) => ({
+            id: `e${n}`,
+            profileId: 'local',
+            category: 'employment',
+            roleTitle: place.title,
+            organisation: place.organisation,
+            startDate: null,
+            endDate: null,
+            description: '',
+            verificationStatus: 'confirmed',
+            sourceDocumentId: null,
+            createdAt: '2026-12-01T00:00:00.000Z',
+            updatedAt: '2026-12-01T00:00:00.000Z',
+          })),
+        });
+      if (action === 'stt.jobs.get')
+        return ok({ job: { id: 'job', ...later } });
+      if (action === 'stt.providers.list')
+        return ok({ items: [{ providerId: 'whisper-cpp', ready: true }] });
+      if (action === 'stt.jobs.start') {
+        const job = jobs.shift()!;
+        return ok({ job: { id: 'job', ...job } });
+      }
+      if (action === 'stt.transcripts.get')
+        return ok({
+          transcript: { text: 'I built a card reader stand in CAD' },
+        });
+      return {
+        ok: false,
+        error: { code: 'NOT_FOUND', message: 'x', correlationId: 'x' },
+      };
+    },
+  );
   vi.stubGlobal('career', { request: backend });
   window.localStorage.clear();
   container = document.createElement('div');
@@ -132,13 +174,44 @@ describe('answering Kopi out loud', () => {
     await act(async () => button('Getting the mic…').click());
     expect(recorder.start.mock.calls.length).toBe(calls + 1);
 
-    // macOS said yes: now it really listens, and Done saves it.
+    // macOS said yes: now it really listens, and Done saves it, with no
+    // "here's what I heard" step.
     await act(async () => ready());
     expect(container.textContent).toContain('Listening…');
     await act(async () => button('Done').click());
-    expect(container.querySelector('textarea')!.value).toBe(
+    expect(container.querySelector('textarea')).toBeNull();
+    expect(container.textContent).toContain('Ooh love that');
+    expect(saved.map((item) => item.description)).toEqual([
       'I built a card reader stand in CAD',
-    );
+    ]);
+  });
+
+  it('asks where it was while the words are still being written down', async () => {
+    places = [{ title: 'Product Designer', organisation: 'Northwind Pay' }];
+    jobs = [{ status: 'running', errorCode: null, transcriptId: null }];
+    await act(async () => root.render(<SkillChat skills={['CAD']} />));
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    await act(async () => button('Yep').click());
+    await act(async () => button('Could use it').click());
+    await act(async () => button('Say it').click());
+    await act(async () => button('Done').click());
+
+    // Straight on to her next bubble; nothing written down or saved yet.
+    expect(container.textContent).toContain('where was this?');
+    expect(container.textContent).not.toContain('Writing that down');
+    await act(async () => button('Product Designer, Northwind Pay').click());
+    expect(saved).toEqual([]);
+
+    // The words arrive, and the story is filed under that job.
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(saved.map((item) => item.description)).toEqual([
+      'At: Product Designer, Northwind Pay\n' +
+        'I built a card reader stand in CAD',
+    ]);
   });
 
   it('only nudges about a silent mic in the first few seconds', async () => {

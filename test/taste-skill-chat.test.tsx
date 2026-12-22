@@ -199,6 +199,38 @@ describe('the companion’s skill check-ins', () => {
     );
   });
 
+  it('thinks, types her line in, then shows the answers', async () => {
+    await act(async () => root.render(<SkillChat skills={['Healthcare']} />));
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    const line = 'Quick check 💼 have you worked in this?';
+    const typed = () =>
+      container.querySelector('.taste-chat-bubble p[aria-hidden]')
+        ?.textContent ?? '';
+    const answers = () => container.querySelector('.taste-chat-after')!;
+
+    // Thinking: dots, with the whole line there for screen readers.
+    expect(container.querySelector('.taste-chat-said-dots')).not.toBeNull();
+    expect(container.querySelector('.taste-chat-sr-only')!.textContent).toBe(
+      line,
+    );
+    expect(answers().hasAttribute('data-ready')).toBe(false);
+
+    await act(async () => {
+      vi.advanceTimersByTime(650 + 20 * 5);
+    });
+    expect(line.startsWith(typed())).toBe(true);
+    expect(typed().length).toBeLessThan(line.length);
+    expect(answers().hasAttribute('data-ready')).toBe(false);
+
+    await act(async () => {
+      vi.advanceTimersByTime(20 * line.length);
+    });
+    expect(typed()).toBe(line);
+    expect(answers().hasAttribute('data-ready')).toBe(true);
+  });
+
   it('tells industries and soft skills from tools', () => {
     for (const domain of [
       'Fintech or a fast-paced startup',

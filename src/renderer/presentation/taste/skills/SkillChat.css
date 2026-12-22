@@ -432,3 +432,33 @@
   color: #0565f7;
   cursor: pointer;
 }
+
+/* Kopi's line, typed in: the dots hold its place, and what follows (the
+   quote, the answers) fades in once it's said. */
+.taste-chat .taste-chat-bubble .taste-chat-said-dots {
+  margin: 4px 0 30px !important;
+}
+
+.taste-chat-after {
+  transition: opacity 0.25s ease;
+}
+
+.taste-chat-after:not([data-ready]) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.taste-chat-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chat-after {
+    transition: none;
+  }
+}

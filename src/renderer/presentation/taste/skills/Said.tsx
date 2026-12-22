@@ -17,10 +17,13 @@ const stillMotion = () =>
 export function Said({
   text,
   className,
+  pause = 0,
   children,
 }: {
   text: string;
   className?: string;
+  /** Extra wait before she starts thinking (while she's still arriving). */
+  pause?: number;
   /** Shown once the line is typed: what it's about, the answers. */
   children?: React.ReactNode;
 }) {
@@ -40,7 +43,7 @@ export function Said({
       count += 1;
       setTyped(count);
       if (count < letters.length) timer = window.setTimeout(typeNext, CHAR_MS);
-    }, THINK_MS);
+    }, pause + THINK_MS);
     return () => window.clearTimeout(timer);
     // The letters only change with the text.
     // eslint-disable-next-line react-hooks/exhaustive-deps

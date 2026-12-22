@@ -1208,10 +1208,17 @@
   }
 }
 
-/* The skills stick to the bottom of the window, however tall it is. */
+/* The skills stick to the bottom of the window, however tall it is. The
+   strip is page-wide, so its empty space lets clicks through to what's
+   under it (like Kopi, bottom right); the skills themselves still click. */
 .taste-docked:has(> .taste-skills-dock) {
   bottom: 18px;
   transform: translateX(-50%) scale(var(--taste-scale, 1));
+  pointer-events: none;
+}
+
+.taste-skills-dock li {
+  pointer-events: auto;
 }
 
 /* Hover a skill for an X; removing it crumples it up and away. */

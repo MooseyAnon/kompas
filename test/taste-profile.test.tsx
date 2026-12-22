@@ -75,7 +75,7 @@ describe('Taste profile numbers', () => {
 
   it('dates the ID card and stamps the history', () => {
     expect(shortDate('2025-08-12T10:00:00.000Z')).toBe('12.08.25');
-    expect(daysWithUs(new Date(2026, 11, 1).toISOString(), now)).toBe(16);
+    expect(daysWithUs(new Date(2026, 11, 1).toISOString(), now)).toBe(15);
     expect(stampTime(new Date(2026, 11, 16, 15, 0), now)).toBe('NOW');
     expect(stampTime(new Date(2026, 11, 16, 14, 48), now)).toBe('12 MIN AGO');
     expect(stampTime(new Date(2026, 11, 16, 12, 0), now)).toBe('3 H AGO');
@@ -95,8 +95,11 @@ describe('Taste profile numbers', () => {
     );
     expect(looks.size).toBeGreaterThan(5);
 
-    // The day you join is day 1, whatever the hour.
+    // Today minus the day you joined, whatever the hour: 0 on the day.
     expect(daysWithUs(new Date(2026, 11, 16, 23, 59).toISOString(), now)).toBe(
+      0,
+    );
+    expect(daysWithUs(new Date(2026, 11, 15, 23, 59).toISOString(), now)).toBe(
       1,
     );
 
@@ -229,7 +232,7 @@ describe('Taste profile page and navigation', () => {
     const text = container.textContent ?? '';
     expect(text).toContain('Jellybelly123');
     expect(text).toContain('Junior Product designer');
-    expect(text).toContain('42Days with us');
+    expect(text).toContain('41Days with us');
     expect(text).toContain('Applied2Roles');
     expect(text).toContain('PROTOTYPING');
     expect(text).toContain('Plaid');

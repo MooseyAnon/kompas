@@ -9,15 +9,6 @@
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  animation: taste-chat-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.3);
-}
-
-@keyframes taste-chat-in {
-  from {
-    opacity: 0;
-    translate: 60px 60px;
-    scale: 0.6;
-  }
 }
 
 .taste-chat-buddy {
@@ -389,6 +380,112 @@
   }
 }
 
+/* ---------- Arriving: a hole opens, she pops up, then her bubble ---------- */
+/* Keep the timings in step with ENTRANCE_MS (0.9s) in SkillChat.tsx. */
+.taste-chat:not([data-leaving]) .taste-chat-hole {
+  animation: taste-chat-hole-open 0.9s ease-out;
+}
+
+.taste-chat:not([data-leaving]) .taste-chat-diver {
+  transform-origin: 50% 100%;
+  animation: taste-chat-pop-up 0.9s cubic-bezier(0.3, 0, 0.4, 1) backwards;
+}
+
+.taste-chat:not([data-leaving]) .taste-chat-clip {
+  animation: taste-chat-clip-in 0.9s linear;
+}
+
+.taste-chat:not([data-reopened], [data-leaving]) .taste-chat-bubble {
+  animation: taste-chat-bubble-in 0.35s 0.75s cubic-bezier(0.2, 0.8, 0.3, 1.3)
+    backwards;
+}
+
+.taste-chat[data-reopened]:not([data-leaving]) .taste-chat-bubble {
+  animation: taste-chat-bubble-in 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+}
+
+@keyframes taste-chat-hole-open {
+  0% {
+    transform: translateX(-50%) scale(0);
+  }
+  20% {
+    transform: translateX(-50%) scale(1.08);
+  }
+  28%,
+  72% {
+    transform: translateX(-50%) scale(1);
+  }
+  100% {
+    transform: translateX(-50%) scale(0);
+  }
+}
+
+@keyframes taste-chat-pop-up {
+  0%,
+  18% {
+    transform: translateY(150px) scale(0.66);
+  }
+  55% {
+    transform: translateY(-30px) scale(0.95, 1.05);
+  }
+  70% {
+    transform: translateY(4px) scale(1.06, 0.92);
+  }
+  85% {
+    transform: translateY(-4px) scale(1);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Below the hole's middle she's hidden, until she's out of it. */
+@keyframes taste-chat-clip-in {
+  0%,
+  55% {
+    clip-path: inset(-400px -400px 5px -400px);
+  }
+  56%,
+  100% {
+    clip-path: inset(-400px -400px -400px -400px);
+  }
+}
+
+@keyframes taste-chat-bubble-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+    translate: 20px 20px;
+  }
+}
+
+/* Bubble closed: tap her to hear the question again. */
+.taste-chat-wake {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chat:not([data-leaving]) .taste-chat-hole,
+  .taste-chat:not([data-leaving]) .taste-chat-diver,
+  .taste-chat:not([data-leaving]) .taste-chat-clip {
+    animation: none;
+  }
+  .taste-chat:not([data-leaving]) .taste-chat-bubble,
+  .taste-chat[data-reopened]:not([data-leaving]) .taste-chat-bubble {
+    animation: taste-chat-fade-in 0.3s;
+  }
+}
+
+@keyframes taste-chat-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .taste-chat[data-leaving] {
     opacity: 0;
@@ -419,6 +516,11 @@
 .taste-chat .taste-chat-bubble .taste-chat-about {
   margin: -20px 0 22px;
   font-size: 14px;
+}
+
+/* Under the kept question there's no big gap to tuck into. */
+.taste-chat .taste-chat-bubble .taste-chat-question + .taste-chat-about {
+  margin-top: 0;
 }
 
 .taste-chat-note button {

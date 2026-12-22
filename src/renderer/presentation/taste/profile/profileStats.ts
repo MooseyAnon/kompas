@@ -28,19 +28,17 @@ export function sentThisMonth(applications: Application[], now: Date) {
 }
 
 /**
- * Days since the profile was made, by the calendar (the day you joined is
- * day 1), so it ticks over at midnight rather than at the hour you joined.
+ * Days since the profile was made: today's date minus the day you joined
+ * (0 on that day). It counts calendar days, so it ticks over at midnight
+ * rather than at the hour you joined.
  */
 export function daysWithUs(createdAt: string, now: Date): number {
   const start = new Date(createdAt);
-  if (Number.isNaN(start.getTime())) return 1;
+  if (Number.isNaN(start.getTime())) return 0;
 
   const midnight = (date: Date) =>
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  return Math.max(
-    1,
-    Math.round((midnight(now) - midnight(start)) / DAY_MS) + 1,
-  );
+  return Math.max(0, Math.round((midnight(now) - midnight(start)) / DAY_MS));
 }
 
 /**

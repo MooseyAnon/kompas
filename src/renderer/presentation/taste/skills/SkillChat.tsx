@@ -106,6 +106,13 @@ function placeholderFor(entry: ThinEntry | undefined): string {
 
 /** How long her hop into the hole takes. */
 export const EXIT_MS = 1100;
+/**
+ * How long she takes to arrive: a hole opens, she pops up out of it, then
+ * her bubble appears (keep in step with SkillChat.css).
+ */
+export const ENTRANCE_MS = 900;
+/** How long she waits with her bubble closed before hopping off. */
+export const HUSHED_STAY_MS = 20_000;
 const MOVE_ON_MS = 1800;
 
 type Step =
@@ -220,9 +227,28 @@ export function SkillChat({
     const timer = window.setTimeout(() => {
       setStep(leaving);
       setLeaving(null);
+      setHushed(false);
+      setReopened(false);
     }, EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [leaving]);
+
+  // Her bubble closed with ✕: she stays (tap her to hear it again), and
+  // hops off for a good rest if it's left closed a while.
+  const [hushed, setHushed] = useState(false);
+  // Brought back after closing: the bubble pops straight up, no entrance.
+  const [reopened, setReopened] = useState(false);
+  useEffect(() => {
+    if (!hushed) return;
+    const timer = window.setTimeout(
+      () => setLeaving({ kind: 'later', wait: DISMISSED_REST_MS }),
+      HUSHED_STAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [hushed]);
+
+  // When she last popped up, so her first line waits until she's out.
+  const appearedAt = useRef<number | null>(null);
   const skillsRef = useRef(skills);
   skillsRef.current = skills;
 
@@ -529,14 +555,28 @@ export function SkillChat({
     await learn(skill, confidence, words);
   };
 
-  if (step.kind === 'waiting' || step.kind === 'gone' || step.kind === 'later')
+  const hidden =
+    step.kind === 'waiting' || step.kind === 'gone' || step.kind === 'later';
+  if (hidden) {
+    appearedAt.current = null;
     return null;
+  }
 
-  const close = () => {
+  appearedAt.current ??= Date.now();
+  // What's left of her entrance, for her first line to wait out.
+  const entranceLeft = () =>
+    Math.max(0, (appearedAt.current ?? 0) + ENTRANCE_MS - Date.now());
+
+  // ✕ closes the bubble, not her. A recording is dropped: tapping her
+  // brings back the question, ready to answer again.
+  const closeBubble = () => {
     void letGo(recorder.current);
     recorder.current = null;
-    // Sent away: rest a good while, not straight back with the same thing.
-    goAway({ kind: 'later', wait: DISMISSED_REST_MS });
+    if (step.kind === 'recording') {
+      setStep({ kind: 'tell', skill: step.skill, confidence: step.confidence });
+    }
+    setHushed(true);
+    setReopened(true);
   };
 
   // The question stays in view while they answer, so it's never lost.
@@ -617,7 +657,7 @@ export function SkillChat({
 
   let bubble: React.ReactNode = null;
   if (step.kind === 'saying') {
-    bubble = <Said key={step.text} text={step.text} />;
+    bubble = <Said pause={entranceLeft()} key={step.text} text={step.text} />;
   } else if (step.kind === 'heard' && thinking) {
     bubble = (
       <p className="taste-chat-dots" aria-label="Thinking">
@@ -635,7 +675,7 @@ export function SkillChat({
       ? (lines?.heardOf ?? opener(step.skill))
       : opener(step.skill);
     bubble = (
-      <Said key={`heard:${step.skill}`} text={line}>
+      <Said pause={entranceLeft()} key={`heard:${step.skill}`} text={line}>
         {!asksSkill && <q>{step.skill}</q>}
         <div className="taste-chat-choices">
           <button
@@ -670,7 +710,11 @@ export function SkillChat({
   } else if (step.kind === 'confirm') {
     const [yes, no] = confirmChoices(step.ask);
     bubble = (
-      <Said key={`confirm:${step.skill}`} text={confirmQuestion(step.ask)}>
+      <Said
+        pause={entranceLeft()}
+        key={`confirm:${step.skill}`}
+        text={confirmQuestion(step.ask)}
+      >
         <q>{step.skill}</q>
         <div className="taste-chat-choices">
           <button type="button" onClick={() => void confirm(step.skill, true)}>
@@ -689,7 +733,11 @@ export function SkillChat({
   } else if (step.kind === 'where') {
     const { skill, confidence, story, places } = step;
     bubble = (
-      <Said key={`where:${skill}`} text="Love it 🙌 where was this?">
+      <Said
+        pause={entranceLeft()}
+        key={`where:${skill}`}
+        text="Love it 🙌 where was this?"
+      >
         <q className="taste-chat-about">{skill}</q>
         {placeChoices(
           places,
@@ -700,7 +748,11 @@ export function SkillChat({
   } else if (step.kind === 'workedAt') {
     const { skill, places } = step;
     bubble = (
-      <Said key={`workedAt:${skill}`} text="Ooh nice 🙌 where was that?">
+      <Said
+        pause={entranceLeft()}
+        key={`workedAt:${skill}`}
+        text="Ooh nice 🙌 where was that?"
+      >
         <q className="taste-chat-about">{skill}</q>
         {placeChoices(places, (place) => void confirm(skill, true, place))}
       </Said>
@@ -708,6 +760,7 @@ export function SkillChat({
   } else if (step.kind === 'confidence') {
     bubble = (
       <Said
+        pause={entranceLeft()}
         key={`confidence:${step.skill}`}
         text={lines?.confidence ?? `How confident are you with ${step.skill}?`}
       >
@@ -735,7 +788,7 @@ export function SkillChat({
   } else if (step.kind === 'tell') {
     const { skill, confidence } = step;
     bubble = (
-      <Said key={`tell:${skill}`} text={question(skill)}>
+      <Said pause={entranceLeft()} key={`tell:${skill}`} text={question(skill)}>
         {about(skill)}
         {voiceNote && <p className="taste-chat-note">{voiceNote}</p>}
         <div className="taste-chat-choices">
@@ -892,27 +945,41 @@ export function SkillChat({
     <aside
       className={`taste-chat${className ? ` ${className}` : ''}`}
       data-leaving={leaving ? true : undefined}
+      data-reopened={reopened || undefined}
       aria-label="A quick question from your companion"
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="taste-chat-bubble" role="status">
-        <button
-          type="button"
-          className="taste-chat-close"
-          aria-label="Not now"
-          onClick={close}
-        >
-          <X aria-hidden="true" />
-        </button>
-        {bubble}
-      </div>
+      {!hushed && (
+        <div className="taste-chat-bubble" role="status">
+          <button
+            type="button"
+            className="taste-chat-close"
+            aria-label="Close the bubble"
+            onClick={closeBubble}
+          >
+            <X aria-hidden="true" />
+          </button>
+          {bubble}
+        </div>
+      )}
       <div className="taste-chat-pit">
         <span className="taste-chat-hole" aria-hidden="true" />
         {/* The clip stays put (its bottom is the hole's middle) while she
             moves inside it, so she disappears as she drops in. */}
         <div className="taste-chat-clip">
           <div className="taste-chat-diver">
-            <Companion hood={readHood()} className="taste-chat-buddy" />
+            {hushed ? (
+              <button
+                type="button"
+                className="taste-chat-wake"
+                aria-label="Hear the question again"
+                onClick={() => setHushed(false)}
+              >
+                <Companion hood={readHood()} className="taste-chat-buddy" />
+              </button>
+            ) : (
+              <Companion hood={readHood()} className="taste-chat-buddy" />
+            )}
           </div>
         </div>
       </div>

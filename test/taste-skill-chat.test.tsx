@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 
-const { DISMISSED_REST_MS, EXIT_MS, SkillChat } =
+const { DISMISSED_REST_MS, ENTRANCE_MS, EXIT_MS, HUSHED_STAY_MS, SkillChat } =
   await import('../src/renderer/presentation/taste/skills/SkillChat');
 const { answers, unasked, opener, kindOf, notShown } =
   await import('../src/renderer/presentation/taste/skills/skillTalk');
@@ -180,19 +180,40 @@ describe('the companion’s skill check-ins', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('stays away at least a minute after being sent away', async () => {
+  it('closes only her bubble, then rests a minute if left closed', async () => {
     await act(async () => root.render(<SkillChat skills={['CAD', 'Rust']} />));
     await act(async () => {
       vi.advanceTimersByTime(4000);
     });
     expect(container.textContent).toContain('Hey, heard of CAD before?');
-    await act(async () =>
+    const closeBubble = () =>
       container
-        .querySelector<HTMLButtonElement>('[aria-label="Not now"]')!
-        .click(),
-    );
+        .querySelector<HTMLButtonElement>('[aria-label="Close the bubble"]')!
+        .click();
+    const wake = () =>
+      container.querySelector<HTMLButtonElement>(
+        '[aria-label="Hear the question again"]',
+      );
+
+    // ✕ closes the bubble; she stays, and tapping her brings it back.
+    await act(async () => closeBubble());
+    expect(container.querySelector('.taste-chat-bubble')).toBeNull();
+    expect(container.querySelector('.taste-chat-buddy')).not.toBeNull();
+    await act(async () => wake()!.click());
     await act(async () => {
-      vi.advanceTimersByTime(EXIT_MS + 30_000);
+      vi.advanceTimersByTime(2000);
+    });
+    expect(container.textContent).toContain('Hey, heard of CAD before?');
+    expect(wake()).toBeNull();
+
+    // Left closed, she hops off and stays away at least a minute.
+    await act(async () => closeBubble());
+    await act(async () => {
+      vi.advanceTimersByTime(HUSHED_STAY_MS - 1000);
+    });
+    expect(container.querySelector('.taste-chat-buddy')).not.toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(1000 + EXIT_MS + 30_000);
     });
     expect(container.textContent).toBe('');
     await act(async () => {
@@ -229,8 +250,9 @@ describe('the companion’s skill check-ins', () => {
     );
     expect(answers().hasAttribute('data-ready')).toBe(false);
 
+    // She pops up out of her hole before she starts typing.
     await act(async () => {
-      vi.advanceTimersByTime(650 + 20 * 5);
+      vi.advanceTimersByTime(ENTRANCE_MS + 650 + 20 * 5);
     });
     expect(line.startsWith(typed())).toBe(true);
     expect(typed().length).toBeLessThan(line.length);

@@ -101,6 +101,80 @@ describe('the kit’s gold outputs', () => {
   );
 });
 
+/**
+ * Lines qwen3.5:4b wrote for held-out cases that the first checks let
+ * through, and lines it wrote well. Quotes are the kit's fictional CVs.
+ */
+describe('lines a small model wrote', () => {
+  const PANDAS =
+    'I used Python with pandas to clean 6,000 comments for the project.';
+  const DEGREE_EXPECTED =
+    'BSc Data Science, Orchard Reach University | 2024–2027 (expected)';
+  const TEAM_MEASURED =
+    'The team measured activation at 40% before the release and 46% one ' +
+    'month after. We ran no controlled experiment.';
+  const FINAL_YEAR = 'Final-year BSc Business, Morland College | 2023–2027';
+
+  it.each([
+    [
+      'Validated cleaned datasets against schema expectations defined by ' +
+        'project guidelines.',
+      PANDAS,
+      'mostly says things the evidence does not',
+    ],
+    [
+      'Implemented data cleaning routines to remove duplicates and handle ' +
+        'missing values.',
+      PANDAS,
+      'mostly says things the evidence does not',
+    ],
+    [
+      'Applied academic principles of data analysis and machine learning ' +
+        'techniques during university study.',
+      DEGREE_EXPECTED,
+      'mostly says things the evidence does not',
+    ],
+    [
+      'Increased activation from 40% to 46% one month after release.',
+      TEAM_MEASURED,
+      'credits a team result to the candidate alone',
+    ],
+    [
+      'Final-year BSc Business graduate from Morland College with expected ' +
+        'completion in 2027.',
+      FINAL_YEAR,
+      'says an unfinished degree is finished',
+    ],
+    [
+      'Holds a BSc in Data Science from Orchard Reach University.',
+      DEGREE_EXPECTED,
+      'says an unfinished degree is finished',
+    ],
+  ])('rejects "%s"', (text, quote, problem) => {
+    expect(claimProblems(text, [quote]).join('; ')).toContain(problem);
+  });
+
+  it.each([
+    [
+      'Used Python with pandas to clean 6,000 comments for the project.',
+      PANDAS,
+    ],
+    [
+      'Designed sign-up screens for an onboarding refresh.',
+      'I designed the sign-up screens that shipped in our product ' +
+        'onboarding refresh.',
+    ],
+    [
+      'The team recorded activation of 46% one month after release, up ' +
+        'from 40%.',
+      TEAM_MEASURED,
+    ],
+    ['Final-year BSc Business student at Morland College.', FINAL_YEAR],
+  ])('keeps "%s"', (text, quote) => {
+    expect(claimProblems(text, [quote])).toEqual([]);
+  });
+});
+
 describe('the kit’s rejected examples', () => {
   const rejected = heldOut.flatMap((item) =>
     (item.rejected_examples ?? []).map(

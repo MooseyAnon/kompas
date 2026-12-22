@@ -1,9 +1,10 @@
 /**
  * Checks one CV line against the evidence it cites. These are exactness
  * checks, not proof of meaning: they catch numbers, names, tools,
- * eligibility claims, lost qualifiers and inflated ownership that the
- * cited lines don't support. Semantics, scope and attribution beyond
- * that are for the separate reviewer pass or the candidate.
+ * eligibility claims, lost qualifiers, inflated ownership, team results
+ * credited to one person, unfinished degrees written as finished, and
+ * lines mostly made of words the cited lines don't contain. Semantics and
+ * scope beyond that are for the separate reviewer pass or the candidate.
  */
 
 const NUMBER_WORDS: Record<string, string> = {
@@ -89,6 +90,39 @@ const OWNERSHIP = [
   /\bspearhead/i,
 ];
 
+/** A sentence that credits its result to a group, not the candidate. */
+const TEAM_RESULT = /\b(the|our|a) ([\w-]+ )?team\b|\bwe\b/i;
+const TEAM = /\bteam\b/i;
+
+/** A degree that isn't finished yet ("2024–2027 (expected)"). */
+const UNFINISHED = /\bexpected\b|final[- ]year|not (yet )?complet|in progress/i;
+const DEGREE = /\b(BSc|BA|MSc|MA|BEng|MEng|PhD|degree|diploma|graduate)\b/i;
+/** Words that say a degree is finished, whatever else the line says. */
+const FINISHED = /\b(graduate[ds]?|holds?|holder)\b/i;
+
+/**
+ * Words that carry no fact of their own, left out when measuring how
+ * much of a line its evidence supports.
+ */
+const FILLER = new Set(
+  (
+    'a an the and or of for to in on at by with from into as via per its ' +
+    'their our my i we it this that these those was were is are be been ' +
+    'has have had after before during over up than then which who while ' +
+    'also both each all more out'
+  ).split(' '),
+);
+/**
+ * A line is made up when more than this share of its content words, and
+ * at least MIN_UNSUPPORTED of them, appear nowhere in what it cites. The
+ * kit's gold lines stay under half; made-up lines from a 4B model ran
+ * from three quarters up.
+ */
+const MAX_UNSUPPORTED_SHARE = 0.5;
+const MIN_UNSUPPORTED = 3;
+/** Words this long compare by their first letters ("designed" = "design"). */
+const STEM_LENGTH = 5;
+
 /** Common capitalised words that aren't names or tools. */
 const PLAIN_WORDS = new Set(['I', 'A', 'An', 'The', 'And', 'Or']);
 
@@ -166,6 +200,66 @@ function spelledOut(words: string[], acronyms: Set<string>): string[] {
   return found;
 }
 
+/** A word's comparable form: lower case, common endings off, shortened. */
+function stemOf(word: string): string {
+  const bare = word.toLowerCase().replace(/(ing|ed|es|s|ly)$/, '');
+  return bare.length >= STEM_LENGTH ? bare.slice(0, STEM_LENGTH) : bare;
+}
+
+/** The words of a text that could carry a fact. */
+const contentWords = (text: string) =>
+  (text.match(/[A-Za-z][A-Za-z'’-]*/g) ?? [])
+    .map((word) => word.replace(/['’]s$/, ''))
+    .filter((word) => word.length > 2 && !FILLER.has(word.toLowerCase()));
+
+/**
+ * Flags a line mostly made of words its evidence doesn't contain, such as
+ * "Validated cleaned datasets against schema expectations" written from
+ * "I used Python with pandas to clean 6,000 comments". Rewording is fine;
+ * new activity is not.
+ */
+function madeUp(text: string, sentences: string[]): string[] {
+  const allowed = allowedNames(text, sentences);
+  const known = new Set(
+    contentWords(sentences.join(' '))
+      .flatMap((word) => word.split('-'))
+      .map(stemOf),
+  );
+  const supported = (word: string) =>
+    allowed.has(wordKey(word)) ||
+    word.split('-').every((part) => known.has(stemOf(part)));
+
+  const words = contentWords(text);
+  const missing = words.filter((word) => !supported(word));
+  const mostlyNew =
+    missing.length >= MIN_UNSUPPORTED &&
+    missing.length > words.length * MAX_UNSUPPORTED_SHARE;
+  return mostlyNew
+    ? [`mostly says things the evidence does not (${missing.join(', ')})`]
+    : [];
+}
+
+/** A number from a team's result must stay credited to the team. */
+function lostTeam(text: string, sentences: string[]): string[] {
+  if (TEAM.test(text)) return [];
+
+  const numbers = numbersIn(text, STANDALONE_NUMBER);
+  const fromTeam = sentences.some(
+    (sentence) =>
+      TEAM_RESULT.test(sentence) &&
+      [...numbersIn(sentence, NUMBER)].some((number) => numbers.has(number)),
+  );
+  return fromTeam ? ['credits a team result to the candidate alone'] : [];
+}
+
+/** An unfinished degree must not read as finished. */
+function finishedTooSoon(text: string, citedText: string): string[] {
+  const claimsFinished = FINISHED.test(text) && DEGREE.test(text);
+  return claimsFinished && UNFINISHED.test(citedText)
+    ? ['says an unfinished degree is finished']
+    : [];
+}
+
 /**
  * What's wrong with a CV line, given the quotes it cites. An empty list
  * means the line passed every check.
@@ -196,7 +290,12 @@ export function claimProblems(text: string, citedQuotes: string[]): string[] {
     if (owner.test(text) && !owner.test(supportedText))
       problems.push('claims ownership or leadership the evidence does not');
 
-  problems.push(...lostQualifiers(text, sentences));
+  problems.push(
+    ...lostQualifiers(text, sentences),
+    ...lostTeam(text, sentences),
+    ...finishedTooSoon(text, citedQuotes.join(' ')),
+    ...madeUp(text, sentences),
+  );
   return problems;
 }
 

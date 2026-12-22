@@ -335,17 +335,40 @@ function cvOutput(
   const source = lastUserContent(messages);
   const knownNames = ['Smoke Tester', 'Docx Tester'];
   const name = knownNames.find((known) => source.includes(known)) ?? null;
+  const storyEvidence = 'Automated daily report checks.';
   const fields: Record<string, JsonValue> = {
     name,
     email: null,
     phoneNumber: null,
     location: null,
     summary: null,
-    experience: [],
+    experience: source.includes(storyEvidence)
+      ? [
+          {
+            title: 'Data Analyst',
+            companyName: 'Acme Corp',
+            startDate: null,
+            endDate: null,
+            experienceDetail: [storyEvidence],
+          },
+        ]
+      : [],
     skills: [],
     education: [],
     projects: [],
     inferences: [],
+    stories: source.includes(storyEvidence)
+      ? [
+          {
+            title: 'Report checks',
+            situation: null,
+            task: null,
+            action: storyEvidence,
+            result: null,
+            evidence: [storyEvidence],
+          },
+        ]
+      : [],
   };
 
   return Object.fromEntries(

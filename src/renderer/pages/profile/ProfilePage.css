@@ -1206,3 +1206,35 @@
   position: relative;
   z-index: 1;
 }
+.profile-stories {
+  display: grid;
+  justify-items: start;
+  gap: 1rem;
+}
+
+.profile-story-group,
+.profile-story-form {
+  width: 100%;
+  min-width: 0;
+}
+
+.profile-story {
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.profile-story summary {
+  cursor: pointer;
+}
+
+.profile-story dt {
+  font-weight: 600;
+}
+
+.profile-story dd {
+  margin: 0 0 0.5rem;
+  white-space: pre-wrap;
+}

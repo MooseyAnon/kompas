@@ -44,6 +44,9 @@ import type {
   Experience,
   ExperiencePatch,
   ExperiencesCreateInput,
+  StoriesList,
+  StoryFields,
+  StorySource,
   HardwareProfile,
   InferenceDiagnosticsListOutput,
   InferenceOperationSummary,
@@ -808,6 +811,36 @@ export async function updateExperience(
 
 export async function deleteExperience(id: string): Promise<void> {
   await identity<{ deleted: true }>('experiences.delete', { id });
+}
+
+export function listStories(sourceDocumentId?: string): Promise<StoriesList> {
+  return identity('stories.list', { sourceDocumentId });
+}
+
+export async function createStory(
+  experienceId: string,
+  fields: StoryFields,
+): Promise<void> {
+  await identity('stories.create', { experienceId, fields });
+}
+
+export async function updateStory(
+  id: string,
+  fields: StoryFields,
+): Promise<void> {
+  await identity('stories.update', { id, fields });
+}
+
+export async function confirmStory(id: string): Promise<void> {
+  await identity('stories.confirm', { id });
+}
+
+export async function deleteStory(id: string): Promise<void> {
+  await identity('stories.delete', { id });
+}
+
+export async function retryStoryExtraction(source: StorySource): Promise<void> {
+  await identity('stories.retry', source);
 }
 
 // --- documents --------------------------------------------------------------

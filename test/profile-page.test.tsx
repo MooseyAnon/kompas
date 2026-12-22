@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ProfilePage } from '../src/renderer/pages/profile/ProfilePage';
+import type { StoryExtraction } from '../src/shared/contracts';
 
 const id = '00000000-0000-4000-8000-000000000001';
 const now = '2026-11-16T00:00:00.000Z';
@@ -13,6 +14,8 @@ let profile: Record<string, unknown>;
 let targets: Record<string, unknown>[];
 let experiences: Record<string, unknown>[];
 let skills: string[];
+let documents: Record<string, unknown>[];
+let extractions: StoryExtraction[];
 
 async function click(label: string) {
   const button = [...container.querySelectorAll('button')].find(
@@ -58,6 +61,8 @@ beforeEach(async () => {
   targets = [];
   experiences = [];
   skills = [];
+  documents = [];
+  extractions = [];
   profile = {
     id: 'local',
     displayName: '',
@@ -72,9 +77,11 @@ beforeEach(async () => {
     configurable: true,
     value: {
       request: async ({
+        module,
         action,
         payload,
       }: {
+        module: string;
         action: string;
         payload: Record<string, unknown>;
       }) => {
@@ -139,9 +146,28 @@ beforeEach(async () => {
             skills = payload.names as string[];
             data = { names: skills };
             break;
-          case 'documents.list':
-          case 'cvImports.list':
-            data = { items: [] };
+          case 'list':
+            data = { items: module === 'documents' ? documents : [] };
+            break;
+          case 'stories.list':
+            data = {
+              items: [],
+              extractions: extractions.filter(
+                (entry): boolean =>
+                  !payload.sourceDocumentId ||
+                  entry.sourceDocumentId === payload.sourceDocumentId,
+              ),
+            };
+            break;
+          case 'stories.retry':
+            extractions = extractions.map(
+              (entry): StoryExtraction => ({
+                ...entry,
+                status: 'completed',
+                storyCount: 0,
+              }),
+            );
+            data = { started: true };
             break;
           default:
             throw Error(`Unexpected ${action}`);
@@ -163,8 +189,8 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('keeps six accessible tabs and reads without starting parse or inference', async () => {
-  expect(container.querySelectorAll('[role="tab"]')).toHaveLength(6);
+it('offers seven accessible tabs and reads without starting parse or inference', async (): Promise<void> => {
+  expect(container.querySelectorAll('[role="tab"]')).toHaveLength(7);
   expect(container.textContent).toContain('No confirmed skills yet');
   await click('Documents');
   expect(container.textContent).toContain('No documents stored yet');
@@ -175,6 +201,54 @@ it('keeps six accessible tabs and reads without starting parse or inference', as
   ).toBe(true);
   await click('Education');
   expect(container.textContent).toContain('No education recorded yet');
+});
+
+it('opens the source filter from Documents, retries a failed extraction and clears the filter', async (): Promise<void> => {
+  await click('Experience');
+  await click('Add experience');
+  input('Role or title', 'Analyst');
+  await click('Save entry');
+  const documentId = '00000000-0000-4000-8000-000000000002';
+  documents = [
+    {
+      id: documentId,
+      category: 'cv',
+      originalName: 'Fixture CV.pdf',
+      mediaType: 'application/pdf',
+      createdAt: now,
+    },
+  ];
+  extractions = [
+    {
+      experienceId: id,
+      sourceDocumentId: documentId,
+      sourceName: 'Fixture CV.pdf',
+      status: 'failed',
+      storyCount: null,
+    },
+  ];
+  await click('Documents');
+  await click('View extracted stories');
+  expect(container.textContent).toContain('Filtered by CV: Fixture CV.pdf');
+  expect(container.textContent).toContain('Story extraction failed');
+  expect(calls.at(-1)).toMatchObject({
+    action: 'stories.list',
+    payload: { sourceDocumentId: documentId },
+  });
+  await click('Retry extraction');
+  expect(calls).toContainEqual({
+    action: 'stories.retry',
+    payload: { experienceId: id, sourceDocumentId: documentId },
+  });
+  expect(container.textContent).toContain(
+    'Extraction complete — no stories found',
+  );
+  await click('Clear source filter');
+  expect(container.textContent).not.toContain('Filtered by CV');
+  expect(calls.at(-1)).toMatchObject({
+    action: 'stories.list',
+    payload: { sourceDocumentId: undefined },
+  });
 });
 
 it('manually saves details, an education record, confirmed skills and two independent targets', async () => {

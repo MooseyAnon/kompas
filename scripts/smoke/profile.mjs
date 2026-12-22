@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {
   call,
   checkViewports,
@@ -102,22 +103,67 @@ export async function profileSmoke(harness) {
     async () => {
       const { profile } = session;
       await harness.stop(session);
-      const pickFile = await writePdf(harness.temporaryDirectory('profile-cv'));
+      const pickFile = await writePdf(
+        harness.temporaryDirectory('profile-cv'),
+        ['Automated daily report checks.'],
+      );
       session = await harness.launch({ profile, pickFile });
       await reviewCv(session.page);
       await assertIdentity(session.page, 'UI-reviewed CV Tester', roles);
     },
   );
+
+  await harness.step(
+    'retry, review and manage STAR stories through Profile',
+    async () => {
+      await reviewStories(session.page);
+    },
+  );
+
+  await harness.step(
+    'confirmed and manual stories survive relaunch',
+    async () => {
+      const { profile } = session;
+      await harness.stop(session);
+      session = await harness.launch({ profile });
+      await checkStoriesAfterRelaunch(session.page);
+    },
+  );
+}
+
+async function checkStoriesAfterRelaunch(page) {
+  await openDestination(page, 'profile');
+  await page.getByRole('tab', { name: 'STAR stories' }).click();
+  await visible(page.getByText('Reviewed report checks', { exact: true }));
+  const manualStory = page.getByText('Manual example', { exact: true });
+  await manualStory.click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Delete story', exact: true }).click();
+  await manualStory.waitFor({ state: 'hidden' });
 }
 
 async function reviewCv(page) {
   await selectModel(page, 'mock-cv');
   await openDestination(page, 'profile');
   await page.getByRole('tab', { name: 'Documents', exact: true }).click();
-  await confirmCv(page, 'Profile smoke');
+  await confirmCv(page, 'Profile smoke', async () => {
+    const decision = page.getByRole('combobox', {
+      name: 'CV entry 1 decision',
+    });
+    await decision.selectOption('add');
+    await page
+      .getByRole('textbox', { name: /^description/ })
+      .fill(
+        'Automated daily report checks. Built a script that flagged missing entries. Reduced review time by 20%.',
+      );
+    // The reviewed draft is ready; applying must work without a model.
+    await call(page, 'inference', 'settings.update', {
+      patch: { providerId: null, modelId: null },
+    });
+  });
 }
 
-async function confirmCv(page, originalName) {
+async function confirmCv(page, originalName, beforeApply = async () => {}) {
   await page.getByRole('button', { name: 'Choose file', exact: true }).click();
   const proposal = page.getByRole('textbox', {
     name: 'Proposed displayName',
@@ -130,6 +176,7 @@ async function confirmCv(page, originalName) {
   );
   await proposal.fill('UI-reviewed CV Tester');
   await page.getByRole('checkbox', { name: /^Confirm displayName/ }).check();
+  await beforeApply();
   await page
     .getByRole('button', {
       name: 'Confirm selected profile, experience and skills',
@@ -140,6 +187,98 @@ async function confirmCv(page, originalName) {
     () => call(page, 'identity', 'profile.get'),
     (value) => value.profile.displayName === 'UI-reviewed CV Tester',
     'reviewed CV fields saved',
+  );
+}
+
+async function reviewStories(page) {
+  await page.getByRole('button', { name: 'View extracted stories' }).click();
+  const panel = page.getByTestId('profile-view-stories');
+  await contains(panel, 'Filtered by CV:');
+  await contains(
+    panel,
+    'Select an installed model in Local AI settings, then retry',
+  );
+  const liveModel = process.env.CW_STORY_MODEL;
+  if (liveModel) {
+    await call(page, 'inference', 'settings.update', {
+      patch: {
+        providerId: 'ollama',
+        modelId: liveModel,
+        generationTimeoutMs: 120000,
+      },
+    });
+  } else {
+    await selectModel(page, 'mock-cv');
+  }
+  await page.getByRole('button', { name: 'Retry extraction' }).click();
+  const extracted = await waitFor(
+    () => call(page, 'identity', 'stories.list'),
+    ({ extractions }) =>
+      extractions.length === 1 &&
+      !['pending', 'extracting'].includes(extractions[0].status),
+    'story retry settled',
+    { timeout: liveModel ? 130000 : 20000 },
+  );
+  assert.equal(extracted.extractions[0].status, 'completed');
+  assert.equal(extracted.items.length, 1);
+  const [proposal] = extracted.items;
+  assert.equal(proposal.verificationStatus, 'unconfirmed');
+  await page.getByText('Unconfirmed proposal', { exact: true }).click();
+  await contains(panel, 'Excerpts from the saved experience');
+  if (liveModel && process.env.CW_SMOKE_ARTIFACT_DIR) {
+    await panel.screenshot({
+      path: path.join(process.env.CW_SMOKE_ARTIFACT_DIR, 'live-story.png'),
+    });
+  }
+  if (liveModel) checkLiveStory(proposal);
+  await page.getByRole('button', { name: 'Edit story', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Title', exact: true })
+    .fill('Reviewed report checks');
+  await page.getByRole('button', { name: 'Save story', exact: true }).click();
+  await visible(page.getByText('Reviewed report checks', { exact: true }));
+  await visible(page.getByText('Unconfirmed proposal', { exact: true }));
+  await page
+    .getByRole('button', { name: 'Confirm story', exact: true })
+    .click();
+  await visible(page.getByText('Confirmed', { exact: true }));
+
+  await addManualStoryAndCheckFilter(page, proposal.experienceId);
+}
+
+function checkLiveStory(proposal) {
+  assert.equal(proposal.provenance.providerId, 'ollama');
+  assert.ok(
+    proposal.situation === null && proposal.task === null,
+    'Expected unreported STAR fields to be null',
+  );
+  assert.ok(
+    /automat|script/i.test(proposal.action ?? ''),
+    'Expected the stated automation action',
+  );
+  assert.ok(/20%/.test(proposal.result ?? ''), 'Expected the stated outcome');
+}
+
+async function addManualStoryAndCheckFilter(page, experienceId) {
+  await page.getByRole('button', { name: 'Clear source filter' }).click();
+  await page.getByRole('button', { name: 'Add story', exact: true }).click();
+  await page
+    .getByRole('combobox', { name: 'Experience', exact: true })
+    .selectOption(experienceId);
+  await page
+    .getByRole('textbox', { name: 'Title', exact: true })
+    .fill('Manual example');
+  await page
+    .getByRole('textbox', { name: 'Task', exact: true })
+    .fill('Review reports');
+  await page.getByRole('button', { name: 'Save story', exact: true }).click();
+  await visible(page.getByText('Manual example', { exact: true }));
+  await page.getByRole('tab', { name: 'Documents', exact: true }).click();
+  await page.getByRole('button', { name: 'View extracted stories' }).click();
+  await visible(page.getByText('Reviewed report checks', { exact: true }));
+  assert.equal(
+    await page.getByText('Manual example', { exact: true }).count(),
+    0,
   );
 }
 

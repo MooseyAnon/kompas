@@ -43,6 +43,7 @@ import {
 } from '../../presentation/components/PillTabs';
 import { MeadowCardCorner } from '../../presentation/meadow/decorations/MeadowCardCorner';
 import { DocumentsSection } from './DocumentsSection';
+import { StoriesSection } from './StoriesSection';
 import { ProfileIdentityCard, ProfileOverview } from './ProfileOverview';
 import {
   ExperienceEditor,
@@ -60,6 +61,7 @@ type Tab =
   | 'education'
   | 'skills'
   | 'targets'
+  | 'stories'
   | 'documents';
 const tabs: readonly PillTab<Tab>[] = [
   { id: 'overview', label: 'Overview', icon: UserRound },
@@ -67,6 +69,7 @@ const tabs: readonly PillTab<Tab>[] = [
   { id: 'education', label: 'Education', icon: BookOpen },
   { id: 'skills', label: 'Skills', icon: Sparkles },
   { id: 'targets', label: 'Targets', icon: TargetIcon },
+  { id: 'stories', label: 'STAR stories', icon: BookOpen },
   { id: 'documents', label: 'Documents', icon: FileText },
 ];
 type Data = {
@@ -174,6 +177,10 @@ export function ProfilePage({
   onboarding?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [storySource, setStorySource] = useState<{
+    id: string;
+    name: string;
+  }>();
   const [data, setData] = useState<Data | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -218,6 +225,7 @@ export function ProfilePage({
   }, [tab]);
   function select(next: Tab) {
     setTab(next);
+    setStorySource(undefined);
     setEditor(null);
     setEditing(undefined);
     setNotice('');
@@ -273,6 +281,7 @@ export function ProfilePage({
     tab === 'education' ||
     tab === 'targets' ||
     tab === 'skills' ||
+    tab === 'stories' ||
     tab === 'documents';
   // Distinct sectors and levels of active targets; no separate direction data exists yet.
   const directionChips = [
@@ -836,6 +845,19 @@ export function ProfilePage({
                   </div>
                 </div>
               )}
+              {tab === 'stories' && (
+                <StoriesSection
+                  key={storySource?.id ?? 'all'}
+                  experiences={data.experiences}
+                  source={storySource}
+                  onClearSource={(): void => {
+                    setStorySource(undefined);
+                    document
+                      .getElementById(pillTabId('profile', 'stories'))
+                      ?.focus();
+                  }}
+                />
+              )}
               {tab === 'documents' && (
                 <div className="profile-experience-layout">
                   <aside className="profile-identity-column">
@@ -855,6 +877,13 @@ export function ProfilePage({
                     skills={data.skills}
                     onChanged={() => void refresh()}
                     onSettings={() => onNavigate('settings')}
+                    onViewStories={(id, name): void => {
+                      select('stories');
+                      setStorySource({ id, name });
+                      document
+                        .getElementById(pillTabId('profile', 'stories'))
+                        ?.focus();
+                    }}
                   />
                 </div>
               )}

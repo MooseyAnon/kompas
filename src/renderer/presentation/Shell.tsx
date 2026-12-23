@@ -50,7 +50,8 @@ export function Shell({
         event.key.toLowerCase() === 'k' &&
         (platform === 'mac' ? event.metaKey : event.ctrlKey) &&
         !event.altKey &&
-        !event.shiftKey
+        !event.shiftKey &&
+        !document.querySelector('dialog:modal')
       ) {
         event.preventDefault();
         if (paletteOpen) closePalette();

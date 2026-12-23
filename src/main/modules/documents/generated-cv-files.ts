@@ -13,21 +13,21 @@ import type {
   DocumentsRepository,
 } from './documents.repository';
 
-const DIRECTORY = 'generated';
+export const GENERATED_CV_DIRECTORY = 'generated';
 const UUID =
   '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
 const MANAGED_NAME = new RegExp(`^(${UUID})\\.(pdf|json)(\\.part)?$`);
 
 export function generatedPdfPath(id: string): string {
-  return `${DIRECTORY}/${id}.pdf`;
+  return `${GENERATED_CV_DIRECTORY}/${id}.pdf`;
 }
 
 function sourcePath(id: string): string {
-  return `${DIRECTORY}/${id}.json`;
+  return `${GENERATED_CV_DIRECTORY}/${id}.json`;
 }
 
 export function isGenerated(record: DocumentRecord): boolean {
-  return record.relativePath.startsWith(`${DIRECTORY}/`);
+  return record.relativePath.startsWith(`${GENERATED_CV_DIRECTORY}/`);
 }
 
 function generatedPath(record: DocumentRecord): string {
@@ -143,7 +143,7 @@ export class GeneratedCvFiles {
           staged ||
           this.repository.get(id)?.relativePath !== generatedPdfPath(id)
         ) {
-          this.removePaths([`${DIRECTORY}/${entry.name}`]);
+          this.removePaths([`${GENERATED_CV_DIRECTORY}/${entry.name}`]);
         }
       }
     });
@@ -204,7 +204,7 @@ export class GeneratedCvFiles {
   }
 
   private directory(): string {
-    const directory = this.store.resolve(DIRECTORY);
+    const directory = this.store.resolve(GENERATED_CV_DIRECTORY);
     const stat = fs.lstatSync(directory, { throwIfNoEntry: false });
     if (stat && !stat.isDirectory())
       throw new AppError('IO_ERROR', 'Generated CV storage is unavailable.');

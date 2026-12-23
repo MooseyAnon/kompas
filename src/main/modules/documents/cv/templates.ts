@@ -1,15 +1,10 @@
 import {
   CLASSIC_CV_TEMPLATE_ID,
   type CvSnapshot,
+  type CvTemplateMetadata,
 } from '../../../../shared/contracts/cv';
 import { AppError } from '../../../ipc/errors';
 import { renderClassicCv } from './classic';
-
-export interface CvTemplateMetadata {
-  id: CvSnapshot['templateId'];
-  displayName: string;
-  description?: string;
-}
 
 interface CvTemplate {
   metadata: CvTemplateMetadata;

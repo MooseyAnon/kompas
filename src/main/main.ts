@@ -289,6 +289,25 @@ function createWindow(): void {
 
   hardenWebContents(mainWindow.webContents);
 
+  const window = mainWindow;
+  window.webContents.on('will-prevent-unload', (event): void => {
+    if (updateRestartPending) {
+      event.preventDefault(); // The user already confirmed the update restart.
+      return;
+    }
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning',
+      message: 'Leave the CV editor?',
+      detail: 'Changes that have not been saved will be lost.',
+      buttons: ['Keep editing', 'Leave editor'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    });
+    // Electron's default is to honor the renderer's request to stay.
+    if (choice === 1) event.preventDefault();
+  });
+
   mainWindow.once('ready-to-show', () => {
     mainWindow?.show();
   });
@@ -718,8 +737,8 @@ function startUpdates(telemetry: TelemetryService): void {
         detail: blocked
           ? 'Finish active work or recording, then choose Install Downloaded ' +
             'Update from the Kompas menu.'
-          : 'Restart to install the update. Your local data will be kept. ' +
-            'Choose Later to keep working.',
+          : 'Restart to install the update. Saved data will be kept, but any ' +
+            'unsaved CV edits will be lost. Choose Later to keep working.',
         buttons: blocked ? ['Later'] : ['Restart', 'Later'],
         defaultId: blocked ? 0 : 1,
         cancelId: blocked ? 0 : 1,
@@ -754,24 +773,23 @@ function startUpdates(telemetry: TelemetryService): void {
 
 app.whenReady().then(startApplication);
 
-app.on('before-quit', (event) => {
+app.on('will-quit', (event): void => {
+  // Window unload may be cancelled by an unsaved CV. Only stop services
+  // after the windows have actually closed.
   appUpdates?.dispose();
-  if (!webService || webShutdownStarted) {
+  if (webService && !webShutdownStarted) {
+    event.preventDefault();
+    if (quitRequested) return;
+    quitRequested = true;
+    void shutdownServices()
+      .finally((): void => {
+        webShutdownStarted = true;
+        app.quit();
+      })
+      .catch((): void => {});
     return;
   }
 
-  event.preventDefault();
-  if (quitRequested) return;
-  quitRequested = true;
-  void shutdownServices()
-    .catch(() => {})
-    .finally(() => {
-      webShutdownStarted = true;
-      app.quit();
-    });
-});
-
-app.on('will-quit', () => {
   void inferenceService?.stop();
   inferenceService = null;
   activeStorage?.close();

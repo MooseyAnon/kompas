@@ -21,12 +21,17 @@ import {
 } from '../../../shared/contracts';
 import {
   applyProfileImport,
+  buildBaselineCv,
   cancelCvImport,
   discardCvImport,
+  exportGeneratedCv,
   getCvImport,
   importDocument,
   listCvImports,
+  listCvTemplates,
   listDocuments,
+  listGeneratedCvIds,
+  loadGeneratedCv,
   openDocument,
   removeDocument,
   retryCvImport,
@@ -49,6 +54,11 @@ import {
 } from 'lucide-react';
 import { Button } from '../../presentation/components/Button';
 import { Card } from '../../presentation/components/Card';
+import type {
+  CvSnapshot,
+  CvTemplateMetadata,
+} from '../../../shared/contracts/cv';
+import { CvEditor } from './CvEditor';
 import { errorText, optional } from './editors';
 
 const CATEGORY_LABELS: Record<Document['category'], string> = {
@@ -85,6 +95,13 @@ const fields = [
   'summary',
 ] as const;
 type Field = (typeof fields)[number];
+
+interface CvSession {
+  snapshot: CvSnapshot;
+  templates: CvTemplateMetadata[];
+  asCopy: boolean;
+}
+
 function suggested(candidate: CvCandidate) {
   return candidate.status === 'detected' || candidate.status === 'needs_review'
     ? (candidate.value ?? '')
@@ -138,6 +155,8 @@ export function DocumentsSection({
   onViewStories?: (id: string, name: string) => void;
 }) {
   const [docs, setDocs] = useState<Document[]>([]);
+  const [generatedIds, setGeneratedIds] = useState<string[]>([]);
+  const [cvEditor, setCvEditor] = useState<CvSession>();
   const [imports, setImports] = useState<Omit<CvImport, 'draft'>[]>([]);
   const [selected, setSelected] = useState<CvImport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -161,26 +180,22 @@ export function DocumentsSection({
   const [skillDraft, setSkillDraft] = useState('');
   const [receipt, setReceipt] = useState<null | boolean>(null);
   const selectionVersion = useRef(0);
-  async function refresh() {
-    const [documents, drafts] = await Promise.all([
+  async function refresh(isCurrent = (): boolean => true): Promise<void> {
+    const [documents, drafts, ids] = await Promise.all([
       listDocuments(),
       listCvImports(),
+      listGeneratedCvIds(),
     ]);
+    if (!isCurrent()) return;
     setDocs(documents);
     setImports(drafts);
+    setGeneratedIds(ids);
   }
   useEffect(() => {
     let active = true;
-    Promise.all([listDocuments(), listCvImports()])
-      .then(([documents, drafts]) => {
-        if (active) {
-          setDocs(documents);
-          setImports(drafts);
-        }
-      })
-      .catch((e) => {
-        if (active) setError(errorText(e));
-      });
+    void refresh((): boolean => active).catch((e: unknown): void => {
+      if (active) setError(errorText(e));
+    });
     return () => {
       active = false;
       selectionVersion.current++;
@@ -333,8 +348,53 @@ export function DocumentsSection({
       onChanged();
     });
   }
+
+  async function editCv(id?: string): Promise<void> {
+    await run(async (): Promise<void> => {
+      const [snapshot, templates] = await Promise.all([
+        id ? loadGeneratedCv(id) : buildBaselineCv(),
+        listCvTemplates(),
+      ]);
+      setCvEditor({ snapshot, templates, asCopy: id !== undefined });
+    });
+  }
+
+  function cvSaved(document: Document): void {
+    setDocs((current): Document[] => [
+      document,
+      ...current.filter(({ id }): boolean => id !== document.id),
+    ]);
+    setGeneratedIds((current): string[] => [...current, document.id]);
+    setCvEditor(undefined);
+    setNotice(`Saved ${document.originalName}.`);
+  }
+
   return (
     <section className="profile-documents">
+      {cvEditor && (
+        <CvEditor
+          initialSnapshot={cvEditor.snapshot}
+          templates={cvEditor.templates}
+          asCopy={cvEditor.asCopy}
+          onClose={(): void => setCvEditor(undefined)}
+          onSaved={cvSaved}
+        />
+      )}
+      <Card>
+        <h2>Create a CV</h2>
+        <p>
+          Start with your confirmed profile and edit a separate CV. No model is
+          needed.
+        </p>
+        <Button
+          disabled={busy}
+          onClick={(): void => {
+            void editCv();
+          }}
+        >
+          Create CV
+        </Button>
+      </Card>
       <div className="profile-documents-hero">
         <div className="profile-documents-import">
           <span className="profile-documents-import-icon" aria-hidden="true">
@@ -396,10 +456,13 @@ export function DocumentsSection({
           <FolderOpen size={30} aria-hidden="true" />
           <h2>Your documents</h2>
         </header>
+        {error && <p role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
         {!docs.length && <p>No documents stored yet.</p>}
         <ul className="profile-documents-list">
           {docs.map((doc) => {
             const found = imports.find((item) => item.documentId === doc.id);
+            const generated = generatedIds.includes(doc.id);
             const format = formatLabel(doc);
             return (
               <li className="profile-document-row" key={doc.id}>
@@ -429,11 +492,16 @@ export function DocumentsSection({
                     </span>
                     <span className="profile-document-date">
                       <Calendar size={15} aria-hidden="true" />
-                      Imported {formatDate(doc.createdAt)}
+                      {generated ? 'Saved' : 'Imported'}{' '}
+                      {formatDate(doc.createdAt)}
                     </span>
                     {doc.category === 'cv' && (
                       <span className="profile-document-status">
-                        {found ? `Parse ${found.status}` : 'Not parsed'}
+                        {generated
+                          ? 'Generated CV'
+                          : found
+                            ? `Parse ${found.status}`
+                            : 'Not parsed'}
                       </span>
                     )}
                   </div>
@@ -447,7 +515,36 @@ export function DocumentsSection({
                     <ExternalLink size={16} aria-hidden="true" />
                     Open
                   </Button>
-                  {doc.category === 'cv' && (
+                  {generated && (
+                    <>
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={(): void => {
+                          void editCv(doc.id);
+                        }}
+                      >
+                        Edit as copy
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={(): void => {
+                          void run(async (): Promise<void> => {
+                            const { cancelled } = await exportGeneratedCv(
+                              doc.id,
+                            );
+                            setNotice(
+                              cancelled ? 'Export cancelled.' : 'PDF exported.',
+                            );
+                          });
+                        }}
+                      >
+                        Export PDF
+                      </Button>
+                    </>
+                  )}
+                  {!generated && doc.category === 'cv' && (
                     <Button
                       variant="secondary"
                       disabled={busy}
@@ -464,7 +561,7 @@ export function DocumentsSection({
                       {found ? 'Resume review' : 'Parse CV'}
                     </Button>
                   )}
-                  {doc.category === 'cv' && onViewStories && (
+                  {!generated && doc.category === 'cv' && onViewStories && (
                     <Button
                       variant="secondary"
                       disabled={busy}
@@ -482,7 +579,9 @@ export function DocumentsSection({
                     onClick={() => {
                       if (
                         window.confirm(
-                          `Remove ${doc.originalName}? The original file will be deleted, but confirmed facts remain.`,
+                          generated
+                            ? `Remove ${doc.originalName}? The saved PDF and editable source will be deleted.`
+                            : `Remove ${doc.originalName}? The original file will be deleted, but confirmed facts remain.`,
                         )
                       )
                         void run(async () => {
@@ -516,8 +615,6 @@ export function DocumentsSection({
             </Button>
           </Card>
         ))}
-      {!selected && error && <p role="alert">{error}</p>}
-      {!selected && notice && <p role="status">{notice}</p>}
       {selected && (
         <Card className="profile-review">
           <h2>CV review · {selected.status}</h2>

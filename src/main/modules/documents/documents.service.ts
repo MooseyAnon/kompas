@@ -18,6 +18,7 @@ import { AppError } from '../../ipc/errors';
 import type { TelemetryService } from '../telemetry/telemetry.service';
 import { renderCvPdf, type CvPdfRenderer } from './cv/pdf';
 import {
+  GENERATED_CV_DIRECTORY,
   GeneratedCvFiles,
   generatedPdfPath,
   isGenerated,
@@ -154,6 +155,14 @@ export class DocumentsService {
 
   list(): Document[] {
     return this.repository.list();
+  }
+
+  /** Classifies saved artifacts without opening their potentially damaged source. */
+  listGeneratedCvIds(): string[] {
+    return this.repository.listCvIdsInDirectory(
+      LOCAL_PROFILE_ID,
+      GENERATED_CV_DIRECTORY,
+    );
   }
 
   /** Render and save a new immutable document; the caller retains its working copy. */

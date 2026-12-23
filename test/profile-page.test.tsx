@@ -149,6 +149,9 @@ beforeEach(async () => {
           case 'list':
             data = { items: module === 'documents' ? documents : [] };
             break;
+          case 'cv.generatedIds':
+            data = [];
+            break;
           case 'stories.list':
             data = {
               items: [],

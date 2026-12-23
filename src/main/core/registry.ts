@@ -297,7 +297,7 @@ function registerDocumentModules(
     pickExport: documentsPlatform.pickExport,
     telemetry,
   });
-  const manifest = createDocumentsModule(documents);
+  const manifest = createDocumentsModule(documents, identity);
   if (documentsPlatform.cvSmoke) {
     Object.assign(
       manifest.commands,

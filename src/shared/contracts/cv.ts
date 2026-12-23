@@ -9,6 +9,18 @@ import {
 } from './identity';
 
 export const CLASSIC_CV_TEMPLATE_ID = 'classic';
+const cvTemplateIdSchema = z.literal(CLASSIC_CV_TEMPLATE_ID);
+
+export const cvTemplatesSchema = z.array(
+  z.strictObject({
+    id: cvTemplateIdSchema,
+    displayName: z.string().min(1),
+    description: z.string().optional(),
+  }),
+);
+export const cvPreviewSchema = z.strictObject({ html: z.string() });
+export const cvExportSchema = z.strictObject({ cancelled: z.boolean() });
+export const generatedCvIdsSchema = z.array(z.string().uuid());
 
 const name = z.string().trim().min(1).max(DISPLAY_NAME_MAX);
 const shortText = z.string().trim().min(1).max(SHORT_TEXT_MAX);
@@ -55,10 +67,11 @@ export const cvContentSchema = z
 /** Saved working-copy input; PDF bytes and document ID are not editable. */
 export const cvSnapshotSchema = z.strictObject({
   displayName: name,
-  templateId: z.literal(CLASSIC_CV_TEMPLATE_ID),
+  templateId: cvTemplateIdSchema,
   content: cvContentSchema,
 });
 
 export type CvEntry = z.infer<typeof cvEntrySchema>;
 export type CvContent = z.infer<typeof cvContentSchema>;
 export type CvSnapshot = z.infer<typeof cvSnapshotSchema>;
+export type CvTemplateMetadata = z.infer<typeof cvTemplatesSchema>[number];

@@ -119,6 +119,9 @@ beforeEach(async () => {
           case 'list':
             data = { items: [doc] };
             break;
+          case 'cv.generatedIds':
+            data = [];
+            break;
           case 'start':
           case 'get':
           case 'retry':

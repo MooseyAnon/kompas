@@ -30,6 +30,11 @@ async function click(target: HTMLElement) {
   await act(async () => target.click());
 }
 
+/** Click through the intro to its hello. */
+async function skipIntro() {
+  await click(container.querySelector<HTMLElement>('.taste-intro')!);
+}
+
 async function type(input: HTMLInputElement, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(
@@ -44,6 +49,8 @@ beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  // The intros only play while the window has focus; jsdom says it hasn't.
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -138,6 +145,7 @@ afterEach(async () => {
   container.remove();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('Taste onboarding', () => {
@@ -146,8 +154,11 @@ describe('Taste onboarding', () => {
     await act(async () =>
       root.render(<TasteOnboarding onComplete={onComplete} />),
     );
-    expect(container.textContent).toContain('lecture halls 📚');
-    expect(container.textContent).toContain('Oh,hey.Youmadeit.');
+    // The mixed intro opens with the cards; a click skips to its end.
+    expect(container.querySelector('.taste-intro-cards')).not.toBeNull();
+    expect(button('Let’s go!')).toBeUndefined();
+    await skipIntro();
+    expect(container.querySelector('.b-end-kopi')).not.toBeNull();
     await click(button('Let’s go!'));
 
     // Brain: Ollama is running with a model, so Done picks it.
@@ -290,11 +301,120 @@ describe('Taste onboarding', () => {
     await act(async () =>
       root.render(<TasteOnboarding onComplete={() => undefined} replay />),
     );
+    await skipIntro();
     await click(button('Let’s go!'));
     await click(button('Continue'));
     expect(container.textContent).toContain('Hmm, no Ollama yet');
     await click(button('Skip for now, I’ll do it later'));
     expect(container.textContent).toContain('Pass me your CV.');
+  });
+
+  it('plays an intro through its scenes to hello on its own', async () => {
+    vi.useFakeTimers();
+    window.localStorage.setItem('kompas.intro', 'cards');
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} />),
+    );
+    const intro = container.querySelector('.taste-intro-cards')!;
+    expect(intro.getAttribute('data-scene')).toBe('jump');
+
+    await act(async () => vi.advanceTimersByTime(3700));
+    expect(intro.className).toContain('at-scatter at-wrap');
+    expect(button('Let’s go!')).toBeUndefined();
+
+    await act(async () => vi.advanceTimersByTime(16_700));
+    expect(intro.getAttribute('data-scene')).toBe('begin');
+    expect(button('Let’s go!')).toBeDefined();
+  });
+
+  it('switches to the teaser from the dev picker, and it ends by 14s', async () => {
+    vi.useFakeTimers();
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} />),
+    );
+    await click(button('B · Teaser'));
+    expect(window.localStorage.getItem('kompas.intro')).toBe('teaser');
+    const teaser = container.querySelector('.taste-intro-teaser')!;
+    // A blank first beat, so the question can transition in.
+    expect(teaser.getAttribute('data-scene')).toBe('blank');
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(teaser.getAttribute('data-scene')).toBe('q1');
+    expect(container.textContent).toContain('swipe?');
+
+    await act(async () => vi.advanceTimersByTime(13_000));
+    expect(teaser.getAttribute('data-scene')).toBe('begin');
+    await click(button('Let’s go!'));
+    expect(container.textContent).toContain('A brain for Kopi.');
+  });
+
+  it('mixes the cards opening into the teaser and ends on Kopi', async () => {
+    vi.useFakeTimers();
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} />),
+    );
+    expect(button('Mix').getAttribute('aria-pressed')).toBe('true');
+    const cards = container.querySelector('.taste-intro-cards')!;
+
+    await act(async () => vi.advanceTimersByTime(13_300));
+    expect(cards.getAttribute('data-scene')).toBe('list');
+
+    // The + turns into the question's "job hunting" sticker…
+    await act(async () => vi.advanceTimersByTime(1_800));
+    expect(cards.getAttribute('data-scene')).toBe('hand');
+    expect(container.querySelector('.taste-intro-teaser')).toBeNull();
+
+    // …next to "What if", and the teaser takes over from there.
+    await act(async () => vi.advanceTimersByTime(1_900));
+    expect(container.querySelector('.taste-intro-cards')).toBeNull();
+    const teaser = container.querySelector('.taste-intro-teaser')!;
+    await act(async () => vi.advanceTimersByTime(100));
+    expect(teaser.getAttribute('data-scene')).toBe('q1');
+    expect(container.textContent).toContain('job hunting');
+    expect(button('Let’s go!')).toBeUndefined();
+
+    // No separate hello: Kopi pops up by the ask box with the button.
+    await act(async () => vi.advanceTimersByTime(20_600));
+    expect(teaser.getAttribute('data-scene')).toBe('begin');
+    expect(teaser.querySelector('.b-end-kopi')).not.toBeNull();
+    expect(container.textContent).not.toContain('Oh,hey.Youmadeit.');
+    await click(button('Let’s go!'));
+    expect(container.textContent).toContain('A brain for Kopi.');
+  });
+
+  it('waits while the window is in the background', async () => {
+    // Pausing clears timers and reads the clock, so fake all of it.
+    vi.useRealTimers();
+    vi.useFakeTimers();
+    window.localStorage.setItem('kompas.intro', 'cards');
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} />),
+    );
+    const intro = container.querySelector('.taste-intro-cards')!;
+
+    await act(async () => vi.advanceTimersByTime(1_000));
+    vi.mocked(document.hasFocus).mockReturnValue(false);
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(intro.className).toContain('is-paused');
+
+    // Long enough to have reached the orbit, had it kept playing.
+    await act(async () => vi.advanceTimersByTime(10_000));
+    expect(intro.getAttribute('data-scene')).toBe('jump');
+
+    // Back in front, it carries on from where it stopped.
+    vi.mocked(document.hasFocus).mockReturnValue(true);
+    await act(async () => window.dispatchEvent(new Event('focus')));
+    expect(intro.className).not.toContain('is-paused');
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(intro.getAttribute('data-scene')).toBe('scatter');
+  });
+
+  it('keeps the original intro one pick away', async () => {
+    window.localStorage.setItem('kompas.intro', 'film');
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} />),
+    );
+    expect(container.textContent).toContain('lecture halls 📚');
+    expect(button('Original').getAttribute('aria-pressed')).toBe('true');
   });
 });
 

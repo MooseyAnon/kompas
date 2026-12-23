@@ -16,6 +16,7 @@ import { HoodPicker } from '../companion/HoodPicker';
 import { DEFAULT_HOOD, saveHood, type HoodId } from '../companion/hoods';
 import { JellyButton } from '../JellyButton';
 import { aimSearch, LEVELS, startSearch } from '../searchSetup';
+import { canSwitchTheme } from '../theme';
 import { Sky } from '../Sky';
 import { Stage } from '../Stage';
 import wordmark from './assets/kopi-wordmark.png';
@@ -28,6 +29,11 @@ import {
 import { matchPlaces, type Place } from './places';
 import { Finale } from './Finale';
 import { Intro } from './Intro';
+import { readIntro, saveIntro, type IntroId } from './intros/choice';
+import { IntroCards } from './intros/IntroCards';
+import { IntroMix } from './intros/IntroMix';
+import { IntroPicker } from './intros/IntroPicker';
+import { IntroTeaser } from './intros/IntroTeaser';
 import '../fonts.css';
 import '../TasteShell.css';
 import '../nav/TasteNav.css';
@@ -907,6 +913,20 @@ export async function saveAnswers(answers: Answers): Promise<string[]> {
   return problems;
 }
 
+/** The intro that plays before hello: one of the variations. */
+function ChosenIntro({
+  intro,
+  onBegin,
+}: {
+  intro: IntroId;
+  onBegin: () => void;
+}) {
+  if (intro === 'mix') return <IntroMix onBegin={onBegin} />;
+  if (intro === 'cards') return <IntroCards onBegin={onBegin} />;
+  if (intro === 'teaser') return <IntroTeaser onBegin={onBegin} />;
+  return <Intro onBegin={onBegin} />;
+}
+
 /**
  * Taste onboarding: Kopi says hello, then gets a brain (Ollama), reads the
  * CV in the background, and learns role, place, level, name and sidekick.
@@ -920,6 +940,14 @@ export function TasteOnboarding({
   replay?: boolean;
 }) {
   const [step, setStep] = useState<Step>('intro');
+  // Which intro plays, and a count that replays it (dev picker).
+  const [intro, setIntro] = useState<IntroId>(readIntro);
+  const [introPlays, setIntroPlays] = useState(0);
+  const pickIntro = (picked: IntroId) => {
+    saveIntro(picked);
+    setIntro(picked);
+    setIntroPlays((plays) => plays + 1);
+  };
   const [answers, setAnswers] = useState<Answers>({
     roles: [],
     locations: [],
@@ -975,7 +1003,13 @@ export function TasteOnboarding({
         )}
         {finale && <Finale onDone={onComplete} />}
         <div className="taste-ob-page" key={step} hidden={finale}>
-          {step === 'intro' && <Intro onBegin={next} />}
+          {step === 'intro' && (
+            <ChosenIntro
+              key={`${intro}-${introPlays}`}
+              intro={intro}
+              onBegin={next}
+            />
+          )}
           {step === 'brain' && <BrainStep onNext={next} />}
           {step === 'cv' && <CvStep onNext={next} />}
           {step === 'role' && (
@@ -1043,6 +1077,9 @@ export function TasteOnboarding({
           )}
         </div>
       </Stage>
+      {step === 'intro' && canSwitchTheme && (
+        <IntroPicker value={intro} onPick={pickIntro} />
+      )}
       {step !== 'intro' && !finale && (
         <nav className="taste-nav" aria-label="Pages">
           <button

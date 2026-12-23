@@ -1,0 +1,329 @@
+/* Shared by the onboarding intro variations (A · Cards, B · Teaser). */
+.taste-intro {
+  --spring: cubic-bezier(0.3, 1.45, 0.5, 1);
+  --glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --swoop: cubic-bezier(0.65, 0, 0.35, 1);
+  /* The stage is the design size, scaled to fit, so a window of another
+     shape shows past its edges: backdrops reach out by --bleed (design
+     px) to fill it, and the stage frame clips at the window. */
+  --bleed: -480px;
+  position: absolute;
+  inset: 0;
+  font-family: var(--taste-font);
+  cursor: default;
+}
+
+.taste-intro > * {
+  position: absolute;
+}
+
+.taste-intro p {
+  margin: 0;
+}
+
+/* While the window is in the background the clock stops; so do these. */
+.taste-intro.is-paused,
+.taste-intro.is-paused * {
+  animation-play-state: paused !important;
+}
+
+/* The begin screen, mounted at the end: plays from the start. */
+.taste-intro .taste-intro-hello {
+  --hello: 0.15s;
+  inset: 0;
+  z-index: 20;
+}
+
+/* ---------- A pocket-sized deck card ----------
+   Same recipe as the deck's .taste-role-card: a white rim, frosted glass
+   inside it, a lilac company tile, Handjet tags and the blue match pill. */
+.taste-mini-role {
+  --mark: linear-gradient(#e0bafa, #d5adf2);
+  --mark-ink: #1c1385;
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  box-sizing: border-box;
+  width: 200px;
+  padding: 18px 18px 16px;
+  border: 3px solid #fbffff;
+  border-radius: 26px;
+  background: linear-gradient(
+    148deg,
+    #f5f9ff 0%,
+    #d0def8 12%,
+    #f3f1ff 30%,
+    #e0e9fb 50%,
+    #f1f5ff 70%,
+    #ccdff0 100%
+  );
+  box-shadow:
+    inset 0 -3px 14px #a4bfeead,
+    inset 0 0 8px #ffffffd9,
+    0 10px 22px #47688745;
+  color: #09090b;
+  text-align: left;
+}
+
+.taste-mini-role[data-tone='pink'] {
+  --mark: linear-gradient(#ffd9ec, #ffbcdc);
+  --mark-ink: #8a1650;
+}
+
+.taste-mini-role[data-tone='blue'] {
+  --mark: linear-gradient(#c6e2ff, #9fcbff);
+  --mark-ink: #0b3d91;
+}
+
+.taste-mini-role[data-tone='green'] {
+  --mark: linear-gradient(#cdf5d9, #a8eabf);
+  --mark-ink: #17603a;
+}
+
+.taste-mini-role[data-tone='yellow'] {
+  --mark: linear-gradient(#fff4ad, #ffe56b);
+  --mark-ink: #6b5200;
+}
+
+.taste-mini-glass {
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid #fff;
+  border-radius: 21px;
+  background: linear-gradient(
+    146deg,
+    #f4f3fd 0%,
+    #e4e9fb 20%,
+    #f5f4fb 50%,
+    #e2e8fb 100%
+  );
+  box-shadow: inset 0 -2px 12px #c9d5f1a1;
+}
+
+.taste-mini-role > :not(.taste-mini-glass) {
+  position: relative;
+}
+
+.taste-mini-match {
+  position: absolute !important;
+  right: 12px;
+  top: -13px;
+  padding: 4px 10px;
+  border: 1px solid #f6fffcad;
+  border-radius: 99px;
+  background: linear-gradient(#91bcff, #2e7aef 52%, #0565f7);
+  box-shadow: inset 0 1px 4px #ffffffb8;
+  filter: drop-shadow(0 3px 2px #3047543d);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+}
+
+.taste-mini-company {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.4px;
+}
+
+.taste-mini-mark {
+  display: grid;
+  place-content: center;
+  width: 30px;
+  height: 25px;
+  border-radius: 7px;
+  background: var(--mark);
+  color: var(--mark-ink);
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.taste-mini-role strong {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+  white-space: nowrap;
+}
+
+.taste-mini-tags {
+  display: flex;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.taste-mini-where,
+.taste-mini-kind {
+  padding: 1px 8px;
+  font:
+    600 14px/1.25 'Taste Handjet',
+    var(--taste-font);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.taste-mini-where {
+  border-radius: 20px;
+  background: #fff;
+  color: #5bc8ed;
+  letter-spacing: 2.6px;
+}
+
+.taste-mini-kind {
+  background: #ff0;
+  color: #000;
+  font-family: 'Taste DynaPuff', var(--taste-font);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+/* ---------- Pieces borrowed from the app ---------- */
+
+/* Kopi's speech bubble, as in her chats. */
+.taste-intro-bubble {
+  box-sizing: border-box;
+  padding: 14px 18px;
+  border: 2px solid #fff;
+  border-radius: 16px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  color: #33406a;
+  font:
+    400 18px/1.35 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  white-space: nowrap;
+}
+
+/* The frosted veil the light scenes play on (the deck card's glass). */
+.taste-intro-veil {
+  background: linear-gradient(
+    146deg,
+    #f4f3fd 0%,
+    #e4e9fb 18%,
+    #f5f4fb 40%,
+    #f0f0fb 62%,
+    #e2e8fb 100%
+  );
+}
+
+/* A Handjet tag, like a role's location. */
+.taste-intro-tag {
+  display: inline-block;
+  padding: 3px 14px;
+  border-radius: 31px;
+  background: #fff;
+  color: #5bc8ed;
+  font:
+    600 20px/1.2 'Taste Handjet',
+    var(--taste-font);
+  letter-spacing: 5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* Stickers, as under "What they're looking for". */
+.taste-intro-sticker-blue,
+.taste-intro-sticker-pink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2em;
+  padding: 0.05em 0.32em 0.1em;
+  box-shadow: 0 4px 6px #0000001f;
+}
+
+.taste-intro-sticker-blue {
+  border-radius: 14px;
+  background: linear-gradient(#3d6bff, #2147e6);
+  color: #fff;
+}
+
+.taste-intro-sticker-blue::before {
+  width: 0.13em;
+  height: 0.13em;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+}
+
+.taste-intro-sticker-pink {
+  border-radius: 999px;
+  background: linear-gradient(#ffe2ef, #ffcde3);
+  box-shadow:
+    inset 0 2px 4px #ffffffb0,
+    0 4px 6px #0000001f;
+  color: #e2368f;
+}
+
+.taste-intro-sticker-pink svg {
+  width: 0.62em;
+  height: 0.62em;
+}
+
+/* The blue match pill. */
+.taste-intro-match {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 20px;
+  border: 1.5px solid #f6fffcad;
+  border-radius: 99px;
+  background: linear-gradient(#91bcff, #2e7aef 52%, #0565f7);
+  box-shadow: inset 0 1px 6px #ffffffb8;
+  filter: drop-shadow(0 5px 3.5px #3047543d);
+  color: #fff;
+  font: 700 17px var(--taste-font);
+  letter-spacing: -0.5px;
+  white-space: nowrap;
+}
+
+/* ---------- Dev only: pick an intro ---------- */
+.taste-intro-picker {
+  position: fixed;
+  z-index: 50;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: 99px;
+  background: #0c1015d9;
+  box-shadow: 0 8px 24px #0003;
+  color: #fff;
+  font: 600 12px var(--taste-font);
+}
+
+.taste-intro-picker > span {
+  padding: 0 6px 0 8px;
+  opacity: 0.6;
+}
+
+.taste-intro-picker button {
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.taste-intro-picker button:hover {
+  background: #ffffff1f;
+}
+
+.taste-intro-picker button[aria-pressed='true'] {
+  background: #0565f7;
+}
+
+/* ---------- The mixed intro: cards, then the teaser ---------- */
+.taste-intro-mix {
+  position: absolute;
+  inset: 0;
+}

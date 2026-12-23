@@ -171,8 +171,11 @@ const allowedSeniority = [
   'junior',
   'mid',
   'senior',
-  'staff',
-  'principal',
+  'lead',
+  'manager',
+  'senior manager',
+  'director',
+  'executive',
 ];
 
 const allowedBands = ['0-2', '3-5', '6-9', '10+'];

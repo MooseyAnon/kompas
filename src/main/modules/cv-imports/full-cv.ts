@@ -104,40 +104,27 @@ const personalFields = {
   summary: nullableStringField(5000),
 };
 
+const cvModelProperties = {
+  ...personalFields,
+  experience: objectListField(60, experienceItemFields),
+  skills: objectListField(150, skillItemFields),
+  education: objectListField(30, educationItemFields),
+  projects: objectListField(50, projectItemFields),
+  inferences: objectListField(20, inferenceItemFields),
+};
+
 /** Full CV JSON schema; each extraction pass sends one section of it. */
 export const fullCvSchema = jsonSchemaObjectSchema.parse(
-  closedObject({
-    ...personalFields,
-    experience: objectListField(60, experienceItemFields),
-    skills: objectListField(150, skillItemFields),
-    education: objectListField(30, educationItemFields),
-    projects: objectListField(50, projectItemFields),
-    inferences: objectListField(20, inferenceItemFields),
-  }),
+  closedObject(cvModelProperties),
 );
 
 // Per-pass schemas tighten some list limits below the full schema's.
-const personalSchema = jsonSchemaObjectSchema.parse(
-  closedObject({
-    ...personalFields,
-    inferences: objectListField(20, inferenceItemFields),
-  }),
-);
-
-const employmentSchema = jsonSchemaObjectSchema.parse(
-  closedObject({ experience: objectListField(40, experienceItemFields) }),
-);
-
-const educationSchema = jsonSchemaObjectSchema.parse(
-  closedObject({ education: objectListField(30, educationItemFields) }),
-);
-
-const skillsProjectsSchema = jsonSchemaObjectSchema.parse(
-  closedObject({
-    skills: objectListField(50, skillItemFields),
-    projects: objectListField(40, projectItemFields),
-  }),
-);
+const passModelProperties = {
+  ...cvModelProperties,
+  experience: { ...cvModelProperties.experience, maxItems: 40 },
+  skills: { ...cvModelProperties.skills, maxItems: 50 },
+  projects: { ...cvModelProperties.projects, maxItems: 40 },
+};
 
 // ---------------------------------------------------------------------------
 // Runtime validation of model responses
@@ -222,21 +209,47 @@ const DATE_INSTRUCTIONS =
   '{"startDate":"2018-02-15","endDate":"2021-11-20"}; ' +
   'no dates stated -> {"startDate":null,"endDate":null}.';
 
+type CvField = keyof InterpretedCv;
+type PassSection = Partial<InterpretedCv>;
+type PreparedPass = (context: PassContext) => Promise<PassResult<PassSection>>;
+
+function pickFields<T, K extends keyof T>(
+  fields: T,
+  keys: readonly K[],
+): Pick<T, K> {
+  const entries = keys.map((key): [K, T[K]] => [key, fields[key]]);
+  return Object.fromEntries(entries) as Pick<T, K>;
+}
+
+function extractionPass<K extends CvField>(
+  name: string,
+  keys: readonly K[],
+  instructions: string,
+  validate?: PassValidator<Pick<InterpretedCv, NoInfer<K>>>,
+): PreparedPass {
+  // Zod cannot infer the output of a strict object picked by generic keys.
+  const sectionResponse = z.strictObject(
+    pickFields(response.shape, keys),
+  ) as z.ZodType<Pick<InterpretedCv, K>>;
+  const pass = {
+    name,
+    instructions,
+    schema: jsonSchemaObjectSchema.parse(
+      closedObject(pickFields(passModelProperties, keys)),
+    ),
+    response: sectionResponse,
+  };
+
+  return (context): Promise<PassResult<PassSection>> =>
+    runPass(context, pass, validate);
+}
+
 /** The four extraction passes, run in this order against the full CV text. */
-const PASSES = {
-  personal: {
-    name: 'personal',
-    schema: personalSchema,
-    response: response.pick({
-      name: true,
-      email: true,
-      phoneNumber: true,
-      location: true,
-      summary: true,
-      inferences: true,
-    }),
-    instructions:
-      'Extract name, email, phoneNumber and location. Use null for missing or ' +
+const PASSES = [
+  extractionPass(
+    'personal',
+    ['name', 'email', 'phoneNumber', 'location', 'summary', 'inferences'],
+    'Extract name, email, phoneNumber and location. Use null for missing or ' +
       'uncertain contact details. Email must be an actual email address, never ' +
       'link labels such as LinkedIn, Email or Portfolio. Phone must contain ' +
       'only phone-number characters. Location is the person’s explicitly stated ' +
@@ -245,46 +258,44 @@ const PASSES = {
       'paragraph labels unless copied exactly. Draft a concise personal ' +
       'professional summary from facts supported by this CV, even if there is ' +
       'no existing profile statement. Do not invent achievements, proficiency, ' +
-      'or a target role. Put evidence-backed proposals for currentRole/currentStage ' +
-      'only in inferences.',
-  },
-  employment: {
-    name: 'employment',
-    schema: employmentSchema,
-    response: response.pick({ experience: true }),
-    instructions:
-      'Extract employment entries and their actual responsibilities in source ' +
+      'or a target role. Put evidence-backed proposals for ' +
+      'currentRole/currentStage only in inferences.',
+    validatePersonal,
+  ),
+  extractionPass(
+    'employment',
+    ['experience'],
+    'Extract employment entries and their actual responsibilities in source ' +
       'order. Keep dates associated with the right employer; use null when ' +
       'uncertain. ' +
       DATE_INSTRUCTIONS,
-  },
-  education: {
-    name: 'education',
-    schema: educationSchema,
-    response: response.pick({ education: true }),
-    instructions:
-      'Extract education, qualifications and certifications. Preserve ' +
+    (data): ValidationIssue[] => validateDates(data.experience, 'experience'),
+  ),
+  extractionPass(
+    'education',
+    ['education'],
+    'Extract education, qualifications and certifications. Preserve ' +
       'institutions, qualification names and their date associations. For ' +
       'certifications, use the stated awarding institution as schoolName; ' +
       'if none is stated, ' +
       'leave that certification to the skills/projects pass instead of inventing ' +
       'an institution. ' +
       DATE_INSTRUCTIONS,
-  },
-  skillsProjects: {
-    name: 'skills-projects',
-    schema: skillsProjectsSchema,
-    response: response.pick({ skills: true, projects: true }),
-    instructions:
-      'Extract skills, technologies, languages, certifications without a stated ' +
-      'awarding institution, other relevant capabilities and projects. Each explicitly ' +
-      'named tool, platform or technology must have its own skillName; broad headings ' +
-      'such as Systems or Practical & analytical are not substitutes. Preserve ' +
-      'supporting context in extraInformation. Include named project technologies ' +
+    (data): ValidationIssue[] => validateDates(data.education, 'education'),
+  ),
+  extractionPass(
+    'skills-projects',
+    ['skills', 'projects'],
+    'Extract skills, technologies, languages, certifications without a stated ' +
+      'awarding institution, other relevant capabilities and projects. Each ' +
+      'explicitly named tool, platform or technology must have its own ' +
+      'skillName; broad headings such as Systems or Practical & analytical ' +
+      'are not substitutes. Preserve supporting context in extraInformation. ' +
+      'Include named project technologies ' +
       'in both skills and the relevant project technologies array. Do not infer ' +
       'proficiency from mere exposure.',
-  },
-} as const satisfies Record<string, ExtractionPass>;
+  ),
+];
 
 interface ExtractionPass<T = unknown> {
   name: string;
@@ -848,6 +859,13 @@ function diagnosticsFor(
   };
 }
 
+/** Every value was already validated by its owning pass. */
+function isCompleteCv(data: PassSection): data is InterpretedCv {
+  return Object.keys(response.shape).every((key): boolean =>
+    Object.hasOwn(data, key),
+  );
+}
+
 /**
  * Interprets a full CV with the configured local model in four sequential
  * passes and returns a review-only draft. Throws {@link CvModelError} on any
@@ -872,25 +890,20 @@ export async function interpretFullCv(
     deadlineAt,
   };
 
-  const personal = await runPass(context, PASSES.personal, validatePersonal);
+  const data: PassSection = {};
+  let lastPass: PassResult<PassSection> | undefined;
 
-  const employment = await runPass(context, PASSES.employment, (data) =>
-    validateDates(data.experience, 'experience'),
-  );
-  const education = await runPass(context, PASSES.education, (data) =>
-    validateDates(data.education, 'education'),
-  );
-  const skillsAndProjects = await runPass(context, PASSES.skillsProjects);
+  for (const run of PASSES) {
+    lastPass = await run(context);
+    Object.assign(data, lastPass.data);
+  }
 
-  const data: InterpretedCv = {
-    ...personal.data,
-    experience: employment.data.experience,
-    education: education.data.education,
-    skills: skillsAndProjects.data.skills,
-    projects: skillsAndProjects.data.projects,
-  };
+  if (!lastPass || !isCompleteCv(data)) {
+    throw new CvModelError('INVALID_RESPONSE');
+  }
+
   const skills = mergeSkills(data.skills, data.projects);
-  const draft = buildDraft(data, skills, skillsAndProjects, extracted);
+  const draft = buildDraft(data, skills, lastPass, extracted);
   if (draft.experiences.length > MAX_EXPERIENCES)
     throw new CvModelError('RESOURCE_LIMIT');
 

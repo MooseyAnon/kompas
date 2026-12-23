@@ -14,6 +14,7 @@ import {
   kitOutputProblems,
   type KitOutput,
 } from '../src/main/modules/cvs/kit-output';
+import { asCvLine } from '../src/main/modules/cvs/own-line';
 import { fitBudget } from '../src/main/modules/cvs/render';
 import { budgetFor, type RoleBrief } from '../src/main/modules/cvs/tailor';
 import { writeTailoredCv } from '../src/main/modules/cvs/writer';
@@ -172,6 +173,62 @@ describe('lines a small model wrote', () => {
     ['Final-year BSc Business student at Morland College.', FINAL_YEAR],
   ])('keeps "%s"', (text, quote) => {
     expect(claimProblems(text, [quote])).toEqual([]);
+  });
+});
+
+describe('the candidate’s own lines on a CV', () => {
+  it.each([
+    ['I prepared weekly reports.', 'Prepared weekly reports.'],
+    ['I’ve led four squads.', 'Led four squads.'],
+    ['I was promoted twice.', 'Promoted twice.'],
+    [
+      'The team measured activation at 46%. We ran no controlled experiment.',
+      'The team measured activation at 46%.',
+    ],
+    [
+      'I tested it with mock event data. It was not deployed for real users.',
+      'Tested it with mock event data.',
+    ],
+    ['I haven’t used Figma. I used Sketch daily.', 'Used Sketch daily.'],
+  ])('prints "%s" as "%s"', (own, printed) => {
+    expect(asCvLine(own)).toBe(printed);
+  });
+
+  it.each([
+    'I have never used SQL.',
+    'I have no experience in Tableau.',
+    'I have not completed the degree yet and have never used SQL.',
+    'The prototype did not launch.',
+  ])('leaves out "%s"', (own) => {
+    expect(asCvLine(own)).toBeNull();
+  });
+
+  it.each([
+    ['I never exceeded budget.', 'Never exceeded budget.'],
+    ['I made no errors in 400 audits.', 'Made no errors in 400 audits.'],
+    ['I have never missed a deadline.', 'I have never missed a deadline.'],
+    ['Cut costs without losing quality.', 'Cut costs without losing quality.'],
+    [
+      'I had never coded before, but shipped an app in a month.',
+      'I had never coded before, but shipped an app in a month.',
+    ],
+    ['I am a designer.', 'I am a designer.'],
+    ['I was the only designer.', 'I was the only designer.'],
+  ])('keeps the achievement or role in "%s"', (own, printed) => {
+    expect(asCvLine(own)).toBe(printed);
+  });
+
+  it('adds nothing the original doesn’t say, for every kit CV', () => {
+    const lines = allCases.flatMap((item) =>
+      registerFromText(item.input.candidate_cv ?? '', [])
+        .items.filter((evidence) => evidence.role === 'detail')
+        .map((evidence) => evidence.quote),
+    );
+    expect(lines.length).toBeGreaterThan(0);
+    for (const own of lines) {
+      const printed = asCvLine(own);
+      if (printed) expect(claimProblems(printed, [own]), own).toEqual([]);
+    }
   });
 });
 
@@ -544,7 +601,9 @@ describe('the v2 writer', () => {
       'Alderlane Payments',
       'Fernhill Studio',
     ]);
-    expect(draft.content.entries[1].bullets).toEqual(FERNHILL.bullets);
+    expect(draft.content.entries[1].bullets).toEqual([
+      'Designed the onboarding screens.',
+    ]);
     expect(printedProblems(draft)).toEqual([]);
   });
 
@@ -572,7 +631,9 @@ describe('the v2 writer', () => {
     expect(draft.content.entries[0].bullets).toEqual(
       GOOD_LINES.map((line) => line.text),
     );
-    expect(draft.content.entries[1].bullets).toEqual(FERNHILL.bullets);
+    expect(draft.content.entries[1].bullets).toEqual([
+      'Designed the onboarding screens.',
+    ]);
   });
 
   it('lets a story with no job (or one not on the CV) support any entry', () => {
@@ -600,7 +661,7 @@ describe('the v2 writer', () => {
     expect(inference.generate).toHaveBeenCalledTimes(2);
     expect(draft.usedModel).toBe(false);
     expect(draft.content.entries[0].bullets[0]).toBe(
-      ELLIOT.entries[0].bullets[0],
+      'Owned the interaction design for the merchant checkout redesign.',
     );
     expect(printedProblems(draft)).toEqual([]);
   });
@@ -623,6 +684,30 @@ describe('the v2 writer', () => {
 });
 
 describe('the rules draft', () => {
+  it('gives no place to a skill the candidate says they never used', async () => {
+    const cv: CvContent = {
+      ...ELLIOT,
+      entries: [
+        {
+          ...ELLIOT.entries[0],
+          bullets: [
+            'I cleaned monthly orders files.',
+            'I have never used SQL.',
+          ],
+        },
+      ],
+    };
+    const role = { ...growthRole, requiredSkills: ['SQL'] };
+    const draft = await writeTailoredCv(undefined, cv, role, budgetFor(cv));
+
+    expect(draft.content.entries[0].bullets).toEqual([
+      'Cleaned monthly orders files.',
+    ]);
+    expect(printedProblems(draft)).toEqual([]);
+    // Still on record as evidence, in the candidate's own words.
+    expect(draft.register.cvText).toContain('I have never used SQL.');
+  });
+
   const advertOf = (caseId: string) =>
     heldOut.find((item) => item.case_id === caseId)!.input.job_description!;
 

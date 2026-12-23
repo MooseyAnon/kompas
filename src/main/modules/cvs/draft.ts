@@ -11,6 +11,7 @@ import {
   type CvReview,
   type KitCoverage,
 } from './kit-output';
+import { asCvLine } from './own-line';
 import { tailorByRules, type CvBudget, type RoleBrief } from './tailor';
 
 /**
@@ -41,28 +42,36 @@ export function headingEvidence(register: EvidenceRegister, entry: CvEntry) {
 }
 
 /**
- * Citations for lines kept exactly as the candidate wrote them: each
- * bullet cites its own register line.
+ * Entries with the candidate's own lines as a CV prints them, each citing
+ * the register line it came from. A line that only says what they haven't
+ * done is left off the CV (it stays in the register, as evidence of a
+ * gap). Lines the model wrote are left alone.
  */
-export function ownCitations(
+export function withOwnLines(
   register: EvidenceRegister,
   entries: CvEntry[],
-): Map<string, string[]> {
+): { entries: CvEntry[]; citations: Map<string, string[]> } {
   const citations = new Map<string, string[]>();
 
-  for (const entry of entries) {
+  const printed = entries.map((entry) => {
     const entryIndex = headingEvidence(register, entry)?.entryIndex ?? null;
-    for (const bullet of entry.bullets) {
+    const bullets = entry.bullets.flatMap((bullet) => {
       const own = register.items.find(
         (item) =>
           item.role === 'detail' &&
           item.entryIndex === entryIndex &&
           item.quote === bullet,
       );
-      if (own) citations.set(bullet, [own.id]);
-    }
-  }
-  return citations;
+      if (!own) return [bullet];
+
+      const line = asCvLine(bullet);
+      if (!line) return [];
+      citations.set(line, [own.id]);
+      return [line];
+    });
+    return { ...entry, bullets };
+  });
+  return { entries: printed, citations };
 }
 
 /**
@@ -139,8 +148,8 @@ function rulesCoverage(
 
 /**
  * Kompas's own grounded draft, used without a local model and as the
- * fallback: the rules writer picks and orders the candidate's lines as
- * written, so every bullet is its own evidence.
+ * fallback: the rules writer picks and orders the candidate's own lines,
+ * so every bullet has its original as evidence.
  */
 export function rulesDraft(
   base: CvContent,
@@ -148,7 +157,13 @@ export function rulesDraft(
   budget: CvBudget,
 ): TailoredDraft {
   const register = registerFromCv(base);
-  const content = tailorByRules(base, role, budget);
+  // Tidied before ranking, so "never used SQL" can't win a place for SQL.
+  const own = withOwnLines(register, base.entries);
+  const content = tailorByRules(
+    { ...base, entries: own.entries },
+    role,
+    budget,
+  );
   const advert = role.advert ?? '';
   const gates = gateCoverage(advert);
   const coverage = [...gates, ...rulesCoverage(register, role)];
@@ -156,7 +171,7 @@ export function rulesDraft(
   return {
     content,
     register,
-    citations: ownCitations(register, content.entries),
+    citations: own.citations,
     review: {
       status: statusFor(coverage),
       coverage,

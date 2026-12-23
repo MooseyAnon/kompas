@@ -12,9 +12,9 @@ import {
   gateCoverage,
   MAX_CRITERIA,
   MAX_QUESTIONS,
-  ownCitations,
   rulesDraft,
   statusFor,
+  withOwnLines,
   type TailoredDraft,
 } from './draft';
 import type { Evidence, EvidenceRegister } from './evidence';
@@ -462,8 +462,8 @@ function draftToCv(
   const citations = new Map<string, string[]>();
   const picked = entriesOf(draft, base, register, failed, citations);
   if (!picked.length) return null;
-  const entries = withEveryJob(picked, base);
-  for (const [line, ids] of ownCitations(register, entries))
+  const own = withOwnLines(register, withEveryJob(picked, base));
+  for (const [line, ids] of own.citations)
     if (!citations.has(line)) citations.set(line, ids);
 
   const summaryText = tidy(draft.summary.text, MAX_SUMMARY_CHARS);
@@ -475,7 +475,7 @@ function draftToCv(
   const content: CvContent = {
     ...base,
     summary: summaryPassed ? summaryText : base.summary,
-    entries,
+    entries: own.entries,
     skills: tailorByRules(base, role, budget).skills,
   };
 

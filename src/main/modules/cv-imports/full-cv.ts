@@ -249,25 +249,47 @@ const PASSES = [
   extractionPass(
     'personal',
     ['name', 'email', 'phoneNumber', 'location', 'summary', 'inferences'],
-    'Extract name, email, phoneNumber and location. Use null for missing or ' +
-      'uncertain contact details. Email must be an actual email address, never ' +
-      'link labels such as LinkedIn, Email or Portfolio. Phone must contain ' +
-      'only phone-number characters. Location is the person’s explicitly stated ' +
-      'location, not an employer, internship or university location; use null ' +
-      'when uncertain. Evidence must be an exact source substring; omit ' +
-      'paragraph labels unless copied exactly. Draft a concise personal ' +
-      'professional summary from facts supported by this CV, even if there is ' +
-      'no existing profile statement. Do not invent achievements, proficiency, ' +
-      'or a target role. Put evidence-backed proposals for ' +
-      'currentRole/currentStage only in inferences.',
+    'Extract personal details, draft a professional summary and propose ' +
+      'evidence-backed career inferences from the CV. ' +
+      'Personal details: ' +
+      '- Extract name, email, phoneNumber and location. ' +
+      '- Preserve explicitly stated contact details as written. ' +
+      '- Use null for missing or uncertain information. ' +
+      '- Email must be an actual email address, not a link label. ' +
+      '- Location must refer to the person, not an employer or educational ' +
+      'institution. ' +
+      '- Copy supporting evidence verbatim from the source. ' +
+      'Professional summary: ' +
+      '- Write a concise, neutral professional summary of two to three sentences ' +
+      'using facts supported by the CV. ' +
+      '- Generate a summary even if the CV does not contain an existing profile ' +
+      'statement, provided sufficient information exists. ' +
+      '- Focus on demonstrated experience, professional background and explicitly ' +
+      'stated capabilities. ' +
+      '- Do not invent achievements, proficiency, personality traits, career ' +
+      'aspirations or target roles. ' +
+      '- Do not calculate or estimate years of experience. Only include experience ' +
+      'durations explicitly stated in the CV. ' +
+      'Inferences: ' +
+      '- Place evidence-backed proposals for currentRole and currentStage only in ' +
+      'inferences. ' +
+      '- Distinguish current employment from historical employment. ' +
+      '- Do not present inferred information as confirmed fact. ' +
+      '- Omit proposals when there is insufficient supporting evidence.',
     validatePersonal,
   ),
   extractionPass(
     'employment',
     ['experience'],
-    'Extract employment entries and their actual responsibilities in source ' +
-      'order. Keep dates associated with the right employer; use null when ' +
-      'uncertain. ' +
+    'Extract every employment entry in source order. ' +
+      'For each employment entry, copy all associated descriptive text, including ' +
+      'responsibilities, achievements, projects and bullet points, verbatim from ' +
+      'the source. Preserve the original wording and order. Do not summarise, ' +
+      'paraphrase, shorten, merge or omit any content. Include all descriptive ' +
+      'content regardless of its perceived importance or relevance. ' +
+      'Keep dates associated with the correct employment entry. Use null for dates ' +
+      'that cannot be determined. Only extract information present in the source. ' +
+      'Do not infer or invent information. ' +
       DATE_INSTRUCTIONS,
     (data): ValidationIssue[] => validateDates(data.experience, 'experience'),
   ),
@@ -286,14 +308,25 @@ const PASSES = [
   extractionPass(
     'skills-projects',
     ['skills', 'projects'],
-    'Extract skills, technologies, languages, certifications without a stated ' +
-      'awarding institution, other relevant capabilities and projects. Each ' +
-      'explicitly named tool, platform or technology must have its own ' +
-      'skillName; broad headings such as Systems or Practical & analytical ' +
-      'are not substitutes. Preserve supporting context in extraInformation. ' +
-      'Include named project technologies ' +
-      'in both skills and the relevant project technologies array. Do not infer ' +
-      'proficiency from mere exposure.',
+    'Perform verbatim extraction of skills and projects from the CV. ' +
+      'Skills: ' +
+      '- Extract every explicitly listed skill, technology, language and ' +
+      'certification without a stated awarding institution. ' +
+      '- Each individual skill must have its own skillName entry. ' +
+      '- Split grouped skill lists into individual entries. ' +
+      '- Do not use category headings as skill entries unless they name a specific ' +
+      'technology. ' +
+      '- Never put other skills in extraInformation. ' +
+      '- Only use extraInformation for explicitly stated details about that ' +
+      'individual skill. Otherwise return an empty array. ' +
+      '- Preserve original wording and abbreviations. ' +
+      'Projects: ' +
+      '- Extract entries only from dedicated project sections. ' +
+      '- If no project section exists, return an empty projects array. ' +
+      '- Never construct projects from employment history. ' +
+      '- Copy project names and descriptions verbatim. ' +
+      '- Include only technologies explicitly associated with each project. ' +
+      'Do not infer, summarise, merge or invent information.',
   ),
 ];
 

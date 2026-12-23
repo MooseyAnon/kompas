@@ -196,6 +196,8 @@ describe('the candidate’s own lines on a CV', () => {
 
   it.each([
     'I have never used SQL.',
+    'Never used SQL.',
+    'No experience with Tableau.',
     'I have no experience in Tableau.',
     'I have not completed the degree yet and have never used SQL.',
     'The prototype did not launch.',
@@ -706,6 +708,9 @@ describe('the rules draft', () => {
     expect(printedProblems(draft)).toEqual([]);
     // Still on record as evidence, in the candidate's own words.
     expect(draft.register.cvText).toContain('I have never used SQL.');
+    // …but it doesn't count as showing SQL.
+    const sql = draft.review.coverage.find((item) => item.criterion === 'SQL');
+    expect(sql).toMatchObject({ status: 'unverified', evidence_ids: [] });
   });
 
   const advertOf = (caseId: string) =>

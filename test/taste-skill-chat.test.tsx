@@ -340,6 +340,16 @@ describe('the companion’s skill check-ins', () => {
     ]);
   });
 
+  it('still asks about what the CV only says they haven’t done', () => {
+    const known =
+      'i have never used sql. \n no experience with tableau \n ' +
+      'used figma daily, but never used sketch \n ' +
+      'i never missed a deadline';
+    expect(
+      notShown(['SQL', 'Tableau', 'Figma', 'Sketch', 'Deadline'], known),
+    ).toEqual(['SQL', 'Tableau', 'Sketch']);
+  });
+
   it('never asks about a skill already in the profile', async () => {
     // Figma is one of their confirmed skills; CAD isn't.
     await act(async () => root.render(<SkillChat skills={['Figma', 'CAD']} />));

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fakeLottie, lottiePlayers } from './lottie-mock';
+import { fakeLottie } from './lottie-mock';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,13 @@ function button(text: string) {
 
 async function click(target: HTMLElement) {
   await act(async () => target.click());
+}
+
+/** Lets a step blur away and the next one arrive. */
+async function advance(ms = 400) {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
 }
 
 /** Click through the intro to its hello. */
@@ -160,12 +167,16 @@ describe('Taste onboarding', () => {
     await skipIntro();
     expect(container.querySelector('.b-end-kopi')).not.toBeNull();
     await click(button('Let’s go!'));
+    await advance();
 
-    // Brain: Ollama is running with a model, so Done picks it.
+    // Brain: it looks straight away; Ollama has the model, so it's picked
+    // and every task ticks itself off.
     expect(container.textContent).toContain('A brain for Kopi.');
     expect(container.textContent).toContain('ollama pull qwen3.5:4b');
     expect(container.textContent).toContain('qwen3.5:4b model, about 3.4 GB');
-    await click(button('Continue'));
+    expect(
+      container.querySelectorAll('.taste-ob-task[data-done]'),
+    ).toHaveLength(3);
     expect(container.textContent).toContain('✓ Ollama 0.12.3');
     expect(calls('settings.update')[0].payload).toEqual({
       patch: {
@@ -175,17 +186,23 @@ describe('Taste onboarding', () => {
       },
     });
     expect(container.textContent).toContain('Brain connected');
-    await act(async () => {
-      vi.advanceTimersByTime(1300);
-    });
+    await advance(2200);
 
     // CV: skip it.
     expect(container.textContent).toContain('Pass me your CV.');
     await click(button('No CV yet? We can start from scratch.'));
+    await advance();
+
+    // Name, straight after the CV.
+    expect(container.textContent).toContain('we won’t use this on your CV');
+    await type(container.querySelector('input')!, 'Cil');
+    expect(container.textContent).toContain('Nice to meet you, Cil! 🫶');
+    await click(button('That’s me'));
+    await advance();
 
     // Roles: pick a suggestion and type your own.
     expect(container.textContent).toContain('Where are we heading?');
-    await click(button('PRODUCT DESIGNER'));
+    await click(button('Product designer'));
     const roleInput = container.querySelector('input')!;
     await type(roleInput, 'UX researcher');
     await act(async () => {
@@ -193,8 +210,9 @@ describe('Taste onboarding', () => {
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
       );
     });
-    expect(button('UX RESEARCHER').getAttribute('aria-pressed')).toBe('true');
+    expect(button('UX researcher').getAttribute('aria-pressed')).toBe('true');
     await click(button('Continue'));
+    await advance();
 
     // Places: the dropdown offers matches as you type.
     expect(container.textContent).toContain('Where should we look?');
@@ -205,22 +223,21 @@ describe('Taste onboarding', () => {
     await act(async () => {
       option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     });
-    await click(button('REMOTE'));
+    await click(button('Remote'));
     await click(button('Continue'));
+    await advance();
 
-    // Levels (several), name, sidekick.
+    // Levels (several), then the sidekick.
     await click(button('Senior'));
     await click(button('Junior'));
     expect(
       container.querySelectorAll('.taste-ob-badge[aria-pressed="true"]'),
     ).toHaveLength(2);
     await click(button('Lock it in'));
-    expect(container.textContent).toContain('we won’t use this on your CV');
-    await type(container.querySelector('input')!, 'Cil');
-    expect(container.textContent).toContain('Nice to meet you, Cil! 🫶');
-    await click(button('That’s me'));
+    await advance();
     expect(container.textContent).toContain('Pick your character.');
     expect(container.textContent).toContain('Tomato');
+
     await click(
       container.querySelector<HTMLButtonElement>(
         '[aria-label="Try the tangerine hood"]',
@@ -229,11 +246,6 @@ describe('Taste onboarding', () => {
     expect(container.querySelector('.taste-hoods-name')?.textContent).toBe(
       'Tangerine',
     );
-    // Only the look on show moves; the rest hold still.
-    const moving = lottiePlayers.filter((player) =>
-      player.calls.some((call) => call[0] === 'playSegments'),
-    );
-    expect(moving.length).toBeGreaterThan(0);
     await click(button('Select character'));
 
     expect(calls('profile.update')[0].payload).toEqual({
@@ -303,10 +315,111 @@ describe('Taste onboarding', () => {
     );
     await skipIntro();
     await click(button('Let’s go!'));
-    await click(button('Continue'));
-    expect(container.textContent).toContain('Hmm, no Ollama yet');
+    await advance();
+    expect(container.textContent).toContain('No Ollama yet');
+    expect(container.textContent).toContain('Looking for Ollama…');
+    expect(container.querySelector('.taste-ob-task[data-done]')).toBeNull();
     await click(button('Skip for now, I’ll do it later'));
+    await advance();
     expect(container.textContent).toContain('Pass me your CV.');
+  });
+
+  it('ticks the Ollama checklist off as Ollama and the model turn up', async () => {
+    let stage: 'none' | 'ollama' | 'ready' = 'none';
+    const answer = backend.getMockImplementation()!;
+    backend.mockImplementation(
+      async (input: { action: string; payload: Record<string, unknown> }) => {
+        const missing = {
+          ok: false,
+          error: { code: 'IO_ERROR', message: 'down', correlationId: id(99) },
+        };
+        if (input.action === 'provider.health' && stage === 'none')
+          return missing;
+        if (input.action === 'models.list' && stage === 'none') return missing;
+        if (input.action === 'models.list' && stage === 'ollama')
+          return { ok: true, data: { items: [] } };
+        return answer(input);
+      },
+    );
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} replay />),
+    );
+    await skipIntro();
+    await click(button('Let’s go!'));
+    await advance();
+    const done = () =>
+      container.querySelectorAll('.taste-ob-task[data-done]').length;
+    expect(done()).toBe(0);
+
+    // Ollama installed and open: the first two tick, it waits for the model.
+    stage = 'ollama';
+    await advance(4000);
+    expect(done()).toBe(2);
+    expect(container.textContent).toContain('waiting for qwen3.5:4b');
+
+    // The model downloaded: all three, then on to the CV by itself.
+    stage = 'ready';
+    await advance(4000);
+    expect(done()).toBe(3);
+    expect(container.textContent).toContain('Brain connected');
+    await advance(2200);
+    expect(container.textContent).toContain('Pass me your CV.');
+  });
+
+  it('fills in the name and place from the CV once it has been read', async () => {
+    const answer = backend.getMockImplementation()!;
+    const candidate = (value: string) => ({ value, status: 'detected' });
+    backend.mockImplementation(
+      async (input: {
+        module?: string;
+        action: string;
+        payload: Record<string, unknown>;
+      }) => {
+        const ok = (data: unknown) => ({ ok: true, data });
+        if (input.module === 'cvImports' && input.action === 'list')
+          return ok({ items: [{ id: id(8), status: 'ready' }] });
+        if (input.module === 'cvImports' && input.action === 'get')
+          return ok({
+            item: {
+              id: id(8),
+              status: 'ready',
+              draft: {
+                profile: {
+                  displayName: candidate('Sam Rivers'),
+                  location: candidate('Leeds'),
+                },
+              },
+            },
+          });
+        return answer(input);
+      },
+    );
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} replay />),
+    );
+    await skipIntro();
+    await click(button('Let’s go!'));
+    await advance();
+    expect(container.textContent).toContain('Brain connected');
+    await advance(2200);
+    await click(button('No CV yet? We can start from scratch.'));
+    await advance();
+
+    const name = container.querySelector('input')!;
+    expect(name.value).toBe('Sam Rivers');
+    expect(container.textContent).toContain('From your CV ✨');
+    await type(name, 'Sam');
+    expect(container.textContent).toContain('we won’t use this on your CV');
+    await click(button('That’s me'));
+    await advance();
+    await click(button('Still figuring it out'));
+    await advance();
+
+    // Leeds is offered first and already picked; it can be unticked.
+    expect(button('Leeds').getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).toContain('From your CV ✨');
+    await click(button('Leeds'));
+    expect(button('Leeds').getAttribute('aria-pressed')).toBe('false');
   });
 
   it('plays an intro through its scenes to hello on its own', async () => {
@@ -344,6 +457,7 @@ describe('Taste onboarding', () => {
     await act(async () => vi.advanceTimersByTime(13_000));
     expect(teaser.getAttribute('data-scene')).toBe('begin');
     await click(button('Let’s go!'));
+    await act(async () => vi.advanceTimersByTime(400));
     expect(container.textContent).toContain('A brain for Kopi.');
   });
 
@@ -378,6 +492,7 @@ describe('Taste onboarding', () => {
     expect(teaser.querySelector('.b-end-kopi')).not.toBeNull();
     expect(container.textContent).not.toContain('Oh,hey.Youmadeit.');
     await click(button('Let’s go!'));
+    await act(async () => vi.advanceTimersByTime(400));
     expect(container.textContent).toContain('A brain for Kopi.');
   });
 

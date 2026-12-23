@@ -1,0 +1,444 @@
+/* Setup after the intro, in the intro's look: the soft frosted backdrop,
+   questions that write themselves in with one word as a sticker, Kopi
+   dancing beside them, and a blur as each step hands over to the next.
+   Loaded after Onboarding.css, whose layout it keeps. */
+.taste-onboarding {
+  --ob-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --ob-spring: cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+
+/* ---------- The backdrop, carried on from the intro's ending ---------- */
+.taste-ob-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(
+    146deg,
+    #f4f3fd 0%,
+    #e4e9fb 18%,
+    #f5f4fb 40%,
+    #f0f0fb 62%,
+    #e2e8fb 100%
+  );
+}
+
+.taste-ob-backdrop span {
+  position: absolute;
+  width: 70%;
+  height: 70%;
+  opacity: 0.42;
+  animation: taste-ob-aurora 9s ease-in-out infinite alternate;
+}
+
+.taste-ob-backdrop span:nth-child(1) {
+  left: -15%;
+  top: 40%;
+  background: radial-gradient(closest-side, #0565f7cc, #0565f700);
+}
+
+.taste-ob-backdrop span:nth-child(2) {
+  left: 45%;
+  top: -20%;
+  background: radial-gradient(closest-side, #c9b6ffee, #c9b6ff00);
+  animation-delay: -3s;
+}
+
+.taste-ob-backdrop span:nth-child(3) {
+  left: 45%;
+  top: 50%;
+  background: radial-gradient(closest-side, #ffa7e1cc, #ffa7e100);
+  animation-delay: -6s;
+}
+
+@keyframes taste-ob-aurora {
+  to {
+    translate: 8% -6%;
+    scale: 1.12;
+  }
+}
+
+/* ---------- Steps arrive and leave ---------- */
+.taste-ob-step {
+  animation: taste-ob-arrive 0.6s var(--ob-glide) 0.05s both;
+}
+
+@keyframes taste-ob-arrive {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+    filter: blur(8px);
+  }
+}
+
+.taste-ob-page.is-leaving > * {
+  animation: taste-ob-leave 0.38s ease-in forwards;
+}
+
+@keyframes taste-ob-leave {
+  to {
+    opacity: 0;
+    translate: 0 -16px;
+    filter: blur(10px);
+  }
+}
+
+/* ---------- The question, word by word ---------- */
+.taste-ob-heading h1 {
+  font-size: 52px;
+  line-height: 64px;
+  letter-spacing: -2.4px;
+}
+
+.taste-ob-word {
+  display: inline-block;
+  animation: taste-ob-write 0.7s var(--ob-glide) calc(0.15s + var(--i) * 0.11s)
+    backwards;
+}
+
+@keyframes taste-ob-write {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+    filter: blur(14px);
+  }
+}
+
+/* Punctuation tucks in against the tilted sticker before it. */
+.taste-ob-word-after {
+  margin-left: -3px;
+}
+
+.taste-ob-heading .taste-intro-sticker-blue,
+.taste-ob-heading .taste-intro-sticker-pink {
+  display: inline-flex;
+  rotate: -3deg;
+  line-height: 60px;
+}
+
+/* ---------- Kopi, dancing beside every step ---------- */
+.taste-ob-kopi {
+  position: absolute;
+  z-index: 4;
+  left: 1006px;
+  top: 500px;
+  width: 210px;
+  height: 210px;
+}
+
+.taste-ob-kopi-hop {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: taste-ob-hop 0.7s var(--ob-spring) both;
+}
+
+.taste-ob-kopi-hop img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes taste-ob-hop {
+  0% {
+    translate: 0 0;
+    scale: 1;
+  }
+
+  35% {
+    translate: 0 -28px;
+    scale: 0.95 1.06;
+  }
+
+  70% {
+    translate: 0 0;
+    scale: 1.08 0.93;
+  }
+
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+.taste-ob-kopi-line {
+  left: -226px;
+  top: 18px;
+  width: 226px;
+  rotate: -4deg;
+  transform-origin: 100% 100%;
+}
+
+/* On the CV step she stands left of the drop box, talking upwards. */
+.taste-ob-kopi.taste-ob-cv-kopi {
+  left: 210px;
+  top: 330px;
+}
+
+.taste-ob-cv-kopi .taste-ob-kopi-line {
+  left: -6px;
+  top: -104px;
+  width: 210px;
+  rotate: -7deg;
+  transform-origin: 0 100%;
+}
+
+/* On the brain step she waits bottom left of the checklist. */
+.taste-ob-kopi.taste-ob-brain-kopi {
+  left: 92px;
+  top: 470px;
+  width: 200px;
+  height: 200px;
+}
+
+.taste-ob-brain-kopi .taste-ob-kopi-line {
+  left: 24px;
+  top: -104px;
+  width: 236px;
+  rotate: -4deg;
+  transform-origin: 0 100%;
+}
+
+/* ---------- Answer chips: role stickers, Handjet place tags ---------- */
+.taste-ob-ideas button {
+  height: 46px;
+  padding: 0 20px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: linear-gradient(#ffe2ef, #ffcde3);
+  box-shadow:
+    inset 0 2px 4px #ffffffb0,
+    0 4px 6px #0000001a;
+  color: #e2368f;
+  font: 700 16px var(--taste-font);
+  letter-spacing: 0;
+  transition:
+    translate 0.25s var(--ob-spring),
+    rotate 0.25s var(--ob-spring);
+}
+
+.taste-ob-ideas[data-tone='green'] button {
+  background: #fff;
+  color: #3aaee0;
+  font:
+    600 21px 'Taste Handjet',
+    var(--taste-font);
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}
+
+.taste-ob-ideas button:hover {
+  translate: 0 -2px;
+}
+
+.taste-ob-ideas button[aria-pressed='true'],
+.taste-ob-ideas[data-tone='green'] button[aria-pressed='true'] {
+  border-color: #ffffffb0;
+  background: linear-gradient(#3d6bff, #2147e6);
+  box-shadow: 0 4px 8px #2147e64d;
+  color: #fff;
+  rotate: -2deg;
+}
+
+/* The box they type in, as Kopi's ask box in the intro. */
+.taste-ob-input {
+  border: 2px solid #fff;
+  border-radius: 24px;
+  background: #ffffffe6;
+  box-shadow:
+    6px 6px 0 #0565f72e,
+    0 30px 70px -30px #3c3c8c66;
+}
+
+.taste-ob-input::before {
+  display: none;
+}
+
+.taste-ob-input input {
+  border-radius: 18px;
+  background: transparent;
+  font: 500 19px var(--taste-font);
+}
+
+.taste-ob-ideas-note {
+  color: #2147e6;
+  font-weight: 600;
+}
+
+/* ---------- A brain for Kopi: a checklist that ticks itself ---------- */
+.taste-ob-brain .taste-ob-heading {
+  top: 64px;
+}
+
+.taste-ob-lede {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 196px;
+  color: var(--ob-soft);
+  font: 500 15px var(--taste-font);
+  text-align: center;
+}
+
+.taste-ob-card.taste-ob-brain-card {
+  left: 339px;
+  top: 236px;
+  width: 570px;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 20px 24px 18px;
+  border: 2px solid #fff;
+  border-radius: 24px;
+  background: #ffffffe6;
+  box-shadow:
+    6px 6px 0 #0565f72e,
+    0 30px 70px -30px #3c3c8c66;
+  text-align: left;
+}
+
+.taste-ob-brain-card .taste-ob-segmented {
+  align-self: center;
+}
+
+.taste-ob-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-ob-task {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 14px;
+  align-items: start;
+  opacity: 0.55;
+  transition: opacity 0.4s ease;
+}
+
+.taste-ob-task[data-current],
+.taste-ob-task[data-done] {
+  opacity: 1;
+}
+
+.taste-ob-task-tick {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-content: center;
+  box-sizing: border-box;
+  border: 2px solid #c9d3f3;
+  border-radius: 50%;
+  background: #fff;
+  color: #6b7a99;
+  font: 700 14px var(--taste-font);
+}
+
+.taste-ob-task[data-current] .taste-ob-task-tick {
+  border-color: #2147e6;
+  color: #2147e6;
+  box-shadow: 0 0 0 5px #2147e61f;
+  animation: taste-ob-glow 1.8s ease-in-out infinite;
+}
+
+@keyframes taste-ob-glow {
+  50% {
+    box-shadow: 0 0 0 9px #2147e60d;
+  }
+}
+
+.taste-ob-task[data-done] .taste-ob-task-tick {
+  border-color: #ffffffb0;
+  background: linear-gradient(#3d6bff, #2147e6);
+  color: #fff;
+  animation: taste-ob-tick 0.5s var(--ob-spring) both;
+}
+
+.taste-ob-task-tick svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 3;
+}
+
+@keyframes taste-ob-tick {
+  from {
+    scale: 0.4;
+  }
+}
+
+.taste-ob-task-body h3 {
+  margin: 5px 0 2px;
+  color: var(--ob-ink);
+  font: 700 17px var(--taste-font);
+}
+
+.taste-ob-task[data-done] h3 {
+  color: #2147e6;
+}
+
+.taste-ob-task-body p {
+  color: var(--ob-soft);
+  font: 400 13px/1.45 var(--taste-font);
+}
+
+.taste-ob-task-body strong {
+  color: var(--ob-text);
+}
+
+.taste-ob-task-body .taste-ob-command {
+  width: 100%;
+  height: 36px;
+  margin-top: 6px;
+  justify-content: space-between;
+  border: 1px solid #dfe5f6;
+  background: #f5f7ff;
+}
+
+.taste-ob-task-body .taste-ob-command code {
+  white-space: nowrap;
+  font:
+    400 12.5px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+}
+
+/* Done tasks fold away to their title. */
+.taste-ob-task[data-done] .taste-ob-task-body > :not(h3) {
+  display: none;
+}
+
+.taste-ob-brain-card .taste-ob-found {
+  align-self: center;
+  margin-top: 0;
+  background: #2147e614;
+  color: #2147e6;
+}
+
+.taste-ob-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-ob-backdrop span,
+  .taste-ob-step,
+  .taste-ob-word,
+  .taste-ob-kopi-hop,
+  .taste-ob-page.is-leaving > *,
+  .taste-ob-task-tick {
+    animation: none !important;
+  }
+}
+
+.taste-ob-look .taste-ob-heading {
+  top: 78px;
+}

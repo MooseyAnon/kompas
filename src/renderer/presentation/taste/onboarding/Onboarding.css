@@ -18,17 +18,10 @@
   margin: 0;
 }
 
+/* Steps arrive and leave as set in Setup.css. */
 .taste-ob-step {
   position: absolute;
   inset: 0;
-  animation: taste-ob-step-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;
-}
-
-@keyframes taste-ob-step-in {
-  from {
-    opacity: 0;
-    translate: 0 18px;
-  }
 }
 
 .taste-ob-wordmark,
@@ -177,23 +170,6 @@
 .taste-ob-problem {
   color: #b3261e;
   font: 600 13px var(--taste-font);
-}
-
-.taste-ob-corner-kopi {
-  position: absolute;
-  left: 1066px;
-  top: 524px;
-  width: 136px;
-  height: 221px;
-  animation: taste-ob-bob 3.6s ease-in-out infinite;
-}
-
-.taste-ob-corner-bubble {
-  left: 836px;
-  top: 524px;
-  width: 230px;
-  rotate: -4deg;
-  transform-origin: 100% 100%;
 }
 
 @keyframes taste-ob-bob {
@@ -725,68 +701,6 @@
   animation-iteration-count: 1 !important;
 }
 
-/* ---------- A brain for Kopi ---------- */
-.taste-ob-llama {
-  position: absolute;
-  display: grid;
-  place-content: center;
-  border-radius: 50%;
-  background: white;
-  line-height: 1;
-  rotate: var(--tilt);
-  box-shadow: 0 6px 16px #42679b1f;
-  animation: taste-ob-bob 4.5s ease-in-out var(--delay) infinite;
-}
-
-.taste-ob-brain-kopi {
-  position: absolute;
-  left: 420px;
-  top: 40px;
-  width: 160px;
-  height: 260px;
-  rotate: -4deg;
-  animation: taste-ob-peek 0.8s cubic-bezier(0.3, 1.4, 0.5, 1) both;
-}
-
-@keyframes taste-ob-peek {
-  from {
-    translate: 0 120px;
-  }
-}
-
-.taste-ob-brain-bubble {
-  left: 586px;
-  top: 66px;
-  width: 246px;
-  min-height: 82px;
-}
-
-.taste-ob-cards span {
-  position: absolute;
-  left: 50%;
-  border-radius: 36px;
-}
-
-.taste-ob-card-back {
-  top: 230px;
-  width: 615px;
-  height: 412px;
-  margin-left: -322px;
-  background: #e9eefc;
-  box-shadow: 0 2px 16px #42679b2b;
-  transform: rotate(-3.55deg) skewX(3.5deg);
-}
-
-.taste-ob-card-middle {
-  top: 224px;
-  width: 624px;
-  height: 430px;
-  margin-left: -295px;
-  background: linear-gradient(#f8faff, #d5e5f7);
-  box-shadow: 0 2px 14px #42679b1f;
-  transform: rotate(2.84deg) skewX(-2.8deg);
-}
-
 .taste-ob-card {
   position: absolute;
   box-sizing: border-box;
@@ -806,17 +720,6 @@
   align-items: center;
   padding: 34px 48px 30px;
   text-align: center;
-}
-
-/* What to download, and what the check found. */
-.taste-ob-need {
-  margin-top: 14px;
-  color: var(--ob-soft);
-  font: 400 12.5px/1.5 var(--taste-font);
-}
-
-.taste-ob-need strong {
-  color: var(--ob-text);
 }
 
 .taste-ob-found {
@@ -874,45 +777,6 @@
   font-weight: 500;
 }
 
-.taste-ob-install {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 0;
-  list-style: none;
-  counter-reset: install;
-  color: #64665e;
-  font: 400 13px/1.55 var(--taste-font);
-}
-
-.taste-ob-install li {
-  counter-increment: install;
-}
-
-.taste-ob-install li::before {
-  content: counter(install);
-  display: inline-block;
-  margin-right: 8px;
-  padding: 2px 10px;
-  border-radius: 100px;
-  background: #284ae81a;
-  color: #284ae8;
-  font-size: 16px;
-}
-
-.taste-ob-install strong {
-  color: black;
-}
-
-.taste-ob-commands {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 10px;
-}
-
 .taste-ob-command {
   display: flex;
   align-items: center;
@@ -954,23 +818,6 @@
 .taste-ob-cv .taste-ob-heading h1 {
   font-size: 45px;
   letter-spacing: -2.5px;
-}
-
-.taste-ob-cv-kopi {
-  position: absolute;
-  left: 262px;
-  top: 300px;
-  width: 150px;
-  height: 244px;
-  animation: taste-ob-bob 3.8s ease-in-out infinite;
-}
-
-.taste-ob-cv-bubble {
-  left: 196px;
-  top: 206px;
-  width: 190px;
-  rotate: -13.7deg;
-  padding: 10px 14px;
 }
 
 .taste-ob-drop {
@@ -1542,16 +1389,6 @@
     translate: 0 0;
     rotate: 0deg;
   }
-}
-
-/* Something's missing: Kopi springs up from behind the card to say so. */
-.taste-ob-brain-kopi.taste-ob-pop {
-  animation: taste-ob-spring 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) both;
-}
-
-.taste-ob-brain-bubble.taste-ob-pop {
-  width: 280px;
-  animation: taste-ob-bubble-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.35s both;
 }
 
 @keyframes taste-ob-spring {

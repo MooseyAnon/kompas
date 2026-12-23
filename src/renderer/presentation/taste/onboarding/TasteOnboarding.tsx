@@ -1,5 +1,5 @@
-import { Check, Copy, FileText } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import { Check, FileText } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { DocumentsImportOutput } from '../../../../shared/contracts/documents';
 import {
   completeOnboarding,
@@ -11,21 +11,14 @@ import {
   suggestRoles,
   updateProfile,
 } from '../../../api';
-import { Companion } from '../companion/Companion';
 import { HoodPicker } from '../companion/HoodPicker';
 import { DEFAULT_HOOD, saveHood, type HoodId } from '../companion/hoods';
 import { JellyButton } from '../JellyButton';
 import { aimSearch, LEVELS, startSearch } from '../searchSetup';
 import { canSwitchTheme } from '../theme';
-import { Sky } from '../Sky';
 import { Stage } from '../Stage';
 import wordmark from './assets/kopi-wordmark.png';
-import {
-  connectBrain,
-  machineHints,
-  MODEL_SIZES,
-  type BrainState,
-} from './brain';
+import { BrainStep } from './BrainStep';
 import { matchPlaces, type Place } from './places';
 import { Finale } from './Finale';
 import { Intro } from './Intro';
@@ -34,26 +27,33 @@ import { IntroCards } from './intros/IntroCards';
 import { IntroMix } from './intros/IntroMix';
 import { IntroPicker } from './intros/IntroPicker';
 import { IntroTeaser } from './intros/IntroTeaser';
+import { Actions, Heading, SetupBackdrop, SetupKopi } from './pieces';
+import { useCvFacts } from './useCvFacts';
 import '../fonts.css';
 import '../TasteShell.css';
 import '../nav/TasteNav.css';
 import './Onboarding.css';
+import './Setup.css';
 
 /** The onboarding frames in the Figma file are drawn at this size. */
 const FRAME_WIDTH = 1248;
 const FRAME_HEIGHT = 766;
 
+/** Name comes straight after the CV, so it can be filled in from it. */
 const STEPS = [
   'intro',
   'brain',
   'cv',
+  'name',
   'role',
   'location',
   'level',
-  'name',
   'look',
 ] as const;
 type Step = (typeof STEPS)[number];
+
+/** How long a step takes to blur away before the next writes in. */
+const LEAVE_MS = 380;
 
 const ROLE_IDEAS = [
   'Product designer',
@@ -110,300 +110,6 @@ function useCvRoles(active: boolean) {
   }, [active]);
 
   return result;
-}
-
-/** Kopi's speech bubble; the tail points at Kopi. */
-function Bubble({
-  children,
-  tail = 'left',
-  className,
-  style,
-}: {
-  children: React.ReactNode;
-  tail?: 'left' | 'right' | 'side';
-  className?: string;
-  style?: React.CSSProperties;
-}) {
-  return (
-    <p
-      className={`taste-ob-bubble${className ? ` ${className}` : ''}`}
-      data-tail={tail}
-      style={style}
-      role="status"
-    >
-      {children}
-    </p>
-  );
-}
-
-function Heading({ title }: { title: string }) {
-  return (
-    <header className="taste-ob-heading">
-      <h1>{title}</h1>
-    </header>
-  );
-}
-
-/**
- * The bottom of every step: the main button always sits in the same spot,
- * and only shows once the step has what it needs. A quieter way out sits
- * just under it.
- */
-function Actions({
-  primary,
-  secondary,
-}: {
-  primary?: React.ReactNode;
-  secondary?: React.ReactNode;
-}) {
-  return (
-    <div className="taste-ob-actions">
-      <div className="taste-ob-primary">{primary}</div>
-      <div className="taste-ob-secondary">{secondary}</div>
-    </div>
-  );
-}
-
-function CopyLine({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-
-  return (
-    <div className="taste-ob-command">
-      <code>{command}</code>
-      <button
-        type="button"
-        aria-label={copied ? 'Copied' : `Copy ${command}`}
-        onClick={() => {
-          void navigator.clipboard?.writeText(command).then(
-            () => setCopied(true),
-            () => undefined,
-          );
-          window.setTimeout(() => setCopied(false), 1600);
-        }}
-      >
-        {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
-      </button>
-    </div>
-  );
-}
-
-/** Kopi needs Ollama and a model: install, pull, then "Done". */
-function BrainStep({ onNext }: { onNext: () => void }) {
-  const [windows, setWindows] = useState(false);
-  const [model, setModel] = useState('qwen3.5:4b');
-  const [state, setState] = useState<BrainState | 'idle' | 'checking'>('idle');
-  const [found, setFound] = useState<{
-    version: string | null;
-    installed: string[];
-  }>({ version: null, installed: [] });
-
-  useEffect(() => {
-    void machineHints().then((hints) => {
-      setWindows(hints.windows);
-      setModel(hints.model);
-    });
-  }, []);
-
-  const check = async (useAnyway = false) => {
-    setState('checking');
-    const result = await connectBrain(model, useAnyway).catch(() => ({
-      state: 'no-ollama' as const,
-      version: null,
-      installed: [],
-    }));
-    setFound(result);
-    setState(result.state);
-    if (result.state === 'ready') window.setTimeout(onNext, 1200);
-  };
-
-  const missing =
-    state === 'no-ollama' || state === 'no-model' || state === 'wrong-model';
-
-  const line = {
-    idle: (
-      <>
-        Hey. First, let’s
-        <br />
-        get Ollama set up.
-      </>
-    ),
-    checking: 'Hmm, lemme look… 👀',
-    'no-ollama': (
-      <>
-        Hmm, no Ollama yet 🥲
-        <br />
-        Install it, open it, then hit Check again
-      </>
-    ),
-    'no-model': (
-      <>
-        Ollama{found.version ? ` ${found.version}` : ''}’s here! 🙌
-        <br />
-        Now grab {model} ({MODEL_SIZES[model] ?? 'a few GB'}) with the last
-        command
-      </>
-    ),
-    'wrong-model': (
-      <>
-        I see other models, but
-        <br />I work best with {model} 🧠
-      </>
-    ),
-    ready: 'Brain connected. I feel smarter already 🤓',
-  }[state];
-
-  return (
-    <div className="taste-ob-step taste-ob-brain">
-      {[
-        { left: 86, top: 60, size: 84, tilt: 8, font: 40 },
-        { left: 16, top: 671, size: 84, tilt: 8, font: 40 },
-        { left: 262, top: 360, size: 150, tilt: -25, font: 82 },
-        { left: 1058, top: 106, size: 150, tilt: 16, font: 82 },
-        { left: 1036, top: 646, size: 150, tilt: -25, font: 82 },
-      ].map((llama, index) => (
-        <span
-          key={index}
-          className="taste-ob-llama"
-          aria-hidden="true"
-          style={
-            {
-              left: llama.left,
-              top: llama.top,
-              width: llama.size,
-              height: llama.size,
-              fontSize: llama.font,
-              '--tilt': `${llama.tilt}deg`,
-              '--delay': `${index * -0.9}s`,
-            } as React.CSSProperties
-          }
-        >
-          🦙
-        </span>
-      ))}
-
-      {/* When something's missing Kopi pops up to say what. */}
-      <Companion
-        key={`kopi-${missing ? state : 'calm'}`}
-        hood={DEFAULT_HOOD}
-        className={`taste-ob-brain-kopi${missing ? ' taste-ob-pop' : ''}`}
-      />
-      <Bubble
-        key={state}
-        tail="side"
-        className={`taste-ob-brain-bubble${missing ? ' taste-ob-pop' : ''}`}
-      >
-        {line}
-      </Bubble>
-
-      <div className="taste-ob-cards" aria-hidden="true">
-        <span className="taste-ob-card-back" />
-        <span className="taste-ob-card-middle" />
-      </div>
-      <section className="taste-ob-card taste-ob-brain-card">
-        <h2>
-          <span aria-hidden="true">🦙</span> A brain for Kopi.
-        </h2>
-        <p>
-          Install Ollama so Kopi gets a brain that lives on your computer. No
-          cloud, no snooping 🤫
-        </p>
-        <div
-          className="taste-ob-segmented"
-          role="radiogroup"
-          aria-label="Your computer"
-        >
-          {[
-            ['Mac & Linux', false],
-            ['Windows', true],
-          ].map(([label, value]) => (
-            <button
-              key={String(label)}
-              type="button"
-              role="radio"
-              aria-checked={windows === value}
-              onClick={() => setWindows(Boolean(value))}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <ol className="taste-ob-install">
-          {windows ? (
-            <>
-              <li>
-                Download Ollama from <strong>ollama.com/download</strong> and
-                run the installer
-              </li>
-              <li>
-                Open <strong>PowerShell</strong> and run this
-              </li>
-            </>
-          ) : (
-            <>
-              <li>
-                Open <strong>Terminal</strong>
-              </li>
-              <li>Copy and run these, one at a time</li>
-            </>
-          )}
-        </ol>
-        <p className="taste-ob-need">
-          You’ll need <strong>Ollama</strong> (the latest from ollama.com) and
-          the <strong>{model}</strong> model, {MODEL_SIZES[model] ?? 'a few GB'}
-        </p>
-        <div className="taste-ob-commands">
-          {!windows && (
-            <CopyLine command="curl -fsSL https://ollama.com/install.sh | sh" />
-          )}
-          <CopyLine command={`ollama pull ${model}`} />
-        </div>
-        {found.version && state !== 'no-ollama' && (
-          <p className="taste-ob-found" role="status">
-            ✓ Ollama {found.version}
-            {state === 'ready'
-              ? ` · ${model} ready`
-              : state === 'no-model'
-                ? ` · ${model} not downloaded yet`
-                : ''}
-          </p>
-        )}
-      </section>
-
-      <Actions
-        primary={
-          <JellyButton
-            size="lg"
-            disabled={state === 'checking' || state === 'ready'}
-            onClick={() => void check()}
-          >
-            {state === 'checking'
-              ? 'Checking…'
-              : state === 'idle'
-                ? 'Continue'
-                : 'Check again'}
-          </JellyButton>
-        }
-        secondary={
-          <>
-            {state === 'wrong-model' && found.installed[0] && (
-              <button
-                type="button"
-                className="taste-ob-link"
-                onClick={() => void check(true)}
-              >
-                Use {found.installed[0]} anyway
-              </button>
-            )}
-            {missing && (
-              <button type="button" className="taste-ob-link" onClick={onNext}>
-                Skip for now, I’ll do it later
-              </button>
-            )}
-          </>
-        }
-      />
-    </div>
-  );
 }
 
 /**
@@ -471,14 +177,18 @@ function CvStep({ onNext }: { onNext: () => void }) {
           void take(() => importDroppedDocument('cv', dropped));
       }}
     >
-      <Heading title="Pass me your CV." />
-      <Companion hood={DEFAULT_HOOD} className="taste-ob-cv-kopi" />
-      <Bubble className="taste-ob-cv-bubble">
-        {note ??
+      <Heading title="Pass me your *CV*." tone="pink" />
+      <SetupKopi
+        className="taste-ob-cv-kopi"
+        tail="left"
+        cheer={file ?? (dragging ? 'dragging' : '')}
+        line={
+          note ??
           (dragging
             ? 'Ooh yes, drop it anywhere! 🙌'
-            : 'Give us an idea of what you’ve been up to')}
-      </Bubble>
+            : 'Give us an idea of what you’ve been up to')
+        }
+      />
 
       <section
         className="taste-ob-drop"
@@ -598,7 +308,7 @@ function PickManyStep({
 
   return (
     <div className="taste-ob-step taste-ob-answer">
-      <Heading title={title} />
+      <Heading title={title} tone={tone === 'coral' ? 'pink' : 'blue'} />
       <form
         className="taste-ob-input"
         data-tone={tone}
@@ -658,7 +368,7 @@ function PickManyStep({
           </ul>
         )}
       </form>
-      <div className="taste-ob-ideas">
+      <div className="taste-ob-ideas" data-tone={tone}>
         {chips.map((chip) => (
           <button
             key={chip}
@@ -666,7 +376,7 @@ function PickManyStep({
             aria-pressed={has(chip)}
             onClick={() => toggle(chip)}
           >
-            {chip.toUpperCase()}
+            {chip}
           </button>
         ))}
       </div>
@@ -698,10 +408,7 @@ function PickManyStep({
           )
         }
       />
-      <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
-      <Bubble tail="right" className="taste-ob-corner-bubble">
-        {bubble}
-      </Bubble>
+      <SetupKopi line={bubble} cheer={values.length} />
     </div>
   );
 }
@@ -717,7 +424,7 @@ function LevelStep({
 }) {
   return (
     <div className="taste-ob-step taste-ob-level">
-      <Heading title="What level are we aiming for?" />
+      <Heading title="What *level* are we aiming for?" />
       <div className="taste-ob-badges" role="group" aria-label="Levels">
         {LEVELS.map((level, index) => (
           <button
@@ -758,27 +465,40 @@ function LevelStep({
           )
         }
       />
-      <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
-      <Bubble tail="right" className="taste-ob-corner-bubble">
-        No wrong answers. Well… a few 😅
-      </Bubble>
+      <SetupKopi
+        line="No wrong answers. Well… a few 😅"
+        cheer={values.length}
+      />
     </div>
   );
 }
 
-/** Their name, written by hand on a little ID card as they type. */
+/**
+ * Their name, written by hand on a little ID card as they type. When the
+ * CV has been read and they haven't typed, it starts with the CV's name.
+ */
 function NameStep({
   value,
+  fromCv,
   onChange,
   onNext,
 }: {
   value: string;
+  fromCv: string | null;
   onChange: (value: string) => void;
   onNext: () => void;
 }) {
+  const typed = useRef(false);
+
+  useEffect(() => {
+    if (fromCv && !typed.current && !value.trim()) onChange(fromCv);
+  }, [fromCv, value, onChange]);
+
+  const filledFromCv = Boolean(fromCv) && value === fromCv;
+
   return (
     <div className="taste-ob-step taste-ob-name">
-      <Heading title="What should we call you?" />
+      <Heading title="What should we call *you*?" tone="pink" />
       <form
         className="taste-ob-id"
         onSubmit={(event) => {
@@ -795,14 +515,19 @@ function NameStep({
               maxLength={60}
               autoFocus
               placeholder="Your name"
-              onChange={(event) => onChange(event.target.value)}
+              onChange={(event) => {
+                typed.current = true;
+                onChange(event.target.value);
+              }}
             />
           </label>
         </div>
       </form>
       <p className="taste-ob-hint taste-ob-name-note">
-        Pst… we won’t use this on your CV. It’s just so we know what to call you
-        😗
+        {filledFromCv
+          ? 'From your CV ✨ Change it if you go by something else'
+          : 'Pst… we won’t use this on your CV. It’s just so we know what to ' +
+            'call you 😗'}
       </p>
       <Actions
         primary={
@@ -813,12 +538,14 @@ function NameStep({
           )
         }
       />
-      <Companion hood={DEFAULT_HOOD} className="taste-ob-corner-kopi" />
-      <Bubble tail="right" className="taste-ob-corner-bubble">
-        {value.trim()
-          ? `Nice to meet you, ${value.trim()}! 🫶`
-          : 'I’m Kopi, btw 👋'}
-      </Bubble>
+      <SetupKopi
+        line={
+          value.trim()
+            ? `Nice to meet you, ${value.trim()}! 🫶`
+            : 'I’m Kopi, btw 👋'
+        }
+        cheer={value.trim() ? 'named' : ''}
+      />
     </div>
   );
 }
@@ -838,7 +565,7 @@ function LookStep({
 }) {
   return (
     <div className="taste-ob-step taste-ob-look">
-      <Heading title="Pick your character." />
+      <Heading title="Pick your *character*." />
       <HoodPicker value={value} onChange={onChange} />
       <Actions
         primary={
@@ -913,6 +640,35 @@ export async function saveAnswers(answers: Answers): Promise<string[]> {
   return problems;
 }
 
+/**
+ * The place on their CV, offered first on the places step and picked for
+ * them once, if they haven't picked anywhere yet. They can untick it.
+ */
+function usePlaceFromCv(
+  active: boolean,
+  fromCv: string | null,
+  picked: string[],
+  set: (patch: Partial<Answers>) => void,
+): string | null {
+  const offered = useRef(false);
+  const place = fromCv
+    ? (PLACE_IDEAS.find(
+        (idea) => idea.toLowerCase() === fromCv.toLowerCase(),
+      ) ?? fromCv)
+    : null;
+
+  useEffect(() => {
+    if (!active || !place || offered.current) return;
+
+    offered.current = true;
+    if (!picked.length) set({ locations: [place] });
+  }, [active, place, picked, set]);
+
+  if (!place) return null;
+  const isIdea = PLACE_IDEAS.includes(place);
+  return isIdea ? null : place;
+}
+
 /** The intro that plays before hello: one of the variations. */
 function ChosenIntro({
   intro,
@@ -955,17 +711,40 @@ export function TasteOnboarding({
     name: '',
     hood: DEFAULT_HOOD,
   });
+  const set = useCallback(
+    (patch: Partial<Answers>) =>
+      setAnswers((current) => ({ ...current, ...patch })),
+    [],
+  );
+  const setName = useCallback((name: string) => set({ name }), [set]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   // Set up: the ID card drops in before the app opens.
   const [finale, setFinale] = useState(false);
   const index = STEPS.indexOf(step);
   const cvRoles = useCvRoles(step === 'role');
+  const cvFacts = useCvFacts(step === 'name' || step === 'location');
+  const placeFromCv = usePlaceFromCv(
+    step === 'location',
+    cvFacts.location,
+    answers.locations,
+    set,
+  );
 
-  const next = () => setStep(STEPS[Math.min(index + 1, STEPS.length - 1)]);
-  const back = () => setStep(STEPS[Math.max(index - 1, 0)]);
-  const set = (patch: Partial<Answers>) =>
-    setAnswers((current) => ({ ...current, ...patch }));
+  // A step blurs away first, then the next one writes itself in.
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(leaveTimer.current), []);
+  const goTo = (target: Step) => {
+    if (leaving) return;
+    setLeaving(true);
+    leaveTimer.current = window.setTimeout(() => {
+      setLeaving(false);
+      setStep(target);
+    }, LEAVE_MS);
+  };
+  const next = () => goTo(STEPS[Math.min(index + 1, STEPS.length - 1)]);
+  const back = () => goTo(STEPS[Math.max(index - 1, 0)]);
 
   const finish = async () => {
     setBusy(true);
@@ -996,13 +775,18 @@ export function TasteOnboarding({
       className="taste-shell taste-onboarding"
       data-testid="taste-onboarding"
     >
-      <Sky area="onboarding" />
+      <SetupBackdrop />
       <Stage label="Getting started" width={FRAME_WIDTH} height={FRAME_HEIGHT}>
         {step !== 'intro' && !finale && (
           <img className="taste-ob-wordmark" src={wordmark} alt="Kopi" />
         )}
         {finale && <Finale onDone={onComplete} />}
-        <div className="taste-ob-page" key={step} hidden={finale}>
+        <div
+          className={`taste-ob-page${leaving ? ' is-leaving' : ''}`}
+          key={step}
+          hidden={finale}
+          inert={leaving || undefined}
+        >
           {step === 'intro' && (
             <ChosenIntro
               key={`${intro}-${introPlays}`}
@@ -1012,9 +796,17 @@ export function TasteOnboarding({
           )}
           {step === 'brain' && <BrainStep onNext={next} />}
           {step === 'cv' && <CvStep onNext={next} />}
+          {step === 'name' && (
+            <NameStep
+              value={answers.name}
+              fromCv={cvFacts.name}
+              onChange={setName}
+              onNext={next}
+            />
+          )}
           {step === 'role' && (
             <PickManyStep
-              title="Where are we heading?"
+              title="Where are we *heading*?"
               placeholder="Product designer"
               ideas={cvRoles.roles.length ? cvRoles.roles : ROLE_IDEAS}
               ideasNote={
@@ -1037,9 +829,10 @@ export function TasteOnboarding({
           )}
           {step === 'location' && (
             <PickManyStep
-              title="Where should we look?"
+              title="Where should we *look*?"
               placeholder="Type a city or country"
-              ideas={PLACE_IDEAS}
+              ideas={placeFromCv ? [placeFromCv, ...PLACE_IDEAS] : PLACE_IDEAS}
+              ideasNote={placeFromCv ? 'From your CV ✨' : null}
               values={answers.locations}
               tone="green"
               bubble="Close to home or far away? I’ll pack a bag 🧳"
@@ -1056,13 +849,6 @@ export function TasteOnboarding({
             <LevelStep
               values={answers.levels}
               onChange={(levels) => set({ levels })}
-              onNext={next}
-            />
-          )}
-          {step === 'name' && (
-            <NameStep
-              value={answers.name}
-              onChange={(name) => set({ name })}
               onNext={next}
             />
           )}

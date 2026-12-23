@@ -83,6 +83,17 @@ export class DocumentsRepository {
     return rows.map(rowToPublicDocument);
   }
 
+  listCvIdsInDirectory(profileId: string, directory: string): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM documents
+       WHERE profile_id = ? AND category = 'cv' AND relative_path GLOB ?`,
+      )
+      .all(profileId, `${directory}/*`) as { id: string }[];
+
+    return rows.map(({ id }): string => id);
+  }
+
   /** Internal lookup used to resolve, open or remove the managed file. */
   get(id: string): DocumentRecord | undefined {
     const row = this.db

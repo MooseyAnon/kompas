@@ -1,3 +1,4 @@
+import type { CvSnapshot, CvTemplateMetadata } from '../shared/contracts/cv';
 import type {
   JobDiscoveryConfigurationV1,
   SavedSearch,
@@ -871,6 +872,34 @@ export async function openDocument(id: string): Promise<void> {
 
 export async function removeDocument(id: string): Promise<void> {
   await documents<{ removed: true }>('remove', { id });
+}
+
+export function listGeneratedCvIds(): Promise<string[]> {
+  return documents('cv.generatedIds', {});
+}
+
+export function buildBaselineCv(): Promise<CvSnapshot> {
+  return documents('cv.baseline', {});
+}
+
+export function listCvTemplates(): Promise<CvTemplateMetadata[]> {
+  return documents('cv.templates', {});
+}
+
+export function previewCv(snapshot: CvSnapshot): Promise<{ html: string }> {
+  return documents('cv.preview', snapshot);
+}
+
+export function saveGeneratedCv(snapshot: CvSnapshot): Promise<Document> {
+  return documents('cv.save', snapshot);
+}
+
+export function loadGeneratedCv(id: string): Promise<CvSnapshot> {
+  return documents('cv.load', { id });
+}
+
+export function exportGeneratedCv(id: string): Promise<{ cancelled: boolean }> {
+  return documents('cv.export', { id });
 }
 
 function cvImports<T>(action: string, payload: unknown): Promise<T> {

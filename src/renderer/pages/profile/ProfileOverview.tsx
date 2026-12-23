@@ -243,8 +243,8 @@ export function ProfileOverview({
               onClick={onShowDocuments}
             >
               <FileUp size={28} aria-hidden="true" />
-              <strong>Import CV</strong>
-              <span>Update your profile from a CV</span>
+              <strong>Create or import a CV</strong>
+              <span>Manage CVs in Documents</span>
             </button>
             <button
               type="button"

@@ -173,17 +173,19 @@ export function buildBaseCv(sources: BaseCvSources): CvContent | null {
 
   const profile = sources.profile;
   const firstJob = entries.find((entry) => entry.kind === 'work');
+  // Name and place come from the CV first: the profile's are what Kompas
+  // calls you ("Cil"), not what an employer should see ("Cil Poon").
   return {
     name:
-      clip(profile?.displayName, 200) ||
-      clip(draft?.profile.displayName.value, 200),
+      clip(draft?.profile.displayName.value, 200) ||
+      clip(profile?.displayName, 200),
     headline:
       clip(profile?.currentRole, 200) || clip(firstJob?.title, 200) || '',
     email: clip(draft?.extras.email.value, 200) || null,
     phone: clip(draft?.extras.phone.value, 60) || null,
     location:
-      clip(profile?.location, 200) ||
       clip(draft?.profile.location.value, 200) ||
+      clip(profile?.location, 200) ||
       null,
     summary:
       clip(profile?.summary, 2000) || clip(draft?.profile.summary.value, 2000),

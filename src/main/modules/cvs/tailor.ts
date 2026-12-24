@@ -127,6 +127,24 @@ function termsOf(role: RoleBrief): Set<string> {
   );
 }
 
+/**
+ * The candidate's projects (and other entries), the ones that speak to the
+ * role first. Ties keep their CV order.
+ */
+export function projectsByRelevance(
+  entries: CvEntry[],
+  role: RoleBrief,
+): { entry: CvEntry; score: number }[] {
+  const terms = termsOf(role);
+  return entries
+    .filter((entry) => entry.kind === 'project' || entry.kind === 'other')
+    .map((entry) => ({
+      entry,
+      score: overlap(`${entry.title} ${entry.bullets.join(' ')}`, terms),
+    }))
+    .sort((a, b) => b.score - a.score);
+}
+
 /** Projects that speak to the role can take up to this many places. */
 const MAX_RELEVANT_PROJECTS = 2;
 /** ...but never push the CV below this many jobs. */
@@ -185,13 +203,7 @@ export function tailorByRules(
 
   const work = cv.entries.filter((entry) => entry.kind === 'work');
   const education = cv.entries.filter((entry) => entry.kind === 'education');
-  const projects = cv.entries
-    .filter((entry) => entry.kind === 'project' || entry.kind === 'other')
-    .map((entry) => ({
-      entry,
-      score: overlap(`${entry.title} ${entry.bullets.join(' ')}`, terms),
-    }))
-    .sort((a, b) => b.score - a.score);
+  const projects = projectsByRelevance(cv.entries, role);
 
   const chosen = chooseEntries(work, projects, budget.maxEntries);
 

@@ -260,6 +260,66 @@ function finishedTooSoon(text: string, citedText: string): string[] {
     : [];
 }
 
+/** Past forms that don't just add "-ed" ("took" for "take"). */
+const IRREGULAR_PAST: Record<string, string> = {
+  begin: 'began',
+  bring: 'brought',
+  build: 'built',
+  choose: 'chose',
+  do: 'did',
+  draw: 'drew',
+  drive: 'drove',
+  find: 'found',
+  get: 'got',
+  give: 'gave',
+  grow: 'grew',
+  hold: 'held',
+  keep: 'kept',
+  know: 'knew',
+  lead: 'led',
+  make: 'made',
+  meet: 'met',
+  oversee: 'oversaw',
+  run: 'ran',
+  see: 'saw',
+  sell: 'sold',
+  send: 'sent',
+  speak: 'spoke',
+  spend: 'spent',
+  take: 'took',
+  teach: 'taught',
+  think: 'thought',
+  undertake: 'undertook',
+  win: 'won',
+  write: 'wrote',
+};
+
+function pastFormsOf(verb: string): string[] {
+  const forms = [`${verb}ed`, `${verb}d`];
+  if (/[^aeiou]y$/.test(verb)) forms.push(`${verb.slice(0, -1)}ied`);
+  if (/[^aeiou][aeiou][bdgklmnprt]$/.test(verb))
+    forms.push(`${verb}${verb.slice(-1)}ed`);
+  if (IRREGULAR_PAST[verb]) forms.push(IRREGULAR_PAST[verb]);
+  return forms;
+}
+
+/**
+ * A line that opens with a verb the evidence put in the past ("Aligned",
+ * "Took") must keep it there: "Align" and "Take" read as if the candidate
+ * still does it, which a small model slips into.
+ */
+function presentForPast(text: string, citedText: string): string[] {
+  const first = /^[A-Za-z]+/.exec(text.trim())?.[0];
+  if (!first) return [];
+
+  const verb = first.toLowerCase();
+  const cited = new Set(citedText.toLowerCase().match(/[a-z]+/g) ?? []);
+  if (cited.has(verb)) return [];
+
+  const past = pastFormsOf(verb).find((form) => cited.has(form));
+  return past ? [`puts "${past}" from the evidence in the present tense`] : [];
+}
+
 /**
  * What's wrong with a CV line, given the quotes it cites. An empty list
  * means the line passed every check.
@@ -294,6 +354,7 @@ export function claimProblems(text: string, citedQuotes: string[]): string[] {
     ...lostQualifiers(text, sentences),
     ...lostTeam(text, sentences),
     ...finishedTooSoon(text, citedQuotes.join(' ')),
+    ...presentForPast(text, citedQuotes.join(' ')),
     ...madeUp(text, sentences),
   );
   return problems;

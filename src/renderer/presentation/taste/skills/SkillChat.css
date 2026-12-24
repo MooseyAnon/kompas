@@ -564,3 +564,37 @@
     transition: none;
   }
 }
+
+/* Which CV a follow-up question is for: a small tag above the line. */
+.taste-chat .taste-chat-bubble .taste-chat-label {
+  margin: 0 30px 10px 0;
+  font: 700 13px/1.3 var(--mono);
+  letter-spacing: 0.02em;
+  color: #0565f7;
+}
+
+/* On the job board the card leaves only a narrow strip on the right, so
+   the bubble sits above her there, not beside her over the listing. */
+.taste-chat.taste-chat-beside {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.taste-chat-beside .taste-chat-bubble {
+  width: 300px;
+  margin-bottom: 0;
+  font-size: 16px;
+}
+
+.taste-chat-beside .taste-chat-bubble::after {
+  right: 44px;
+  bottom: -14px;
+  border: 12px solid transparent;
+  border-top: 14px solid #ffffffe6;
+  border-bottom: 0;
+}
+
+.taste-chat-beside .taste-chat-pit {
+  margin-right: 30px;
+}

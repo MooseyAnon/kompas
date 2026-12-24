@@ -360,6 +360,19 @@ describe('the companion’s skill check-ins', () => {
     expect(container.textContent).not.toContain('Figma');
   });
 
+  it('says which CV a follow-up question is for', async () => {
+    await act(async () =>
+      root.render(<SkillChat skills={['CAD']} cvFor="Trading 212" eager />),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.querySelector('.taste-chat-label')?.textContent).toBe(
+      'For your Trading 212 CV ✍️',
+    );
+    expect(container.textContent).toContain('heard of CAD');
+  });
+
   it('tells industries and soft skills from tools', () => {
     for (const domain of [
       'Fintech or a fast-paced startup',

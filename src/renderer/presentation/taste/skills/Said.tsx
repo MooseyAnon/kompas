@@ -16,11 +16,14 @@ const stillMotion = () =>
  */
 export function Said({
   text,
+  label,
   className,
   pause = 0,
   children,
 }: {
   text: string;
+  /** A small note above the line, shown straight away ("For your … CV"). */
+  label?: string;
   className?: string;
   /** Extra wait before she starts thinking (while she's still arriving). */
   pause?: number;
@@ -54,6 +57,7 @@ export function Said({
 
   return (
     <>
+      {label && <p className="taste-chat-label">{label}</p>}
       {thinking ? (
         <p className="taste-chat-dots taste-chat-said-dots" aria-hidden="true">
           <span />

@@ -176,6 +176,7 @@ const busyElsewhere = (step: Step, skill: string) =>
 export function SkillChat({
   skills,
   roleTitle = null,
+  cvFor = null,
   eager = false,
   asksAboutEntries = false,
   limit,
@@ -187,6 +188,11 @@ export function SkillChat({
   skills: string[];
   /** The role they're on, so the questions fit it. */
   roleTitle?: string | null;
+  /**
+   * Which CV these questions are for ("Trading 212"), shown with each one:
+   * she keeps asking after the deck has moved on to another role.
+   */
+  cvFor?: string | null;
   /**
    * Ask straight away and one after another, without resting between
    * questions (e.g. while their CV is being written).
@@ -728,7 +734,12 @@ export function SkillChat({
       ? (lines?.heardOf ?? opener(step.skill))
       : opener(step.skill);
     bubble = (
-      <Said pause={entranceLeft()} key={`heard:${step.skill}`} text={line}>
+      <Said
+        pause={entranceLeft()}
+        key={`heard:${step.skill}`}
+        text={line}
+        label={cvFor ? `For your ${cvFor} CV ✍️` : undefined}
+      >
         {!asksSkill && <q>{step.skill}</q>}
         <div className="taste-chat-choices">
           <button

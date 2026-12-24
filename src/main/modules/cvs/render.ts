@@ -49,9 +49,32 @@ function groups(cv: CvContent): [string, CvEntry[]][] {
   ][];
 }
 
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** A stored date ("2026-03" or "2026-03-01") as a CV prints it: "Mar 2026". */
+export function printedDate(date: string): string {
+  const parts = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(date.trim());
+  const month = parts ? MONTHS[Number(parts[2]) - 1] : undefined;
+  return parts && month ? `${month} ${parts[1]}` : date;
+}
+
 const dates = (entry: CvEntry) =>
   [entry.start, entry.end ?? (entry.start ? 'Present' : null)]
-    .filter(Boolean)
+    .filter((date): date is string => Boolean(date))
+    .map(printedDate)
     .join(' – ');
 
 const contactLine = (cv: CvContent) =>

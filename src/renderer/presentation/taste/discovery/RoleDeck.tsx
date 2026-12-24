@@ -723,6 +723,7 @@ export function RoleDeck({
           key={`chat-${current.opportunityId}`}
           skills={missing}
           roleTitle={detail?.title ?? null}
+          className="taste-chat-beside"
           onLearned={() => onSkillLearned()}
         />
       )}

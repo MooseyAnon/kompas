@@ -46,6 +46,7 @@ export function JobDiscovery({
   const [followUp, setFollowUp] = useState<{
     opportunityId: string;
     title: string;
+    company: string | null;
     missing: string[];
   } | null>(null);
   // Answers about the role just filed: its CV is rewritten once with all of
@@ -180,6 +181,8 @@ export function JobDiscovery({
       key={followUp.opportunityId}
       skills={followUpSkills}
       roleTitle={followUp.title}
+      cvFor={followUp.company ?? followUp.title}
+      className="taste-chat-beside"
       eager
       limit={FOLLOW_UP_QUESTIONS}
       asksAboutEntries
@@ -204,6 +207,7 @@ export function JobDiscovery({
       setFollowUp({
         opportunityId: role.opportunityId,
         title: deck.detail?.title ?? role.title,
+        company: role.company,
         missing,
       });
     }

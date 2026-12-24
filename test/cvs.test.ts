@@ -12,6 +12,7 @@ import {
   cvHtml,
   fitBudget,
   pdfPages,
+  printedDate,
 } from '../src/main/modules/cvs/render';
 import {
   budgetFor,
@@ -125,6 +126,49 @@ function base(): CvContent {
 }
 
 describe('the base CV', () => {
+  it('uses the name and place on the CV over the profile’s', () => {
+    const cv = buildBaseCv({
+      profile: {
+        id: 'profile-1',
+        displayName: 'Cil',
+        currentStage: null,
+        currentRole: null,
+        location: 'Remote',
+        summary: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      cvImport: cvImport(),
+      experiences: [],
+      confirmedSkills: [],
+    })!;
+    expect(cv.name).toBe('Cil Poon');
+    expect(cv.location).toBe('London');
+  });
+
+  it('falls back to the profile’s name when the CV has none', () => {
+    const imported = cvImport();
+    imported.draft!.profile.displayName = candidate(null);
+    imported.draft!.profile.location = candidate(null);
+    const cv = buildBaseCv({
+      profile: {
+        id: 'profile-1',
+        displayName: 'Cil',
+        currentStage: null,
+        currentRole: null,
+        location: 'Remote',
+        summary: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      cvImport: imported,
+      experiences: [],
+      confirmedSkills: [],
+    })!;
+    expect(cv.name).toBe('Cil');
+    expect(cv.location).toBe('Remote');
+  });
+
   it('is rebuilt from the CV import, the profile and the companion’s stories', () => {
     const cv = base();
     expect(cv.name).toBe('Cil Poon');
@@ -373,6 +417,29 @@ describe('tailoring', () => {
 });
 
 describe('rendering', () => {
+  it.each([
+    ['2026-03', 'Mar 2026'],
+    ['2021-10-01', 'Oct 2021'],
+    ['2015', '2015'],
+    ['Mar 2021', 'Mar 2021'],
+    ['Present', 'Present'],
+    ['2026-13', '2026-13'],
+  ])('prints the date %s as %s', (stored, printed) => {
+    expect(printedDate(stored)).toBe(printed);
+  });
+
+  it('prints an entry’s dates as months, in HTML and Word', async () => {
+    const cv = base();
+    const dated = {
+      ...cv,
+      entries: [{ ...cv.entries[0], start: '2025-03', end: null }],
+    };
+    expect(cvHtml(dated)).toContain('Mar 2025 – Present');
+    const docx = await JSZip.loadAsync(await cvDocx(dated));
+    const document = await docx.file('word/document.xml')!.async('string');
+    expect(document).toContain('Mar 2025 – Present');
+  });
+
   it('draws one clean template as HTML and Word', async () => {
     const cv = fitBudget(base(), budgetFor(base()));
     const html = cvHtml({ ...cv, name: 'Cil <script>' });

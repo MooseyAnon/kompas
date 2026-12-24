@@ -20,7 +20,12 @@ import {
 import type { Evidence, EvidenceRegister } from './evidence';
 import { registerFromCv } from './evidence';
 import { formatFromAdvert, type KitCoverage } from './kit-output';
-import { tailorByRules, type CvBudget, type RoleBrief } from './tailor';
+import {
+  projectsByRelevance,
+  tailorByRules,
+  type CvBudget,
+  type RoleBrief,
+} from './tailor';
 
 /**
  * The evidence-grounded writer (`cv-tailor-v3`, adapted from the CV
@@ -401,17 +406,35 @@ const ALWAYS_KEPT: CvEntry['kind'][] = ['work', 'education'];
 /**
  * The model's entries plus every job and degree it left out, with their
  * own lines, in CV order. A dropped job reads as a gap in someone's
- * history (and loses the stories filed under it); the page budget still
- * trims the oldest jobs when there's no room.
+ * history (and loses the stories filed under it). Places the budget still
+ * has free go to the projects the model passed over, most relevant first,
+ * so the page isn't left half empty. Fitting the page then trims from the
+ * end when there's no room.
  */
-function withEveryJob(picked: PlacedEntry[], base: CvContent): CvEntry[] {
+function withEveryJob(
+  picked: PlacedEntry[],
+  base: CvContent,
+  role: RoleBrief,
+  budget: CvBudget,
+): CvEntry[] {
+  const isPicked = (index: number) =>
+    picked.some((pick) => pick.index === index);
+
   const left = base.entries.flatMap((entry, index) =>
-    ALWAYS_KEPT.includes(entry.kind) &&
-    !picked.some((pick) => pick.index === index)
+    ALWAYS_KEPT.includes(entry.kind) && !isPicked(index)
       ? [{ index, entry }]
       : [],
   );
-  return [...picked, ...left]
+  const kept = [...picked, ...left];
+
+  const shown = kept.filter((pick) => pick.entry.kind !== 'education');
+  const room = budget.maxEntries - shown.length;
+  const extra = projectsByRelevance(base.entries, role)
+    .map(({ entry }) => ({ index: base.entries.indexOf(entry), entry }))
+    .filter(({ index }) => !isPicked(index))
+    .slice(0, Math.max(0, room));
+
+  return [...kept, ...extra]
     .sort((a, b) => a.index - b.index)
     .map((pick) => pick.entry);
 }
@@ -462,7 +485,7 @@ function draftToCv(
   const citations = new Map<string, string[]>();
   const picked = entriesOf(draft, base, register, failed, citations);
   if (!picked.length) return null;
-  const own = withOwnLines(register, withEveryJob(picked, base));
+  const own = withOwnLines(register, withEveryJob(picked, base, role, budget));
   for (const [line, ids] of own.citations)
     if (!citations.has(line)) citations.set(line, ids);
 

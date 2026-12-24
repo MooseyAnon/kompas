@@ -151,6 +151,21 @@ describe('lines a small model wrote', () => {
       DEGREE_EXPECTED,
       'says an unfinished degree is finished',
     ],
+    [
+      'Align Commercial, Risk and Product teams through workshops.',
+      'Aligned Commercial, Risk and Product teams through workshops.',
+      'puts "aligned" from the evidence in the present tense',
+    ],
+    [
+      'Take products from research to launch.',
+      'Took products from research to launch.',
+      'puts "took" from the evidence in the present tense',
+    ],
+    [
+      'Plan the research for every release.',
+      'I planned the research for every release.',
+      'puts "planned" from the evidence in the present tense',
+    ],
   ])('rejects "%s"', (text, quote, problem) => {
     expect(claimProblems(text, [quote]).join('; ')).toContain(problem);
   });
@@ -171,6 +186,14 @@ describe('lines a small model wrote', () => {
       TEAM_MEASURED,
     ],
     ['Final-year BSc Business student at Morland College.', FINAL_YEAR],
+    [
+      'Lead weekly design critiques for the product team.',
+      'I lead weekly design critiques for the product team.',
+    ],
+    [
+      'Led weekly design critiques for the product team.',
+      'I led weekly design critiques for the product team.',
+    ],
   ])('keeps "%s"', (text, quote) => {
     expect(claimProblems(text, [quote])).toEqual([]);
   });
@@ -605,6 +628,46 @@ describe('the v2 writer', () => {
     ]);
     expect(draft.content.entries[1].bullets).toEqual([
       'Designed the onboarding screens.',
+    ]);
+    expect(printedProblems(draft)).toEqual([]);
+  });
+
+  it('fills free places with the projects the model passed over', async () => {
+    const project = (title: string, line: string) => ({
+      kind: 'project' as const,
+      title,
+      organisation: null,
+      start: null,
+      end: null,
+      bullets: [line],
+    });
+    const withProjects: CvContent = {
+      ...ELLIOT,
+      entries: [
+        ...ELLIOT.entries,
+        project('Recipe app', 'I built a recipe app for my flatmates.'),
+        project(
+          'Checkout teardown',
+          'I compared checkout conversion across five shops.',
+        ),
+      ],
+    };
+    const inference = localInference(draftReply(GOOD_LINES));
+    const draft = await writeTailoredCv(
+      inference as never,
+      withProjects,
+      growthRole,
+      { ...budgetFor(withProjects), maxEntries: 2 },
+    );
+
+    expect(draft.usedModel).toBe(true);
+    // One free place: the project about checkout conversion takes it.
+    expect(draft.content.entries.map((entry) => entry.title)).toEqual([
+      'Product Designer',
+      'Checkout teardown',
+    ]);
+    expect(draft.content.entries[1].bullets).toEqual([
+      'Compared checkout conversion across five shops.',
     ]);
     expect(printedProblems(draft)).toEqual([]);
   });

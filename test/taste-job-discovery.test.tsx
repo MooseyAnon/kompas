@@ -493,7 +493,9 @@ describe('Taste search', () => {
         .find((b) => b.textContent === 'Grow my pool of roles')!
         .click(),
     );
-    const finder = container.querySelector('[aria-label="Find roles"]')!;
+    const finder = container.querySelector(
+      '[role="dialog"][aria-label="Find roles"]',
+    )!;
     expect(finder.getAttribute('role')).toBe('dialog');
     const roleInput = finder.querySelector<HTMLInputElement>(
       'input[aria-label="Roles"]',

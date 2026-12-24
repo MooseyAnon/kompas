@@ -5,6 +5,7 @@ import { getReviewOpportunity } from '../../../api';
 import { RoleCardView } from './RoleCardView';
 import { companyName, roleCardOf } from './roleCard';
 import './RoleCardDialog.css';
+import { StageOverlay } from '../Stage';
 
 /**
  * A role's card as it was in the deck, as a dialog: opened from the CV
@@ -46,46 +47,52 @@ export function RoleCardDialog({
   }, [onClose]);
 
   return (
-    <div
-      className="taste-role-dialog-backdrop"
-      onClick={(event) => {
-        event.stopPropagation();
-        onClose();
-      }}
-    >
-      <section
-        className="taste-role-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={role ? `${role.title} role card` : 'Role card'}
-        onClick={(event) => event.stopPropagation()}
+    <StageOverlay>
+      <div
+        className="taste-role-dialog-backdrop"
+        onClick={(event) => {
+          event.stopPropagation();
+          onClose();
+        }}
       >
-        <header>
-          {role && (
-            <div>
-              {companyName(role.company) && <p>{companyName(role.company)}</p>}
-              <h2>{role.title}</h2>
-            </div>
-          )}
-          <button
-            type="button"
-            ref={close}
-            aria-label="Close the role card"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" />
-          </button>
-        </header>
-        <div className="taste-role-dialog-card">
-          {role ? (
-            <RoleCardView card={roleCardOf(role)} />
-          ) : (
-            <p className="taste-role-dialog-status" role="status">
-              {failed ? 'This role couldn’t be opened 😭' : 'Opening the role…'}
-            </p>
-          )}
-        </div>
-      </section>
-    </div>
+        <section
+          className="taste-role-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label={role ? `${role.title} role card` : 'Role card'}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <header>
+            {role && (
+              <div>
+                {companyName(role.company) && (
+                  <p>{companyName(role.company)}</p>
+                )}
+                <h2>{role.title}</h2>
+              </div>
+            )}
+            <button
+              type="button"
+              ref={close}
+              aria-label="Close the role card"
+              onClick={onClose}
+            >
+              <X aria-hidden="true" />
+            </button>
+          </header>
+          <div className="taste-role-dialog-card">
+            {role ? (
+              <RoleCardView card={roleCardOf(role)} />
+            ) : (
+              <p className="taste-role-dialog-status" role="status">
+                {failed
+                  ? 'This role couldn’t be opened 😭'
+                  : 'Opening the role…'}
+              </p>
+            )}
+          </div>
+        </section>
+      </div>
+    </StageOverlay>
   );
 }

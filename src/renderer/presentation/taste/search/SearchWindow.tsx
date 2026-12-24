@@ -14,6 +14,7 @@ import { Companion } from '../companion/Companion';
 import { readHood } from '../companion/hoods';
 import magnifier from '../assets/magnifier.png';
 import './SearchWindow.css';
+import { StageOverlay } from '../Stage';
 
 const MAX_ROLES = 5;
 
@@ -265,110 +266,112 @@ export function SearchWindow({
   };
 
   return (
-    <div className="taste-find-backdrop" onClick={onClose}>
-      <section
-        className="taste-find"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Find roles"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        <header className="taste-find-title">
-          <h2>FIND / YOUR NEXT ROLE</h2>
-          <div className="taste-find-window-buttons">
-            <button type="button" aria-label="Minimise" onClick={onClose}>
-              <Minus aria-hidden="true" />
-            </button>
-            <button type="button" aria-label="Close" onClick={onClose}>
-              <X aria-hidden="true" />
-            </button>
-          </div>
-        </header>
-
-        {spec ? (
-          <form
-            className="taste-find-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void search();
-            }}
-          >
-            <div className="taste-find-search">
-              <h3>What are you looking for?</h3>
-              <div className="taste-find-searchbox">
-                <img src={magnifier} alt="" aria-hidden="true" />
-                <ChipField
-                  label="Roles"
-                  placeholder="A creative role… then Enter"
-                  values={spec.roles}
-                  max={MAX_ROLES}
-                  onChange={(roles) => change({ roles })}
-                />
-              </div>
+    <StageOverlay>
+      <div className="taste-find-backdrop" onClick={onClose}>
+        <section
+          className="taste-find"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Find roles"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <header className="taste-find-title">
+            <h2>FIND / YOUR NEXT ROLE</h2>
+            <div className="taste-find-window-buttons">
+              <button type="button" aria-label="Minimise" onClick={onClose}>
+                <Minus aria-hidden="true" />
+              </button>
+              <button type="button" aria-label="Close" onClick={onClose}>
+                <X aria-hidden="true" />
+              </button>
             </div>
+          </header>
 
-            <p className="taste-find-section">YOUR PREFERENCES</p>
+          {spec ? (
+            <form
+              className="taste-find-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void search();
+              }}
+            >
+              <div className="taste-find-search">
+                <h3>What are you looking for?</h3>
+                <div className="taste-find-searchbox">
+                  <img src={magnifier} alt="" aria-hidden="true" />
+                  <ChipField
+                    label="Roles"
+                    placeholder="A creative role… then Enter"
+                    values={spec.roles}
+                    max={MAX_ROLES}
+                    onChange={(roles) => change({ roles })}
+                  />
+                </div>
+              </div>
 
-            <div className="taste-find-columns">
-              <div>
-                <Toggles
-                  label="Experience level"
-                  options={LEVELS}
-                  values={spec.levels}
-                  onChange={(levels) => change({ levels })}
-                />
-              </div>
-              <div>
-                <Toggles<WorkSetup>
-                  label="How you work"
-                  hideLabel
-                  options={WORK_SETUPS}
-                  values={spec.setups}
-                  onChange={(setups) => change({ setups })}
-                />
-                <ChipField
-                  label="Location"
-                  hideLabel
-                  placeholder="Where? City, country…"
-                  values={spec.locations}
-                  suggest={(query) =>
-                    matchPlaces(query).map((place) => place.name)
-                  }
-                  onChange={(locations) => change({ locations })}
-                />
-              </div>
-            </div>
+              <p className="taste-find-section">YOUR PREFERENCES</p>
 
-            <footer className="taste-find-footer">
-              <div>
-                {status && (
-                  <p role="alert" className="taste-find-status">
-                    {status}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  className="taste-find-reset"
-                  disabled={!saved}
-                  onClick={() => saved && setSpec(saved)}
-                >
-                  Reset
-                </button>
+              <div className="taste-find-columns">
+                <div>
+                  <Toggles
+                    label="Experience level"
+                    options={LEVELS}
+                    values={spec.levels}
+                    onChange={(levels) => change({ levels })}
+                  />
+                </div>
+                <div>
+                  <Toggles<WorkSetup>
+                    label="How you work"
+                    hideLabel
+                    options={WORK_SETUPS}
+                    values={spec.setups}
+                    onChange={(setups) => change({ setups })}
+                  />
+                  <ChipField
+                    label="Location"
+                    hideLabel
+                    placeholder="Where? City, country…"
+                    values={spec.locations}
+                    suggest={(query) =>
+                      matchPlaces(query).map((place) => place.name)
+                    }
+                    onChange={(locations) => change({ locations })}
+                  />
+                </div>
               </div>
-              <JellyButton size="lg" type="submit" disabled={saving}>
-                {saving ? 'Saving…' : 'Find my next role'}
-              </JellyButton>
-            </footer>
-          </form>
-        ) : (
-          <p className="taste-find-loading" role="status">
-            Loading your search…
-          </p>
-        )}
-      </section>
-      <FloatingCompanion />
-    </div>
+
+              <footer className="taste-find-footer">
+                <div>
+                  {status && (
+                    <p role="alert" className="taste-find-status">
+                      {status}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="taste-find-reset"
+                    disabled={!saved}
+                    onClick={() => saved && setSpec(saved)}
+                  >
+                    Reset
+                  </button>
+                </div>
+                <JellyButton size="lg" type="submit" disabled={saving}>
+                  {saving ? 'Saving…' : 'Find my next role'}
+                </JellyButton>
+              </footer>
+            </form>
+          ) : (
+            <p className="taste-find-loading" role="status">
+              Loading your search…
+            </p>
+          )}
+        </section>
+        <FloatingCompanion />
+      </div>
+    </StageOverlay>
   );
 }
 

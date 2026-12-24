@@ -5,6 +5,7 @@ import type { TailoredCv } from '../../../../shared/contracts';
 import { exportDocument, openDocument } from '../../../api';
 import { RoleCardDialog } from './RoleCardDialog';
 import './TailoredCvsWindow.css';
+import { StageOverlay } from '../Stage';
 
 const FAILED: Record<string, string> = {
   no_base_cv: 'Add your CV in Profile first, then try again 📄',
@@ -54,110 +55,117 @@ export function TailoredCvsWindow({
     });
 
   return (
-    <div className="taste-cvs-backdrop" onClick={onClose}>
-      <section
-        className="taste-cvs"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Tailored CVs"
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        <header className="taste-cvs-title">
-          <h2>TAILORED / CVS</h2>
-          <button type="button" aria-label="Close" onClick={onClose}>
-            <X aria-hidden="true" />
-          </button>
-        </header>
+    <StageOverlay>
+      <div className="taste-cvs-backdrop" onClick={onClose}>
+        <section
+          className="taste-cvs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tailored CVs"
+          onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <header className="taste-cvs-title">
+            <h2>TAILORED / CVS</h2>
+            <button type="button" aria-label="Close" onClick={onClose}>
+              <X aria-hidden="true" />
+            </button>
+          </header>
 
-        {items.length === 0 ? (
-          <p className="taste-cvs-empty">
-            Hit Generate CV on a role and it’ll land here ✨
-          </p>
-        ) : (
-          <ul className="taste-cvs-list" aria-label="Your tailored CVs">
-            {items.map((item) => (
-              <li key={item.id} data-status={item.status}>
-                <div className="taste-cvs-name">
-                  <strong>{item.roleTitle}</strong>
-                  <span>{companyName(item.company) ?? 'Unknown company'}</span>
-                  <button
-                    type="button"
-                    className="taste-cvs-see-role"
-                    aria-label={`See the role: ${item.roleTitle}`}
-                    onClick={() => setRole(item.opportunityId)}
-                  >
-                    <Eye aria-hidden="true" /> See role
-                  </button>
-                </div>
-                {item.status === 'writing' && (
-                  <p className="taste-cvs-writing" role="status">
-                    <span aria-hidden="true" /> Writing it for you…
-                  </p>
-                )}
-                {/* Not written (or its files are missing): only Try again. */}
-                {(item.status === 'failed' ||
-                  (item.status === 'ready' && !item.pdfDocumentId)) && (
-                  <div className="taste-cvs-actions">
-                    <p className="taste-cvs-failed">
-                      {item.status === 'ready'
-                        ? 'This CV’s files went missing. Try again?'
-                        : (FAILED[item.errorCode ?? ''] ??
-                          'Something went wrong writing this one.')}
-                    </p>
+          {items.length === 0 ? (
+            <p className="taste-cvs-empty">
+              Hit Generate CV on a role and it’ll land here ✨
+            </p>
+          ) : (
+            <ul className="taste-cvs-list" aria-label="Your tailored CVs">
+              {items.map((item) => (
+                <li key={item.id} data-status={item.status}>
+                  <div className="taste-cvs-name">
+                    <strong>{item.roleTitle}</strong>
+                    <span>
+                      {companyName(item.company) ?? 'Unknown company'}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => onRetry(item.opportunityId)}
+                      className="taste-cvs-see-role"
+                      aria-label={`See the role: ${item.roleTitle}`}
+                      onClick={() => setRole(item.opportunityId)}
                     >
-                      <RotateCw aria-hidden="true" /> Try again
+                      <Eye aria-hidden="true" /> See role
                     </button>
                   </div>
-                )}
-                {item.status === 'ready' && item.pdfDocumentId && (
-                  <div className="taste-cvs-actions">
-                    <button
-                      type="button"
-                      aria-label={`View the CV for ${item.roleTitle}`}
-                      onClick={() =>
-                        item.pdfDocumentId &&
-                        void act(() => openDocument(item.pdfDocumentId!))
-                      }
-                    >
-                      <FileText aria-hidden="true" /> View CV
-                    </button>
-                    <button
-                      type="button"
-                      className="taste-cvs-main"
-                      aria-label={`Download the PDF for ${item.roleTitle}`}
-                      onClick={() => save(item.pdfDocumentId, 'PDF')}
-                    >
-                      <Download aria-hidden="true" /> PDF
-                    </button>
-                    {item.docxDocumentId && (
+                  {item.status === 'writing' && (
+                    <p className="taste-cvs-writing" role="status">
+                      <span aria-hidden="true" /> Writing it for you…
+                    </p>
+                  )}
+                  {/* Not written (or its files are missing): only Try again. */}
+                  {(item.status === 'failed' ||
+                    (item.status === 'ready' && !item.pdfDocumentId)) && (
+                    <div className="taste-cvs-actions">
+                      <p className="taste-cvs-failed">
+                        {item.status === 'ready'
+                          ? 'This CV’s files went missing. Try again?'
+                          : (FAILED[item.errorCode ?? ''] ??
+                            'Something went wrong writing this one.')}
+                      </p>
                       <button
                         type="button"
-                        aria-label={`Download the Word file for ${item.roleTitle}`}
-                        onClick={() => save(item.docxDocumentId, 'Word file')}
+                        onClick={() => onRetry(item.opportunityId)}
                       >
-                        <Download aria-hidden="true" /> Word
+                        <RotateCw aria-hidden="true" /> Try again
                       </button>
-                    )}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                    </div>
+                  )}
+                  {item.status === 'ready' && item.pdfDocumentId && (
+                    <div className="taste-cvs-actions">
+                      <button
+                        type="button"
+                        aria-label={`View the CV for ${item.roleTitle}`}
+                        onClick={() =>
+                          item.pdfDocumentId &&
+                          void act(() => openDocument(item.pdfDocumentId!))
+                        }
+                      >
+                        <FileText aria-hidden="true" /> View CV
+                      </button>
+                      <button
+                        type="button"
+                        className="taste-cvs-main"
+                        aria-label={`Download the PDF for ${item.roleTitle}`}
+                        onClick={() => save(item.pdfDocumentId, 'PDF')}
+                      >
+                        <Download aria-hidden="true" /> PDF
+                      </button>
+                      {item.docxDocumentId && (
+                        <button
+                          type="button"
+                          aria-label={`Download the Word file for ${item.roleTitle}`}
+                          onClick={() => save(item.docxDocumentId, 'Word file')}
+                        >
+                          <Download aria-hidden="true" /> Word
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
 
-        {role && (
-          <RoleCardDialog opportunityId={role} onClose={() => setRole(null)} />
-        )}
+          {role && (
+            <RoleCardDialog
+              opportunityId={role}
+              onClose={() => setRole(null)}
+            />
+          )}
 
-        <footer className="taste-cvs-footer" role="status">
-          {status ??
-            'Each CV is written for its role, from your CV and what you’ve told us.'}
-        </footer>
-      </section>
-    </div>
+          <footer className="taste-cvs-footer" role="status">
+            {status ??
+              'Each CV is written for its role, from your CV and what you’ve told us.'}
+          </footer>
+        </section>
+      </div>
+    </StageOverlay>
   );
 }

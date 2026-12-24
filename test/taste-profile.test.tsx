@@ -343,6 +343,12 @@ describe('Taste profile page and navigation', () => {
     expect(window?.textContent).toContain('Control Panel');
     expect(window?.textContent).toContain('Local AI');
 
+    // Drawn above the page buttons, where its scrim covers the whole
+    // window, not inside the scaled stage.
+    expect(window?.closest('.taste-overlay')).not.toBeNull();
+    expect(window?.closest('.taste-stage')).toBeNull();
+    expect(container.querySelector('.taste-window-drag')).not.toBeNull();
+
     // Character: chosen here now, not during setup.
     const character = [...container.querySelectorAll('button')].find((item) =>
       item.textContent?.trim().endsWith('Character'),

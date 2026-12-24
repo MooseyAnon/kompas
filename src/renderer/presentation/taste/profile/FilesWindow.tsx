@@ -22,6 +22,7 @@ import type {
   DocumentCategory,
 } from '../../../../shared/contracts/documents';
 import './FilesWindow.css';
+import { StageOverlay } from '../Stage';
 
 type Folder = 'all' | DocumentCategory;
 
@@ -219,228 +220,233 @@ export function FilesWindow({
   const current = folderOf(folder);
 
   return (
-    <div className="taste-files-backdrop" onClick={onClose}>
-      <section
-        className="taste-xp"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Your files"
-        data-big={big || undefined}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="taste-xp-title">
-          <span aria-hidden="true">{current.icon}</span>
-          <h2>{current.name}</h2>
-          <div className="taste-xp-window-buttons">
-            <button type="button" aria-label="Minimise" onClick={onClose}>
-              <Minus aria-hidden="true" />
+    <StageOverlay>
+      <div className="taste-files-backdrop" onClick={onClose}>
+        <section
+          className="taste-xp"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Your files"
+          data-big={big || undefined}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <header className="taste-xp-title">
+            <span aria-hidden="true">{current.icon}</span>
+            <h2>{current.name}</h2>
+            <div className="taste-xp-window-buttons">
+              <button type="button" aria-label="Minimise" onClick={onClose}>
+                <Minus aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={big ? 'Restore' : 'Maximise'}
+                onClick={() => setBig(!big)}
+              >
+                <Square aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="taste-xp-close"
+                aria-label="Close"
+                onClick={onClose}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+          </header>
+
+          <div className="taste-xp-menu" aria-hidden="true">
+            <span>File</span>
+            <span>Edit</span>
+            <span>View</span>
+            <span>Favourites</span>
+            <span>Tools</span>
+            <span>Help</span>
+          </div>
+
+          <div className="taste-xp-toolbar">
+            <button
+              type="button"
+              disabled={!history.length}
+              onClick={back}
+              aria-label="Back"
+            >
+              <ArrowLeft aria-hidden="true" />
+              Back
             </button>
             <button
               type="button"
-              aria-label={big ? 'Restore' : 'Maximise'}
-              onClick={() => setBig(!big)}
+              disabled={folder === 'all'}
+              onClick={() => go('all')}
+              aria-label="Up"
             >
-              <Square aria-hidden="true" />
+              <ArrowUp aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              className="taste-xp-close"
-              aria-label="Close"
-              onClick={onClose}
-            >
-              <X aria-hidden="true" />
+            <span className="taste-xp-divider" aria-hidden="true" />
+            <button type="button" onClick={() => void add()}>
+              <Plus aria-hidden="true" />
+              Add a file
             </button>
           </div>
-        </header>
 
-        <div className="taste-xp-menu" aria-hidden="true">
-          <span>File</span>
-          <span>Edit</span>
-          <span>View</span>
-          <span>Favourites</span>
-          <span>Tools</span>
-          <span>Help</span>
-        </div>
+          <div className="taste-xp-address">
+            <span>Address</span>
+            <p>
+              {'C:\\Kompas\\Your files'}
+              {folder !== 'all' && `\\${current.name}`}
+            </p>
+          </div>
 
-        <div className="taste-xp-toolbar">
-          <button
-            type="button"
-            disabled={!history.length}
-            onClick={back}
-            aria-label="Back"
-          >
-            <ArrowLeft aria-hidden="true" />
-            Back
-          </button>
-          <button
-            type="button"
-            disabled={folder === 'all'}
-            onClick={() => go('all')}
-            aria-label="Up"
-          >
-            <ArrowUp aria-hidden="true" />
-          </button>
-          <span className="taste-xp-divider" aria-hidden="true" />
-          <button type="button" onClick={() => void add()}>
-            <Plus aria-hidden="true" />
-            Add a file
-          </button>
-        </div>
-
-        <div className="taste-xp-address">
-          <span>Address</span>
-          <p>
-            {'C:\\Kompas\\Your files'}
-            {folder !== 'all' && `\\${current.name}`}
-          </p>
-        </div>
-
-        <div className="taste-xp-body">
-          <nav className="taste-xp-tree" aria-label="Folders">
-            <p>Folders</p>
-            <ul>
-              {FOLDERS.map((item) => {
-                const count =
-                  item.id === 'all'
-                    ? (files?.length ?? 0)
-                    : (files?.filter((file) => file.category === item.id)
-                        .length ?? 0);
-                return (
-                  <li key={item.id} data-child={item.id !== 'all' || undefined}>
-                    <button
-                      type="button"
-                      aria-current={folder === item.id || undefined}
-                      onClick={() => go(item.id)}
-                    >
-                      <span aria-hidden="true">{item.icon}</span>
-                      {item.name}
-                      <small>{count}</small>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-
-          <div className="taste-xp-list">
-            <div className="taste-xp-row taste-xp-head" aria-hidden="true">
-              <span>Name</span>
-              <span>Company</span>
-              <span>Job ad</span>
-              <span>Type</span>
-              <span>Added</span>
-              <span />
-            </div>
-            {files === null ? (
-              <p className="taste-xp-empty" role="status">
-                Opening your files…
-              </p>
-            ) : shown.length === 0 ? (
-              <p className="taste-xp-empty">
-                Nothing in here yet. Add a file ✨
-              </p>
-            ) : (
-              <ul aria-label={`Files in ${current.name}`}>
-                {shown.map((file) => {
-                  const made = madeFor.get(file.id);
-                  const jobUrl = webLink(made?.jobUrl ?? null);
-                  // A PDF can only be looked at; a Word file can be changed.
-                  const canEdit = typeName(file.mediaType) === 'Word';
+          <div className="taste-xp-body">
+            <nav className="taste-xp-tree" aria-label="Folders">
+              <p>Folders</p>
+              <ul>
+                {FOLDERS.map((item) => {
+                  const count =
+                    item.id === 'all'
+                      ? (files?.length ?? 0)
+                      : (files?.filter((file) => file.category === item.id)
+                          .length ?? 0);
                   return (
-                    <li key={file.id} className="taste-xp-row">
-                      <span className="taste-xp-name">
-                        <span
-                          className="taste-xp-icon"
-                          data-type={typeName(file.mediaType)}
-                          aria-hidden="true"
-                        >
-                          {typeName(file.mediaType) === 'Word' ? 'W' : 'PDF'}
-                        </span>
-                        <span title={sizeText(file.sizeBytes)}>
-                          {file.originalName}
-                        </span>
-                      </span>
-                      <span className="taste-xp-company">
-                        {made?.company ?? '—'}
-                      </span>
-                      <span>
-                        {jobUrl ? (
-                          <a
-                            className="taste-xp-link"
-                            href={jobUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            aria-label={`Open the job ad for ${file.originalName}`}
-                          >
-                            Open
-                            <ExternalLink aria-hidden="true" />
-                          </a>
-                        ) : (
-                          '—'
-                        )}
-                      </span>
-                      <span>{typeName(file.mediaType)}</span>
-                      <span>{dateText(file.createdAt)}</span>
-                      <span className="taste-xp-actions">
-                        {confirming === file.id ? (
-                          <>
-                            <em>Delete for good?</em>
-                            <button
-                              type="button"
-                              className="taste-xp-danger"
-                              onClick={() => void remove(file)}
-                            >
-                              Yes
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirming(null)}
-                            >
-                              No
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              aria-label={`${canEdit ? 'Edit' : 'View'} ${file.originalName}`}
-                              onClick={() => void open(file)}
-                            >
-                              {canEdit ? 'Edit' : 'View'}
-                            </button>
-                            <button
-                              type="button"
-                              aria-label={`Download ${file.originalName}`}
-                              onClick={() => void saveCopy(file)}
-                            >
-                              Download
-                            </button>
-                            <button
-                              type="button"
-                              className="taste-xp-danger"
-                              aria-label={`Delete ${file.originalName}`}
-                              onClick={() => setConfirming(file.id)}
-                            >
-                              Delete
-                            </button>
-                          </>
-                        )}
-                      </span>
+                    <li
+                      key={item.id}
+                      data-child={item.id !== 'all' || undefined}
+                    >
+                      <button
+                        type="button"
+                        aria-current={folder === item.id || undefined}
+                        onClick={() => go(item.id)}
+                      >
+                        <span aria-hidden="true">{item.icon}</span>
+                        {item.name}
+                        <small>{count}</small>
+                      </button>
                     </li>
                   );
                 })}
               </ul>
-            )}
-          </div>
-        </div>
+            </nav>
 
-        <footer className="taste-xp-status" role="status">
-          <span>
-            {shown.length} object{shown.length === 1 ? '' : 's'}
-          </span>
-          {status && <span>{status}</span>}
-        </footer>
-      </section>
-    </div>
+            <div className="taste-xp-list">
+              <div className="taste-xp-row taste-xp-head" aria-hidden="true">
+                <span>Name</span>
+                <span>Company</span>
+                <span>Job ad</span>
+                <span>Type</span>
+                <span>Added</span>
+                <span />
+              </div>
+              {files === null ? (
+                <p className="taste-xp-empty" role="status">
+                  Opening your files…
+                </p>
+              ) : shown.length === 0 ? (
+                <p className="taste-xp-empty">
+                  Nothing in here yet. Add a file ✨
+                </p>
+              ) : (
+                <ul aria-label={`Files in ${current.name}`}>
+                  {shown.map((file) => {
+                    const made = madeFor.get(file.id);
+                    const jobUrl = webLink(made?.jobUrl ?? null);
+                    // A PDF can only be looked at; a Word file can be changed.
+                    const canEdit = typeName(file.mediaType) === 'Word';
+                    return (
+                      <li key={file.id} className="taste-xp-row">
+                        <span className="taste-xp-name">
+                          <span
+                            className="taste-xp-icon"
+                            data-type={typeName(file.mediaType)}
+                            aria-hidden="true"
+                          >
+                            {typeName(file.mediaType) === 'Word' ? 'W' : 'PDF'}
+                          </span>
+                          <span title={sizeText(file.sizeBytes)}>
+                            {file.originalName}
+                          </span>
+                        </span>
+                        <span className="taste-xp-company">
+                          {made?.company ?? '—'}
+                        </span>
+                        <span>
+                          {jobUrl ? (
+                            <a
+                              className="taste-xp-link"
+                              href={jobUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              aria-label={`Open the job ad for ${file.originalName}`}
+                            >
+                              Open
+                              <ExternalLink aria-hidden="true" />
+                            </a>
+                          ) : (
+                            '—'
+                          )}
+                        </span>
+                        <span>{typeName(file.mediaType)}</span>
+                        <span>{dateText(file.createdAt)}</span>
+                        <span className="taste-xp-actions">
+                          {confirming === file.id ? (
+                            <>
+                              <em>Delete for good?</em>
+                              <button
+                                type="button"
+                                className="taste-xp-danger"
+                                onClick={() => void remove(file)}
+                              >
+                                Yes
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirming(null)}
+                              >
+                                No
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                aria-label={`${canEdit ? 'Edit' : 'View'} ${file.originalName}`}
+                                onClick={() => void open(file)}
+                              >
+                                {canEdit ? 'Edit' : 'View'}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label={`Download ${file.originalName}`}
+                                onClick={() => void saveCopy(file)}
+                              >
+                                Download
+                              </button>
+                              <button
+                                type="button"
+                                className="taste-xp-danger"
+                                aria-label={`Delete ${file.originalName}`}
+                                onClick={() => setConfirming(file.id)}
+                              >
+                                Delete
+                              </button>
+                            </>
+                          )}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <footer className="taste-xp-status" role="status">
+            <span>
+              {shown.length} object{shown.length === 1 ? '' : 's'}
+            </span>
+            {status && <span>{status}</span>}
+          </footer>
+        </section>
+      </div>
+    </StageOverlay>
   );
 }

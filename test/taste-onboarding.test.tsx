@@ -637,9 +637,8 @@ describe('Taste onboarding', () => {
     expect(button('Leeds').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('plays an intro through its scenes to hello on its own', async () => {
+  it('opens with the cards, which scatter and wrap around Kopi', async () => {
     vi.useFakeTimers();
-    window.localStorage.setItem('kompas.intro', 'cards');
     await act(async () =>
       root.render(<TasteOnboarding onComplete={() => undefined} />),
     );
@@ -649,31 +648,28 @@ describe('Taste onboarding', () => {
     await act(async () => vi.advanceTimersByTime(3700));
     expect(intro.className).toContain('at-scatter at-wrap');
     expect(button('Let’s go!')).toBeUndefined();
-
-    await act(async () => vi.advanceTimersByTime(16_700));
-    expect(intro.getAttribute('data-scene')).toBe('begin');
-    expect(button('Let’s go!')).toBeDefined();
   });
 
-  it('switches to the teaser from the dev picker, and it ends by 14s', async () => {
-    vi.useFakeTimers();
+  it('plays only the mixed intro, with no intro picker', async () => {
     await act(async () =>
       root.render(<TasteOnboarding onComplete={() => undefined} />),
     );
-    await click(button('B · Teaser'));
-    expect(window.localStorage.getItem('kompas.intro')).toBe('teaser');
-    const teaser = container.querySelector('.taste-intro-teaser')!;
-    // A blank first beat, so the question can transition in.
-    expect(teaser.getAttribute('data-scene')).toBe('blank');
-    await act(async () => vi.advanceTimersByTime(50));
-    expect(teaser.getAttribute('data-scene')).toBe('q1');
-    expect(container.textContent).toContain('swipe?');
 
-    await act(async () => vi.advanceTimersByTime(13_000));
-    expect(teaser.getAttribute('data-scene')).toBe('begin');
-    await click(button('Let’s go!'));
-    await act(async () => vi.advanceTimersByTime(400));
-    expect(container.textContent).toContain('A brain for Kopi.');
+    expect(container.querySelector('.taste-intro-mix')).not.toBeNull();
+    expect(container.querySelector('.taste-intro-picker')).toBeNull();
+    expect(button('Mix')).toBeUndefined();
+    expect(button('↻ Replay')).toBeUndefined();
+  });
+
+  it('can be dragged by a strip along the top of the window', async () => {
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} />),
+    );
+
+    const strip = container.querySelector('.taste-window-drag');
+    expect(strip).not.toBeNull();
+    // First, so later controls can mark themselves no-drag over it.
+    expect(strip?.parentElement?.firstElementChild).toBe(strip);
   });
 
   it('mixes the cards opening into the teaser and ends on Kopi', async () => {
@@ -681,7 +677,6 @@ describe('Taste onboarding', () => {
     await act(async () =>
       root.render(<TasteOnboarding onComplete={() => undefined} />),
     );
-    expect(button('Mix').getAttribute('aria-pressed')).toBe('true');
     const cards = container.querySelector('.taste-intro-cards')!;
 
     await act(async () => vi.advanceTimersByTime(13_300));
@@ -715,7 +710,6 @@ describe('Taste onboarding', () => {
     // Pausing clears timers and reads the clock, so fake all of it.
     vi.useRealTimers();
     vi.useFakeTimers();
-    window.localStorage.setItem('kompas.intro', 'cards');
     await act(async () =>
       root.render(<TasteOnboarding onComplete={() => undefined} />),
     );
@@ -736,15 +730,6 @@ describe('Taste onboarding', () => {
     expect(intro.className).not.toContain('is-paused');
     await act(async () => vi.advanceTimersByTime(300));
     expect(intro.getAttribute('data-scene')).toBe('scatter');
-  });
-
-  it('keeps the original intro one pick away', async () => {
-    window.localStorage.setItem('kompas.intro', 'film');
-    await act(async () =>
-      root.render(<TasteOnboarding onComplete={() => undefined} />),
-    );
-    expect(container.textContent).toContain('lecture halls 📚');
-    expect(button('Original').getAttribute('aria-pressed')).toBe('true');
   });
 });
 

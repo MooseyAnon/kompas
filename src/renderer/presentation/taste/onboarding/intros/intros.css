@@ -282,46 +282,6 @@
   white-space: nowrap;
 }
 
-/* ---------- Dev only: pick an intro ---------- */
-.taste-intro-picker {
-  position: fixed;
-  z-index: 50;
-  right: 16px;
-  bottom: 16px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px;
-  border-radius: 99px;
-  background: #0c1015d9;
-  box-shadow: 0 8px 24px #0003;
-  color: #fff;
-  font: 600 12px var(--taste-font);
-}
-
-.taste-intro-picker > span {
-  padding: 0 6px 0 8px;
-  opacity: 0.6;
-}
-
-.taste-intro-picker button {
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 99px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.taste-intro-picker button:hover {
-  background: #ffffff1f;
-}
-
-.taste-intro-picker button[aria-pressed='true'] {
-  background: #0565f7;
-}
-
 /* ---------- The mixed intro: cards, then the teaser ---------- */
 .taste-intro-mix {
   position: absolute;

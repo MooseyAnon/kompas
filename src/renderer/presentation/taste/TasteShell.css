@@ -61,6 +61,57 @@
   transform-origin: center;
 }
 
+/* Drags the window, like a title bar. Below the page buttons (z-index
+   30), which are no-drag, so they still get their clicks. */
+.taste-window-drag {
+  position: absolute;
+  z-index: 25;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/* Windows opened from a stage sit above the page buttons (z-index 30).
+   Their scrims reach far past the stage; the frame clips them at the
+   window's edges, so they always cover the whole window. */
+.taste-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.taste-overlay-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+}
+
+.taste-overlay-stage > * {
+  pointer-events: auto;
+}
+
+.taste-files-backdrop,
+.taste-cvs-backdrop,
+.taste-find-backdrop,
+.taste-role-dialog-backdrop,
+.taste-full-role-backdrop {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.taste-overlay-stage > .taste-files-backdrop,
+.taste-overlay-stage > .taste-cvs-backdrop,
+.taste-overlay-stage > .taste-find-backdrop,
+.taste-overlay-stage > .taste-role-dialog-backdrop,
+.taste-overlay-stage > .taste-full-role-backdrop {
+  inset: -4000px;
+}
+
 /* Docked to the window's bottom edge, scaled like the content (85%). */
 .taste-docked {
   position: absolute;

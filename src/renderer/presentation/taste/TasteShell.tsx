@@ -6,6 +6,7 @@ import { Finale } from './onboarding/Finale';
 import { useWaitingCvReader } from './onboarding/useBrain';
 import { Sky } from './Sky';
 import { Stage } from './Stage';
+import { WindowDrag } from './WindowDrag';
 import './fonts.css';
 import './nav/TasteNav.css';
 import './TasteShell.css';
@@ -47,6 +48,7 @@ export function TasteShell({
       data-testid="taste-shell"
       data-dawn={rising || undefined}
     >
+      <WindowDrag />
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
       <div className="taste-page" hidden={page !== 'discovery'}>
         <JobDiscovery

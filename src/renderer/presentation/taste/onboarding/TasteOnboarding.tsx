@@ -15,19 +15,14 @@ import { HoodPicker } from '../companion/HoodPicker';
 import { readHood, saveHood, type HoodId } from '../companion/hoods';
 import { JellyButton } from '../JellyButton';
 import { aimSearch, LEVELS, startSearch } from '../searchSetup';
-import { canSwitchTheme } from '../theme';
 import { Stage } from '../Stage';
+import { WindowDrag } from '../WindowDrag';
 import wordmark from './assets/kopi-wordmark.png';
 import { BrainStep } from './BrainStep';
 import { BrainTag } from './BrainTag';
 import { matchPlaces, type Place } from './places';
 import { Finale } from './Finale';
-import { Intro } from './Intro';
-import { readIntro, saveIntro, type IntroId } from './intros/choice';
-import { IntroCards } from './intros/IntroCards';
 import { IntroMix } from './intros/IntroMix';
-import { IntroPicker } from './intros/IntroPicker';
-import { IntroTeaser } from './intros/IntroTeaser';
 import { Actions, Heading, SetupBackdrop, SetupKopi } from './pieces';
 import { readWaitingCv, useBrain } from './useBrain';
 import { useCvFacts } from './useCvFacts';
@@ -692,20 +687,6 @@ function usePlaceFromCv(
   return isIdea ? null : place;
 }
 
-/** The intro that plays before hello: one of the variations. */
-function ChosenIntro({
-  intro,
-  onBegin,
-}: {
-  intro: IntroId;
-  onBegin: () => void;
-}) {
-  if (intro === 'mix') return <IntroMix onBegin={onBegin} />;
-  if (intro === 'cards') return <IntroCards onBegin={onBegin} />;
-  if (intro === 'teaser') return <IntroTeaser onBegin={onBegin} />;
-  return <Intro onBegin={onBegin} />;
-}
-
 /**
  * Taste onboarding: Kopi says hello, then gets a brain (Ollama), which can
  * download in the background while she takes the CV and learns their
@@ -721,14 +702,6 @@ export function TasteOnboarding({
   replay?: boolean;
 }) {
   const [step, setStep] = useState<Step>('intro');
-  // Which intro plays, and a count that replays it (dev picker).
-  const [intro, setIntro] = useState<IntroId>(readIntro);
-  const [introPlays, setIntroPlays] = useState(0);
-  const pickIntro = (picked: IntroId) => {
-    saveIntro(picked);
-    setIntro(picked);
-    setIntroPlays((plays) => plays + 1);
-  };
   const [answers, setAnswers] = useState<Answers>({
     roles: [],
     locations: [],
@@ -815,6 +788,7 @@ export function TasteOnboarding({
       className="taste-shell taste-onboarding"
       data-testid="taste-onboarding"
     >
+      <WindowDrag />
       <SetupBackdrop />
       <Stage label="Getting started" width={FRAME_WIDTH} height={FRAME_HEIGHT}>
         {step !== 'intro' && !finale && (
@@ -827,13 +801,7 @@ export function TasteOnboarding({
           hidden={finale}
           inert={leaving || undefined}
         >
-          {step === 'intro' && (
-            <ChosenIntro
-              key={`${intro}-${introPlays}`}
-              intro={intro}
-              onBegin={next}
-            />
-          )}
+          {step === 'intro' && <IntroMix onBegin={next} />}
           {step === 'brain' && <BrainStep brain={brain} onNext={next} />}
           {step === 'cv' && <CvStep brainReady={brainReady} onNext={next} />}
           {step === 'name' && (
@@ -907,9 +875,6 @@ export function TasteOnboarding({
       </Stage>
       {step !== 'intro' && step !== 'brain' && !finale && (
         <BrainTag found={brain.found} onOpen={() => goTo('brain')} />
-      )}
-      {step === 'intro' && canSwitchTheme && (
-        <IntroPicker value={intro} onPick={pickIntro} />
       )}
       {step !== 'intro' && !finale && (
         <nav className="taste-nav" aria-label="Pages">

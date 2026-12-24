@@ -11,6 +11,7 @@ import { HOODS, readHood, saveHood, type HoodId } from '../companion/hoods';
 import { canSwitchTheme, replayOnboarding, saveTheme } from '../theme';
 import '../profile/FilesWindow.css';
 import './SettingsWindow.css';
+import { StageOverlay } from '../Stage';
 
 type Section =
   | 'character'
@@ -94,92 +95,94 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
   const current = SECTIONS.find((item) => item.id === section)!;
 
   return (
-    <div className="taste-files-backdrop" onClick={onClose}>
-      <section
-        className="taste-xp taste-settings-window"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        data-big={big || undefined}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <header className="taste-xp-title">
-          <span aria-hidden="true">⚙️</span>
-          <h2>Control Panel</h2>
-          <div className="taste-xp-window-buttons">
-            <button type="button" aria-label="Minimise" onClick={onClose}>
-              <Minus aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              aria-label={big ? 'Restore' : 'Maximise'}
-              onClick={() => setBig(!big)}
-            >
-              <Square aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="taste-xp-close"
-              aria-label="Close"
-              onClick={onClose}
-            >
-              <X aria-hidden="true" />
-            </button>
+    <StageOverlay>
+      <div className="taste-files-backdrop" onClick={onClose}>
+        <section
+          className="taste-xp taste-settings-window"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Settings"
+          data-big={big || undefined}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <header className="taste-xp-title">
+            <span aria-hidden="true">⚙️</span>
+            <h2>Control Panel</h2>
+            <div className="taste-xp-window-buttons">
+              <button type="button" aria-label="Minimise" onClick={onClose}>
+                <Minus aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={big ? 'Restore' : 'Maximise'}
+                onClick={() => setBig(!big)}
+              >
+                <Square aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="taste-xp-close"
+                aria-label="Close"
+                onClick={onClose}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </div>
+          </header>
+
+          <div className="taste-xp-address">
+            <span>Address</span>
+            <p>{`C:\\Kompas\\Control Panel\\${current.name}`}</p>
           </div>
-        </header>
 
-        <div className="taste-xp-address">
-          <span>Address</span>
-          <p>{`C:\\Kompas\\Control Panel\\${current.name}`}</p>
-        </div>
+          <div className="taste-xp-body">
+            <nav className="taste-xp-tree" aria-label="Settings">
+              <p>Settings</p>
+              <ul>
+                {SECTIONS.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-current={section === item.id || undefined}
+                      onClick={() => setSection(item.id)}
+                    >
+                      <span aria-hidden="true">{item.icon}</span>
+                      {item.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
 
-        <div className="taste-xp-body">
-          <nav className="taste-xp-tree" aria-label="Settings">
-            <p>Settings</p>
-            <ul>
-              {SECTIONS.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-current={section === item.id || undefined}
-                    onClick={() => setSection(item.id)}
-                  >
-                    <span aria-hidden="true">{item.icon}</span>
-                    {item.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <div className="taste-settings">
-            <h3 className="taste-settings-heading">
-              <span aria-hidden="true">{current.icon}</span> {current.name}
-            </h3>
-            {section === 'character' ? (
-              <CharacterSettings />
-            ) : section === 'local-ai' ? (
-              <LocalAi />
-            ) : section === 'audio' ? (
-              <AudioSettings />
-            ) : section === 'browsers' ? (
-              <BrowserSettings />
-            ) : section === 'system' ? (
-              <>
-                <TasteSystemExtras />
-                <SystemSettings
-                  showLookSwitch={false}
-                  onOpenLocalAi={() => setSection('local-ai')}
-                />
-              </>
-            ) : section === 'diagnostics' ? (
-              <DiagnosticsSettings />
-            ) : (
-              <StorageSettings />
-            )}
+            <div className="taste-settings">
+              <h3 className="taste-settings-heading">
+                <span aria-hidden="true">{current.icon}</span> {current.name}
+              </h3>
+              {section === 'character' ? (
+                <CharacterSettings />
+              ) : section === 'local-ai' ? (
+                <LocalAi />
+              ) : section === 'audio' ? (
+                <AudioSettings />
+              ) : section === 'browsers' ? (
+                <BrowserSettings />
+              ) : section === 'system' ? (
+                <>
+                  <TasteSystemExtras />
+                  <SystemSettings
+                    showLookSwitch={false}
+                    onOpenLocalAi={() => setSection('local-ai')}
+                  />
+                </>
+              ) : section === 'diagnostics' ? (
+                <DiagnosticsSettings />
+              ) : (
+                <StorageSettings />
+              )}
+            </div>
           </div>
-        </div>
-      </section>
-    </div>
+        </section>
+      </div>
+    </StageOverlay>
   );
 }

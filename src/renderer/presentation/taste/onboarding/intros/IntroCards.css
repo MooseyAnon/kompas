@@ -474,7 +474,7 @@
 }
 
 .at-tile .a-tile-roll span {
-  animation: a-roll 4.2s linear 1s both;
+  animation: a-roll 4.2s linear 0.8s both;
 }
 
 @keyframes a-roll {

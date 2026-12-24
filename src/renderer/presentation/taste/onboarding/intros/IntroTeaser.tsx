@@ -1,7 +1,7 @@
 import { Mic, MousePointer2, Plus, Pointer } from 'lucide-react';
 import React from 'react';
 import { Companion } from '../../companion/Companion';
-import { DEFAULT_HOOD, HOODS } from '../../companion/hoods';
+import { HOODS } from '../../companion/hoods';
 import dance from '../../companion/poses/tomato-dance.gif';
 import wordmark from '../assets/kopi-wordmark.png';
 import megaphone from '../assets/megaphone.png';
@@ -51,23 +51,22 @@ const SCENES: readonly Scene<TeaserScene>[] = [
 ];
 
 /**
- * The mixed intro takes its time: longer holds between screens, and the
- * letters spring in as the big word sweeps off, so one flows into the next.
+ * The mixed intro: "swipe?" follows "job hunting" straight on, Kopi's
+ * name writes in beside her, and the hood flashes lead straight to the
+ * ask box, already filled, with no cards flying in.
  */
 const MIXED_SCENES: readonly Scene<TeaserScene>[] = [
   { name: 'blank', at: 0 },
   { name: 'q1', at: 50 },
-  { name: 'q2', at: 1600 },
-  { name: 'drag', at: 4400 },
-  { name: 'intro', at: 5700 },
-  { name: 'settle', at: 6650 },
-  { name: 'swirl', at: 8200 },
-  { name: 'lockup', at: 12100 },
-  { name: 'hoods', at: 14600 },
-  { name: 'ask', at: 16600 },
-  { name: 'grab', at: 17700 },
-  { name: 'fill', at: 18700 },
-  { name: 'begin', at: 20700 },
+  { name: 'q2', at: 300 },
+  { name: 'drag', at: 2500 },
+  { name: 'intro', at: 3700 },
+  { name: 'settle', at: 4650 },
+  { name: 'swirl', at: 5750 },
+  { name: 'lockup', at: 7450 },
+  { name: 'hoods', at: 10150 },
+  { name: 'ask', at: 11500 },
+  { name: 'begin', at: 13300 },
 ];
 
 type IntroTeaserProps = {
@@ -108,8 +107,9 @@ function word(index: number): React.CSSProperties {
  * Variation B, a 14-second teaser. "What if job hunting / was just a
  * swipe?" writes itself in line by line (a sticker each, and a cursor
  * swiping "swipe?"), "Introducing" streaks past and its letters
- * swirl into Kopi, her logo locks up and flashes through every headpiece,
- * then cards fly into an ask box and hello follows. Clicking skips.
+ * drop away as Kopi jumps up, her name writes in beside her, she flashes
+ * through every headpiece, then cards fly into an ask box and hello
+ * follows. Clicking skips.
  */
 export function IntroTeaser({ onBegin, mixed, skipped }: IntroTeaserProps) {
   const { scene, className, skip } = useScenes(
@@ -182,9 +182,6 @@ export function IntroTeaser({ onBegin, mixed, skipped }: IntroTeaserProps) {
 
       <div className="b-kopi" aria-hidden="true">
         <img src={dance} alt="" />
-      </div>
-      <div className="b-logo" aria-hidden="true">
-        <Companion hood={DEFAULT_HOOD} framing="head" still />
       </div>
       <p className="b-wordmark" aria-hidden="true">
         <img src={wordmark} alt="" />

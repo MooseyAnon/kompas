@@ -9,15 +9,16 @@ import { useScenes, type Scene } from './useScenes';
  */
 const PARTS: readonly Scene<'cards' | 'teaser'>[] = [
   { name: 'cards', at: 0 },
-  { name: 'teaser', at: HAND_AT + 1900 },
+  { name: 'teaser', at: HAND_AT + 1700 },
 ];
 
 /**
  * The mixed intro: A's opening (Kopi jumps up, the roles orbit her and
  * spiral into a tile counting to 8, the steps write in), then "What if"
  * writes in and the + turns into the "job hunting" sticker beside it, and
- * the teaser carries on from there: the swipe, Introducing, Kopi, the hood
- * flashes and the ask box, where Kopi pops up with the button to start.
+ * the teaser carries on from there: the swipe, Introducing, Kopi and her
+ * name, the hood flashes and the filled ask box, where Kopi pops up with
+ * the button to start.
  * Clicking skips to that screen.
  */
 export function IntroMix({ onBegin }: { onBegin: () => void }) {

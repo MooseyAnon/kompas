@@ -679,16 +679,16 @@ describe('Taste onboarding', () => {
     );
     const cards = container.querySelector('.taste-intro-cards')!;
 
-    await act(async () => vi.advanceTimersByTime(13_300));
+    await act(async () => vi.advanceTimersByTime(12_000));
     expect(cards.getAttribute('data-scene')).toBe('list');
 
     // The + turns into the question's "job hunting" sticker…
-    await act(async () => vi.advanceTimersByTime(1_800));
+    await act(async () => vi.advanceTimersByTime(1_500));
     expect(cards.getAttribute('data-scene')).toBe('hand');
     expect(container.querySelector('.taste-intro-teaser')).toBeNull();
 
     // …next to "What if", and the teaser takes over from there.
-    await act(async () => vi.advanceTimersByTime(1_900));
+    await act(async () => vi.advanceTimersByTime(1_700));
     expect(container.querySelector('.taste-intro-cards')).toBeNull();
     const teaser = container.querySelector('.taste-intro-teaser')!;
     await act(async () => vi.advanceTimersByTime(100));
@@ -697,7 +697,20 @@ describe('Taste onboarding', () => {
     expect(button('Let’s go!')).toBeUndefined();
 
     // No separate hello: Kopi pops up by the ask box with the button.
-    await act(async () => vi.advanceTimersByTime(20_600));
+    // "was just a swipe?" follows straight on.
+    await act(async () => vi.advanceTimersByTime(300));
+    expect(teaser.getAttribute('data-scene')).toBe('q2');
+
+    // Kopi's name writes in beside her; the flashes lead straight to
+    // the filled ask box.
+    await act(async () => vi.advanceTimersByTime(7_100));
+    expect(teaser.getAttribute('data-scene')).toBe('lockup');
+    expect(teaser.querySelector('.b-logo')).toBeNull();
+    await act(async () => vi.advanceTimersByTime(4_000));
+    expect(teaser.getAttribute('data-scene')).toBe('ask');
+    expect(teaser.className).not.toContain('at-grab');
+
+    await act(async () => vi.advanceTimersByTime(1_800));
     expect(teaser.getAttribute('data-scene')).toBe('begin');
     expect(teaser.querySelector('.b-end-kopi')).not.toBeNull();
     expect(container.textContent).not.toContain('Oh,hey.Youmadeit.');
@@ -715,7 +728,7 @@ describe('Taste onboarding', () => {
     );
     const intro = container.querySelector('.taste-intro-cards')!;
 
-    await act(async () => vi.advanceTimersByTime(1_000));
+    await act(async () => vi.advanceTimersByTime(800));
     vi.mocked(document.hasFocus).mockReturnValue(false);
     await act(async () => window.dispatchEvent(new Event('blur')));
     expect(intro.className).toContain('is-paused');

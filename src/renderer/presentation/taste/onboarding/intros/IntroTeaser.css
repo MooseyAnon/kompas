@@ -1,6 +1,13 @@
 /* Variation B: a 14-second teaser. Like A, each element moves between
    the scenes it has reached (.at-*); later scenes override earlier ones. */
 
+/* Everything here is for show, and a faded layer still covers what's
+   under it (the flash cuts cover the whole screen): clicks go to the
+   intro itself, to skip, or to Let's go, the one control. */
+.taste-intro-teaser > * {
+  pointer-events: none;
+}
+
 /* ---------- Backdrops ---------- */
 .taste-intro-teaser .b-paper {
   inset: var(--bleed);
@@ -152,11 +159,11 @@
 
 .b-mixed.at-q2 .b-line-two .b-word {
   transition-duration: 0.6s, 0.7s, 0.6s;
-  transition-delay: calc(0.2s + var(--i) * 0.2s);
+  transition-delay: calc(0.1s + var(--i) * 0.15s);
 }
 
 .b-mixed.at-q2 .b-hand {
-  transition-delay: 1.7s;
+  transition-delay: 1.2s;
 }
 
 .b-mixed.at-intro .b-line .b-word {
@@ -293,8 +300,8 @@
   }
 }
 
-/* The letters drop away one after another, and Kopi jumps up from below
-   into where the word was. */
+/* The letters drop away one after another while Kopi jumps up from
+   below into where the word was. */
 .at-swirl .b-introducing span {
   opacity: 0;
   translate: 0 170px;
@@ -319,7 +326,7 @@
 
 .at-swirl .b-kopi {
   opacity: 1;
-  animation: b-kopi-jump 1.1s 0.55s both;
+  animation: b-kopi-jump 1.1s both;
 }
 
 @keyframes b-kopi-jump {
@@ -357,14 +364,19 @@
   }
 }
 
-/* She shrinks into the middle as her logo tile pops out of it. */
+/* She steps left as her name writes in beside her. */
 .at-lockup .b-kopi {
-  opacity: 0;
-  scale: 0.35;
+  translate: -170px 0;
   animation: none;
-  transition:
-    scale 0.6s var(--swoop),
-    opacity 0.3s ease 0.3s;
+  transition: translate 0.8s var(--swoop);
+}
+
+/* The hood flashes cover the screen, and she and her name go under the
+   first one, so the ask box follows the flashes straight on. */
+.at-hoods .b-kopi,
+.at-hoods .b-wordmark {
+  opacity: 0;
+  transition: opacity 0.2s ease 0.25s;
 }
 
 .b-kopi > img {
@@ -373,65 +385,15 @@
   height: 100%;
 }
 
-.b-logo > .taste-companion,
 .b-cut > .taste-companion {
   width: 100%;
   height: 100%;
 }
 
-/* ---------- Logo lock-up ---------- */
-.taste-intro-teaser .b-logo {
-  z-index: 14;
-  left: 0;
-  top: 0;
-  width: 140px;
-  height: 140px;
-  overflow: hidden;
-  box-sizing: border-box;
-  border: 6px solid #fffafc;
-  border-radius: 40px;
-  background: #0565f7;
-  box-shadow:
-    inset 0 2px 10px #ffffff66,
-    0 16px 30px -10px #0565f7aa;
-  translate: calc(624px - 70px) calc(383px - 70px);
-  opacity: 0;
-  scale: 0.3;
-  transition:
-    opacity 0.3s ease,
-    scale 0.4s var(--swoop);
-}
-
-.b-logo > .taste-companion {
-  translate: 0 12px;
-}
-
-.at-lockup .b-logo {
-  translate: calc(500px - 70px) calc(383px - 70px);
-  opacity: 1;
-  scale: 1;
-  animation: b-logo 1.1s backwards;
-}
-
-@keyframes b-logo {
-  0% {
-    translate: calc(624px - 70px) calc(383px - 70px);
-    opacity: 0;
-    scale: 0.3;
-    animation-timing-function: var(--spring);
-  }
-
-  45% {
-    translate: calc(624px - 70px) calc(383px - 70px);
-    opacity: 1;
-    scale: 1;
-    animation-timing-function: var(--swoop);
-  }
-}
-
+/* ---------- Her name, beside her ---------- */
 .taste-intro-teaser .b-wordmark {
   z-index: 14;
-  left: 594px;
+  left: 616px;
   top: 300px;
   display: grid;
   justify-items: start;
@@ -446,8 +408,8 @@
 }
 
 .b-wordmark img {
-  width: 250px;
-  height: 108px;
+  width: 320px;
+  height: 104px;
   object-fit: contain;
   object-position: left center;
 }
@@ -455,13 +417,6 @@
 .at-lockup .b-wordmark {
   clip-path: inset(0 0 0 0);
   translate: 0 0;
-}
-
-.at-ask .b-logo,
-.at-ask .b-wordmark {
-  opacity: 0;
-  scale: 0.8;
-  transition-delay: 0s;
 }
 
 /* ---------- Flash cuts: Kopi in every headpiece ---------- */
@@ -804,14 +759,46 @@
 }
 
 /* ---------- The mix's pacing ----------
-   The logo locks up slowly. */
-.b-mixed.at-lockup .b-logo {
-  animation-duration: 2s;
-}
-
+   Her name writes in slowly, as she steps aside for it. */
 .b-mixed .b-wordmark {
   transition:
-    clip-path 1s var(--swoop) 1.1s,
-    translate 1s var(--glide) 1.1s,
-    opacity 0.3s ease;
+    clip-path 1s var(--swoop) 0.35s,
+    translate 1s var(--glide) 0.35s,
+    opacity 0.2s ease 0.25s;
+}
+
+/* The mix's ask box arrives already filled: the roles pop into their
+   slots, with no cursor and no cards flying in. */
+.b-mixed .b-card {
+  translate: calc(var(--slot-x) - 100px) calc(366px - 59px);
+  rotate: 0deg;
+  opacity: 0;
+  scale: 0.3;
+}
+
+.b-mixed.at-ask .b-card {
+  translate: calc(var(--slot-x) - 100px) calc(366px - 59px);
+  rotate: 0deg;
+  opacity: 1;
+  scale: 0.52;
+  transition:
+    scale 0.5s var(--spring) calc(0.35s + var(--i) * 0.08s),
+    opacity 0.25s ease calc(0.35s + var(--i) * 0.08s),
+    translate 0.9s var(--swoop);
+}
+
+.b-mixed.at-ask .b-hand {
+  opacity: 0;
+}
+
+.b-mixed.at-ask .b-ask-label,
+.b-mixed.at-ask .b-ask-text {
+  opacity: 0;
+  transition: none;
+}
+
+.b-mixed.at-ask .b-ask-found {
+  translate: -50% 0;
+  opacity: 1;
+  scale: 1;
 }

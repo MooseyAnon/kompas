@@ -35,20 +35,20 @@ type CardsScene =
 
 const SCENES: readonly Scene<CardsScene>[] = [
   { name: 'jump', at: 0 },
-  { name: 'scatter', at: 1200 },
-  { name: 'wrap', at: 3600 },
-  { name: 'tile', at: 7000 },
-  { name: 'pill', at: 12600 },
-  { name: 'list', at: 13200 },
-  { name: 'focus', at: 15700 },
-  { name: 'tick', at: 16900 },
-  { name: 'promise', at: 17900 },
-  { name: 'banner', at: 18900 },
-  { name: 'begin', at: 20300 },
+  { name: 'scatter', at: 1000 },
+  { name: 'wrap', at: 3000 },
+  { name: 'tile', at: 6000 },
+  { name: 'pill', at: 11300 },
+  { name: 'list', at: 11800 },
+  { name: 'focus', at: 14300 },
+  { name: 'tick', at: 15500 },
+  { name: 'promise', at: 16500 },
+  { name: 'banner', at: 17500 },
+  { name: 'begin', at: 18900 },
 ];
 
 /** When the mix's + becomes the question's sticker, after the steps. */
-export const HAND_AT = 15000;
+export const HAND_AT = 13400;
 
 /**
  * The mixed intro plays only the opening, up to the steps, then hands

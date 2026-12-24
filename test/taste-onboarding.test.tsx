@@ -222,8 +222,7 @@ describe('Taste onboarding', () => {
     await click(button('Continue'));
     await advance();
 
-    // Roles, last: pick a suggestion and type your own, which finishes.
-    // There's no character step: everyone starts as the tomato.
+    // Roles: pick a suggestion and type your own.
     expect(container.textContent).toContain('Where are we heading?');
     await click(button('Product designer'));
     const roleInput = container.querySelector('input')!;
@@ -234,8 +233,21 @@ describe('Taste onboarding', () => {
       );
     });
     expect(button('UX researcher').getAttribute('aria-pressed')).toBe('true');
-    expect(container.textContent).not.toContain('Pick your character.');
-    await click(button('Let’s go!'));
+    await click(button('Continue'));
+    await advance();
+
+    // The character, last, then on to their ID card.
+    expect(container.textContent).toContain('Pick your character.');
+    expect(container.textContent).toContain('Tomato');
+    await click(
+      container.querySelector<HTMLButtonElement>(
+        '[aria-label="Try the tangerine hood"]',
+      )!,
+    );
+    expect(container.querySelector('.taste-hoods-name')?.textContent).toBe(
+      'Tangerine',
+    );
+    await click(button('Select character'));
 
     expect(calls('profile.update')[0].payload).toEqual({
       patch: { displayName: 'Cil' },
@@ -259,7 +271,7 @@ describe('Taste onboarding', () => {
       location: 'Bristol',
     });
     expect(calls('onboarding.complete')).toHaveLength(1);
-    expect(window.localStorage.getItem('kompas.taste.hood')).toBeNull();
+    expect(window.localStorage.getItem('kompas.taste.hood')).toBe('tangerine');
 
     // The new ID card drops in, then the app opens.
     expect(

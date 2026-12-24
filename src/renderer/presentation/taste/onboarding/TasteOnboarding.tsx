@@ -11,6 +11,8 @@ import {
   suggestRoles,
   updateProfile,
 } from '../../../api';
+import { HoodPicker } from '../companion/HoodPicker';
+import { readHood, saveHood, type HoodId } from '../companion/hoods';
 import { JellyButton } from '../JellyButton';
 import { aimSearch, LEVELS, startSearch } from '../searchSetup';
 import { canSwitchTheme } from '../theme';
@@ -41,8 +43,9 @@ const FRAME_HEIGHT = 766;
 
 /**
  * Name comes straight after the CV, so it can be filled in from it. Roles
- * come last: suggesting them needs the CV read, and the brain that reads
- * it may still be downloading, so this gives it the most time.
+ * come late: suggesting them needs the CV read, and the brain that reads
+ * it may still be downloading, so this gives it the most time. Picking
+ * their character ends it, and leads into their ID card.
  */
 const STEPS = [
   'intro',
@@ -52,6 +55,7 @@ const STEPS = [
   'level',
   'location',
   'role',
+  'look',
 ] as const;
 type Step = (typeof STEPS)[number];
 
@@ -71,6 +75,7 @@ export type Answers = {
   locations: string[];
   levels: string[];
   name: string;
+  hood: HoodId;
 };
 
 /** How often to ask for CV-based roles while the CV is being read. */
@@ -274,9 +279,6 @@ function PickManyStep({
   skipLabel,
   suggest,
   ideasNote,
-  nextLabel = 'Continue',
-  busy = false,
-  problem = null,
   onChange,
   onNext,
 }: {
@@ -290,11 +292,6 @@ function PickManyStep({
   suggest?: (query: string) => Place[];
   /** A line about where the ideas came from (e.g. "From your CV ✨"). */
   ideasNote?: string | null;
-  /** The main button's words; the last step finishes setup. */
-  nextLabel?: string;
-  /** Finishing setup: the buttons wait, and any problem shows. */
-  busy?: boolean;
-  problem?: string | null;
   onChange: (values: string[]) => void;
   onNext: (values: string[]) => void;
 }) {
@@ -412,34 +409,26 @@ function PickManyStep({
           (values.length > 0 || text.trim() !== '') && (
             <JellyButton
               size="lg"
-              disabled={busy}
               onClick={() => {
                 const typed = matches[highlight]?.name ?? text;
                 onNext(typed.trim() ? add(typed) : values);
               }}
             >
-              {busy ? 'Setting up…' : nextLabel}
+              Continue
             </JellyButton>
           )
         }
         secondary={
-          <>
-            {!values.length && !text.trim() && (
-              <button
-                type="button"
-                className="taste-ob-link"
-                disabled={busy}
-                onClick={() => onNext(values)}
-              >
-                {skipLabel}
-              </button>
-            )}
-            {problem && (
-              <p className="taste-ob-problem" role="alert">
-                {problem}
-              </p>
-            )}
-          </>
+          !values.length &&
+          !text.trim() && (
+            <button
+              type="button"
+              className="taste-ob-link"
+              onClick={() => onNext(values)}
+            >
+              {skipLabel}
+            </button>
+          )
         }
       />
       <SetupKopi line={bubble} cheer={values.length} />
@@ -584,6 +573,41 @@ function NameStep({
   );
 }
 
+function LookStep({
+  value,
+  busy,
+  problem,
+  onChange,
+  onFinish,
+}: {
+  value: HoodId;
+  busy: boolean;
+  problem: string | null;
+  onChange: (value: HoodId) => void;
+  onFinish: () => void;
+}) {
+  return (
+    <div className="taste-ob-step taste-ob-look">
+      <Heading title="Pick your *character*." />
+      <HoodPicker value={value} onChange={onChange} />
+      <Actions
+        primary={
+          <JellyButton size="lg" disabled={busy} onClick={onFinish}>
+            {busy ? 'Setting up…' : 'Select character'}
+          </JellyButton>
+        }
+        secondary={
+          problem && (
+            <p className="taste-ob-problem" role="alert">
+              {problem}
+            </p>
+          )
+        }
+      />
+    </div>
+  );
+}
+
 /**
  * Saves what was gathered and points the first search at it. Each part is
  * tried on its own, so one problem doesn't lose the rest; what failed is
@@ -591,6 +615,8 @@ function NameStep({
  */
 export async function saveAnswers(answers: Answers): Promise<string[]> {
   const problems: string[] = [];
+  saveHood(answers.hood);
+
   const attempt = async (what: string, work: () => Promise<unknown>) => {
     try {
       await work();
@@ -683,8 +709,8 @@ function ChosenIntro({
 /**
  * Taste onboarding: Kopi says hello, then gets a brain (Ollama), which can
  * download in the background while she takes the CV and learns their
- * name, level, places and roles. Their character starts as the tomato;
- * they can change it in Settings.
+ * name, level, places and roles. They pick their character last, which
+ * leads into their new ID card. They can change it later in Settings.
  * `replay` runs it again for someone already set up, without resetting.
  */
 export function TasteOnboarding({
@@ -708,6 +734,8 @@ export function TasteOnboarding({
     locations: [],
     levels: [],
     name: '',
+    // A replay starts on the character they already have.
+    hood: readHood(),
   });
   const set = useCallback(
     (patch: Partial<Answers>) =>
@@ -834,13 +862,10 @@ export function TasteOnboarding({
               tone="coral"
               bubble="Dream role? Maybe role? Pick a few, no pressure 💅"
               skipLabel="Still figuring it out"
-              nextLabel="Let’s go!"
-              busy={busy}
-              problem={problem}
               onChange={(roles) => set({ roles })}
               onNext={(roles) => {
                 set({ roles });
-                void finish({ ...answers, roles });
+                next();
               }}
             />
           )}
@@ -867,6 +892,15 @@ export function TasteOnboarding({
               values={answers.levels}
               onChange={(levels) => set({ levels })}
               onNext={next}
+            />
+          )}
+          {step === 'look' && (
+            <LookStep
+              value={answers.hood}
+              busy={busy}
+              problem={problem}
+              onChange={(hood) => set({ hood })}
+              onFinish={() => void finish(answers)}
             />
           )}
         </div>

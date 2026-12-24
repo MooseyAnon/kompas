@@ -218,6 +218,68 @@ describe('Taste profile page and navigation', () => {
     vi.unstubAllGlobals();
   });
 
+  it('reads a CV that waited for Kopi’s brain once the download lands', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    let modelReady = false;
+    const answer = backend.getMockImplementation()!;
+    backend.mockImplementation(
+      async (input: { module: string; action: string }) => {
+        const ok = (data: unknown) => ({ ok: true, data });
+        // They finished setup before the model downloaded.
+        if (input.module === 'cvImports' && input.action === 'list')
+          return ok({
+            items: [
+              {
+                id: id(8),
+                status: 'failed',
+                diagnostics: { errorCode: 'MODEL_UNAVAILABLE' },
+              },
+            ],
+          });
+        if (input.module === 'cvImports' && input.action === 'retry')
+          return ok({ item: { id: id(8), status: 'processing' } });
+        if (input.action === 'hardware.get')
+          return ok({ platform: 'darwin', totalMemoryBytes: 16 * 1024 ** 3 });
+        if (input.action === 'provider.health')
+          return ok({ item: { runtimeVersion: '0.12.3' } });
+        if (input.action === 'models.list')
+          return ok({
+            items: modelReady
+              ? [
+                  {
+                    providerId: 'ollama',
+                    id: 'qwen3.5:4b',
+                    displayName: 'Qwen',
+                    locality: 'local',
+                    installed: true,
+                  },
+                ]
+              : [],
+          });
+        if (input.action === 'settings.get')
+          return ok({
+            settings: { mode: 'local_only', providerId: null, modelId: null },
+            resolvedModel: null,
+            warnings: [],
+          });
+        if (input.action === 'settings.update') return ok({ settings: {} });
+        return answer(input);
+      },
+    );
+    const retries = () =>
+      backend.mock.calls.filter(([input]) => input.action === 'retry');
+
+    await act(async () => root.render(<TasteShell />));
+    expect(retries()).toHaveLength(0);
+
+    modelReady = true;
+    await act(async () => {
+      vi.advanceTimersByTime(15000);
+    });
+    expect(retries()[0][0].payload).toEqual({ importId: id(8) });
+    vi.useRealTimers();
+  });
+
   it('opens Profile with red, comes back with yellow and home with green', async () => {
     await act(async () => root.render(<TasteShell />));
     const back = () =>

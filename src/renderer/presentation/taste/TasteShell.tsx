@@ -3,6 +3,7 @@ import { JobDiscovery } from './discovery/JobDiscovery';
 import { TasteNav } from './nav/TasteNav';
 import { Profile } from './profile/Profile';
 import { Finale } from './onboarding/Finale';
+import { useWaitingCvReader } from './onboarding/useBrain';
 import { Sky } from './Sky';
 import { Stage } from './Stage';
 import './fonts.css';
@@ -32,6 +33,7 @@ export function TasteShell({
   const [pages, setPages] = useState<TastePage[]>(['discovery']);
   const page = pages[pages.length - 1];
   const [celebrating, setCelebrating] = useState(false);
+  useWaitingCvReader();
 
   const open = (next: TastePage) =>
     setPages((stack) =>

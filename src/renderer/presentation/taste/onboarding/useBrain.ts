@@ -10,6 +10,9 @@ import {
 /** How often to look for Ollama and the model until she has a brain. */
 const POLL_MS = 4000;
 
+/** After setup, how often to look for her brain while a CV waits on it. */
+const WAITING_POLL_MS = 15000;
+
 export const DEFAULT_MODEL = 'qwen3.5:4b';
 
 export type Look = BrainState | 'looking';
@@ -36,20 +39,60 @@ const NOT_FOUND: BrainCheck = {
 /** Why a CV read fails when no model is ready to read it. */
 const NO_MODEL = 'MODEL_UNAVAILABLE';
 
-/**
- * Reads a CV that was added before Kopi had a brain: its read failed for
- * want of a model, so it's tried again now there is one.
- */
-export async function readWaitingCv(): Promise<boolean> {
+/** A CV added before Kopi had a brain: its read failed for want of one. */
+async function waitingCv() {
   const imports = await listCvImports();
-  const waiting = imports.find(
+  return imports.find(
     (item) =>
       item.status === 'failed' && item.diagnostics.errorCode === NO_MODEL,
   );
+}
+
+/** Reads a CV that was waiting for a brain, now there is one. */
+export async function readWaitingCv(): Promise<boolean> {
+  const waiting = await waitingCv();
   if (!waiting) return false;
 
   await retryCvImport(waiting.id);
   return true;
+}
+
+/**
+ * After setup: if a CV is still waiting for Kopi's brain (they finished
+ * before the download did), look for the brain every so often and read
+ * the CV once it's there. Nothing to wait for, nothing happens.
+ */
+export function useWaitingCvReader(): void {
+  useEffect(() => {
+    let stopped = false;
+    let timer = 0;
+
+    const look = async () => {
+      try {
+        const waiting = await waitingCv();
+        if (stopped || !waiting) return;
+
+        const { model } = await machineHints();
+        const brain = await connectBrain(model);
+        if (stopped) return;
+
+        if (brain.state === 'ready') {
+          await retryCvImport(waiting.id);
+          return;
+        }
+      } catch {
+        // Couldn't tell this time; look again later.
+      }
+      if (!stopped)
+        timer = window.setTimeout(() => void look(), WAITING_POLL_MS);
+    };
+
+    void look();
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 }
 
 /**

@@ -518,3 +518,84 @@
     animation: none;
   }
 }
+
+/* "While her brain downloads": two quick checks in a card of their own,
+   beside the brain's three. They aren't in order, so none is dimmed. */
+.taste-ob-card.taste-ob-extras-card {
+  left: 935px;
+  top: 236px;
+  width: 250px;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 18px 18px 20px;
+  border: 2px solid #fff;
+  border-radius: 24px;
+  background: #ffffffd9;
+  box-shadow:
+    6px 6px 0 #0565f72e,
+    0 30px 70px -30px #3c3c8c66;
+  text-align: left;
+}
+
+.taste-ob-extras-card .taste-ob-task {
+  opacity: 1;
+}
+
+.taste-ob-extras-card .taste-ob-tasks-label {
+  margin: 0;
+  color: #0565f7;
+  font:
+    400 11.5px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.taste-ob-mic {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.taste-ob-mic-button {
+  flex: none;
+  padding: 6px 13px;
+  border: 0;
+  border-radius: 10px;
+  background: #0565f7;
+  box-shadow: 2px 2px 0 #0565f72e;
+  font:
+    400 13px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #fff;
+  cursor: pointer;
+}
+
+.taste-ob-mic-button:hover {
+  translate: 0 -1px;
+}
+
+/* How loud they are, while it listens. */
+.taste-ob-mic-level {
+  flex: none;
+  width: 110px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #eef4ff;
+}
+
+.taste-ob-mic-level > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #0565f7, #12b76a);
+  transform-origin: left;
+  transition: transform 0.08s linear;
+}

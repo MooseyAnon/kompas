@@ -52,6 +52,41 @@ async function type(input: HTMLInputElement, value: string) {
   });
 }
 
+/** A microphone that hears `level` (RMS) from the first moment. */
+function fakeMic(level: number) {
+  const stop = vi.fn();
+  vi.stubGlobal('navigator', {
+    ...navigator,
+    mediaDevices: {
+      getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop }] })),
+    },
+  });
+  // Each frame is read straight away, so the check settles at once.
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => {
+    next(0);
+    return 0;
+  });
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      createAnalyser() {
+        return {
+          fftSize: 32,
+          getFloatTimeDomainData: (samples: Float32Array) =>
+            samples.fill(level),
+        };
+      }
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      close() {
+        return Promise.resolve();
+      }
+    },
+  );
+  return stop;
+}
+
 beforeEach(() => {
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
@@ -93,6 +128,18 @@ beforeEach(() => {
         });
       if (action === 'skills.list') return ok({ names: [] });
       if (action === 'list') return ok({ items: [], nextCursor: null });
+      if (action === 'browsers.list')
+        return ok({
+          browsers: [
+            {
+              id: 'chrome',
+              displayName: 'Google Chrome',
+              detected: true,
+              supported: true,
+              launchVerified: null,
+            },
+          ],
+        });
       if (action === 'hardware.get')
         return ok({ platform: 'darwin', totalMemoryBytes: 16 * 1024 ** 3 });
       if (action === 'settings.get')
@@ -170,13 +217,13 @@ describe('Taste onboarding', () => {
     await advance();
 
     // Brain: it looks straight away; Ollama has the model, so it's picked
-    // and every task ticks itself off.
+    // and its three tasks tick themselves off, as does Chrome.
     expect(container.textContent).toContain('A brain for Kopi.');
     expect(container.textContent).toContain('ollama pull qwen3.5:4b');
     expect(container.textContent).toContain('qwen3.5:4b model, about 3.4 GB');
     expect(
       container.querySelectorAll('.taste-ob-task[data-done]'),
-    ).toHaveLength(3);
+    ).toHaveLength(4);
     expect(container.textContent).toContain('✓ Ollama 0.12.3');
     expect(calls('settings.update')[0].payload).toEqual({
       patch: {
@@ -186,6 +233,22 @@ describe('Taste onboarding', () => {
       },
     });
     expect(container.textContent).toContain('Brain connected');
+
+    // While it downloads: Chrome is found, and the mic hears them. Then
+    // everything's done, so it moves on by itself. Nothing is recorded:
+    // the mic is let go straight away.
+    expect(container.textContent).toContain('While her brain downloads');
+    expect(
+      container.querySelectorAll('.taste-ob-task[data-done]'),
+    ).toHaveLength(4);
+    expect(button('Continue')).toBeDefined();
+    const stopMic = fakeMic(0.2);
+    await click(button('🎙️ Say hi'));
+    expect(stopMic).toHaveBeenCalled();
+    expect(
+      container.querySelectorAll('.taste-ob-task[data-done]'),
+    ).toHaveLength(5);
+    expect(calls('capture.begin')).toHaveLength(0);
     await advance(2200);
 
     // CV: skip it.
@@ -350,20 +413,75 @@ describe('Taste onboarding', () => {
     await advance();
     const done = () =>
       container.querySelectorAll('.taste-ob-task[data-done]').length;
-    expect(done()).toBe(0);
+    // Chrome is already there; nothing else yet.
+    expect(done()).toBe(1);
 
     // Ollama installed and open: the first two tick, it waits for the model.
     stage = 'ollama';
     await advance(4000);
-    expect(done()).toBe(2);
+    expect(done()).toBe(3);
     expect(container.textContent).toContain('waiting for qwen3.5:4b');
 
-    // The model downloaded: all three, then on to the CV by itself.
+    // The model downloaded: all three, and Chrome. The mic check is
+    // still to do, so it waits for Continue.
     stage = 'ready';
     await advance(4000);
-    expect(done()).toBe(3);
+    expect(done()).toBe(4);
     expect(container.textContent).toContain('Brain connected');
     await advance(2200);
+    expect(container.textContent).toContain('A brain for Kopi.');
+    await click(button('Continue'));
+    await advance();
+    expect(container.textContent).toContain('Pass me your CV.');
+  });
+
+  it('says what to do with no mic access and no Chrome or Edge', async () => {
+    const answer = backend.getMockImplementation()!;
+    backend.mockImplementation(
+      async (input: { action: string; payload: Record<string, unknown> }) => {
+        if (input.action === 'browsers.list')
+          return {
+            ok: true,
+            data: {
+              browsers: [
+                {
+                  id: 'safari',
+                  displayName: 'Safari',
+                  detected: true,
+                  supported: false,
+                  launchVerified: null,
+                },
+              ],
+            },
+          };
+        return answer(input);
+      },
+    );
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => {
+          throw Object.assign(new Error('no'), { name: 'NotAllowedError' });
+        }),
+      },
+    });
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} replay />),
+    );
+    await skipIntro();
+    await click(button('Let’s go!'));
+    await advance();
+
+    expect(container.textContent).toContain(
+      'I read job pages with Google Chrome or Microsoft Edge',
+    );
+    await click(button('🎙️ Say hi'));
+    expect(container.textContent).toContain('No mic access, so you’ll type');
+    // Without Chrome it doesn't move on by itself; they can carry on.
+    await advance(2200);
+    expect(container.textContent).toContain('A brain for Kopi.');
+    await click(button('Continue'));
+    await advance();
     expect(container.textContent).toContain('Pass me your CV.');
   });
 
@@ -497,7 +615,8 @@ describe('Taste onboarding', () => {
     await click(button('Let’s go!'));
     await advance();
     expect(container.textContent).toContain('Brain connected');
-    await advance(2200);
+    await click(button('Continue'));
+    await advance();
     await click(button('No CV yet? We can start from scratch.'));
     await advance();
 

@@ -1304,22 +1304,6 @@
   top: 482px;
 }
 
-/* ---------- Pick your look ---------- */
-.taste-ob-look .taste-ob-heading {
-  top: 104px;
-}
-
-.taste-ob-look .taste-hoods {
-  position: absolute;
-  left: 244px;
-  top: 214px;
-}
-
-.taste-ob-look .taste-hoods {
-  /* Room to breathe under the title. */
-  top: 236px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .taste-onboarding *,
   .taste-onboarding *::before {

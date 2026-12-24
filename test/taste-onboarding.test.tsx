@@ -200,18 +200,13 @@ describe('Taste onboarding', () => {
     await click(button('That’s me'));
     await advance();
 
-    // Roles: pick a suggestion and type your own.
-    expect(container.textContent).toContain('Where are we heading?');
-    await click(button('Product designer'));
-    const roleInput = container.querySelector('input')!;
-    await type(roleInput, 'UX researcher');
-    await act(async () => {
-      roleInput.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
-      );
-    });
-    expect(button('UX researcher').getAttribute('aria-pressed')).toBe('true');
-    await click(button('Continue'));
+    // Levels (several).
+    await click(button('Senior'));
+    await click(button('Junior'));
+    expect(
+      container.querySelectorAll('.taste-ob-badge[aria-pressed="true"]'),
+    ).toHaveLength(2);
+    await click(button('Lock it in'));
     await advance();
 
     // Places: the dropdown offers matches as you type.
@@ -227,26 +222,20 @@ describe('Taste onboarding', () => {
     await click(button('Continue'));
     await advance();
 
-    // Levels (several), then the sidekick.
-    await click(button('Senior'));
-    await click(button('Junior'));
-    expect(
-      container.querySelectorAll('.taste-ob-badge[aria-pressed="true"]'),
-    ).toHaveLength(2);
-    await click(button('Lock it in'));
-    await advance();
-    expect(container.textContent).toContain('Pick your character.');
-    expect(container.textContent).toContain('Tomato');
-
-    await click(
-      container.querySelector<HTMLButtonElement>(
-        '[aria-label="Try the tangerine hood"]',
-      )!,
-    );
-    expect(container.querySelector('.taste-hoods-name')?.textContent).toBe(
-      'Tangerine',
-    );
-    await click(button('Select character'));
+    // Roles, last: pick a suggestion and type your own, which finishes.
+    // There's no character step: everyone starts as the tomato.
+    expect(container.textContent).toContain('Where are we heading?');
+    await click(button('Product designer'));
+    const roleInput = container.querySelector('input')!;
+    await type(roleInput, 'UX researcher');
+    await act(async () => {
+      roleInput.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }),
+      );
+    });
+    expect(button('UX researcher').getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).not.toContain('Pick your character.');
+    await click(button('Let’s go!'));
 
     expect(calls('profile.update')[0].payload).toEqual({
       patch: { displayName: 'Cil' },
@@ -270,7 +259,7 @@ describe('Taste onboarding', () => {
       location: 'Bristol',
     });
     expect(calls('onboarding.complete')).toHaveLength(1);
-    expect(window.localStorage.getItem('kompas.taste.hood')).toBe('tangerine');
+    expect(window.localStorage.getItem('kompas.taste.hood')).toBeNull();
 
     // The new ID card drops in, then the app opens.
     expect(
@@ -366,6 +355,101 @@ describe('Taste onboarding', () => {
     expect(container.textContent).toContain('Pass me your CV.');
   });
 
+  it('lets the brain download while you carry on, then reads the CV', async () => {
+    let modelReady = false;
+    const answer = backend.getMockImplementation()!;
+    backend.mockImplementation(
+      async (input: {
+        module?: string;
+        action: string;
+        payload: Record<string, unknown>;
+      }) => {
+        const ok = (data: unknown) => ({ ok: true, data });
+        if (input.action === 'models.list' && !modelReady)
+          return ok({ items: [] });
+        // A CV added before the brain: its read failed for want of a model.
+        if (input.module === 'cvImports' && input.action === 'list')
+          return ok({
+            items: [
+              {
+                id: id(8),
+                status: 'failed',
+                diagnostics: { errorCode: 'MODEL_UNAVAILABLE' },
+              },
+            ],
+          });
+        if (input.module === 'cvImports' && input.action === 'retry')
+          return ok({ item: { id: id(8), status: 'processing' } });
+        return answer(input);
+      },
+    );
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} replay />),
+    );
+    await skipIntro();
+    await click(button('Let’s go!'));
+    await advance();
+
+    // Ollama's open but the model isn't there yet: carry on.
+    expect(container.textContent).toContain('waiting for qwen3.5:4b');
+    expect(button('Skip for now, I’ll do it later')).toBeUndefined();
+    await click(button('Carry on while it downloads'));
+    await advance();
+    expect(container.textContent).toContain('Pass me your CV.');
+    expect(container.textContent).toContain('Kopi’s brain: downloading…');
+
+    // It lands while they're on another step: the tag says so, and the
+    // waiting CV is read, without a click.
+    await click(button('No CV yet? We can start from scratch.'));
+    await advance();
+    expect(calls('retry')).toHaveLength(0);
+    modelReady = true;
+    await advance(4000);
+    expect(container.textContent).toContain('Kopi’s brain is ready ✨');
+    expect(calls('retry')[0].payload).toEqual({ importId: id(8) });
+    // Still on the name step: it doesn't jump them anywhere.
+    expect(container.textContent).toContain('we won’t use this on your CV');
+    await advance(5000);
+    expect(container.querySelector('.taste-ob-brain-tag')).toBeNull();
+  });
+
+  it('says it will suggest roles once the brain is ready', async () => {
+    const answer = backend.getMockImplementation()!;
+    backend.mockImplementation(
+      async (input: { action: string; payload: Record<string, unknown> }) => {
+        if (input.action === 'models.list')
+          return { ok: true, data: { items: [] } };
+        return answer(input);
+      },
+    );
+    await act(async () =>
+      root.render(<TasteOnboarding onComplete={() => undefined} replay />),
+    );
+    await skipIntro();
+    await click(button('Let’s go!'));
+    await advance();
+    await click(button('Carry on while it downloads'));
+    await advance();
+    await click(button('No CV yet? We can start from scratch.'));
+    await advance();
+    await type(container.querySelector('input')!, 'Sam');
+    await click(button('That’s me'));
+    await advance();
+    await click(button('No clue yet 🤷'));
+    await advance();
+    await click(button('Anywhere’s fine'));
+    await advance();
+
+    expect(container.textContent).toContain('Where are we heading?');
+    expect(container.textContent).toContain(
+      'Once my brain’s ready, I’ll pick some from your CV 🧠',
+    );
+    // The tag leads back to the checklist.
+    await click(container.querySelector<HTMLElement>('.taste-ob-brain-tag')!);
+    await advance();
+    expect(container.textContent).toContain('A brain for Kopi.');
+  });
+
   it('fills in the name and place from the CV once it has been read', async () => {
     const answer = backend.getMockImplementation()!;
     const candidate = (value: string) => ({ value, status: 'detected' });
@@ -412,7 +496,7 @@ describe('Taste onboarding', () => {
     expect(container.textContent).toContain('we won’t use this on your CV');
     await click(button('That’s me'));
     await advance();
-    await click(button('Still figuring it out'));
+    await click(button('No clue yet 🤷'));
     await advance();
 
     // Leeds is offered first and already picked; it can be unticked.

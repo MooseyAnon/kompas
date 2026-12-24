@@ -281,6 +281,22 @@ describe('Taste profile page and navigation', () => {
     expect(window?.textContent).toContain('Control Panel');
     expect(window?.textContent).toContain('Local AI');
 
+    // Character: chosen here now, not during setup.
+    const character = [...container.querySelectorAll('button')].find((item) =>
+      item.textContent?.trim().endsWith('Character'),
+    )!;
+    await act(async () => character.click());
+    expect(window?.querySelector('.taste-hoods')).not.toBeNull();
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>(
+          '[aria-label="Try the tangerine hood"]',
+        )!
+        .click(),
+    );
+    expect(window?.textContent).toContain('✓ Tangerine it is');
+    expect(localStorage.getItem('kompas.taste.hood')).toBe('tangerine');
+
     // System has Taste's extras; dev builds (like tests) can switch looks.
     const system = [...container.querySelectorAll('button')].find((item) =>
       item.textContent?.trim().endsWith('System'),

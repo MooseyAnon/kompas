@@ -439,6 +439,82 @@
   }
 }
 
-.taste-ob-look .taste-ob-heading {
-  top: 78px;
+/* Kopi's brain downloading in the background: a pill in the top-right
+   corner, outside the stage, that leads back to the checklist. */
+.taste-ob-brain-tag {
+  position: fixed;
+  top: 18px;
+  right: 22px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 15px 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #ffffffd9;
+  box-shadow:
+    inset 0 0 0 1.5px #0565f733,
+    3px 3px 0 #0565f72e;
+  backdrop-filter: blur(8px);
+  font:
+    400 13px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #0447b5;
+  cursor: pointer;
+  animation: taste-ob-tag-in 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.taste-ob-brain-tag:hover:not(:disabled) {
+  translate: 0 -1px;
+}
+
+.taste-ob-brain-tag:disabled {
+  cursor: default;
+}
+
+.taste-ob-brain-tag-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #f7a805;
+  animation: taste-ob-tag-pulse 1.4s ease-in-out infinite;
+}
+
+.taste-ob-brain-tag[data-state='ready'] {
+  background: #e9fbf1;
+  color: #027a48;
+  animation: taste-ob-tag-pop 0.5s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.taste-ob-brain-tag[data-state='ready'] .taste-ob-brain-tag-dot {
+  background: #12b76a;
+  animation: none;
+}
+
+@keyframes taste-ob-tag-in {
+  from {
+    opacity: 0;
+    translate: 0 -10px;
+  }
+}
+
+@keyframes taste-ob-tag-pop {
+  40% {
+    scale: 1.12;
+  }
+}
+
+@keyframes taste-ob-tag-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-ob-brain-tag,
+  .taste-ob-brain-tag-dot {
+    animation: none;
+  }
 }

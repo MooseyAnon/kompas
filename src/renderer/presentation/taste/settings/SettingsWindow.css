@@ -197,3 +197,27 @@
 .taste-settings :is(.storage-tile-icon-peach, .system-tile-icon-peach) {
   background: #ffe1ef;
 }
+
+/* Character: the setup's character select, inside the window. */
+.taste-settings-character {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.taste-settings-character > p {
+  margin: 0;
+}
+
+.taste-settings-character .taste-hoods {
+  margin: 12px auto 0;
+}
+
+.taste-settings .taste-settings-saved {
+  align-self: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #e9fbf1;
+  color: #027a48;
+  font-size: 16px;
+}

@@ -11,14 +11,13 @@ import {
   suggestRoles,
   updateProfile,
 } from '../../../api';
-import { HoodPicker } from '../companion/HoodPicker';
-import { DEFAULT_HOOD, saveHood, type HoodId } from '../companion/hoods';
 import { JellyButton } from '../JellyButton';
 import { aimSearch, LEVELS, startSearch } from '../searchSetup';
 import { canSwitchTheme } from '../theme';
 import { Stage } from '../Stage';
 import wordmark from './assets/kopi-wordmark.png';
 import { BrainStep } from './BrainStep';
+import { BrainTag } from './BrainTag';
 import { matchPlaces, type Place } from './places';
 import { Finale } from './Finale';
 import { Intro } from './Intro';
@@ -28,6 +27,7 @@ import { IntroMix } from './intros/IntroMix';
 import { IntroPicker } from './intros/IntroPicker';
 import { IntroTeaser } from './intros/IntroTeaser';
 import { Actions, Heading, SetupBackdrop, SetupKopi } from './pieces';
+import { readWaitingCv, useBrain } from './useBrain';
 import { useCvFacts } from './useCvFacts';
 import '../fonts.css';
 import '../TasteShell.css';
@@ -39,16 +39,19 @@ import './Setup.css';
 const FRAME_WIDTH = 1248;
 const FRAME_HEIGHT = 766;
 
-/** Name comes straight after the CV, so it can be filled in from it. */
+/**
+ * Name comes straight after the CV, so it can be filled in from it. Roles
+ * come last: suggesting them needs the CV read, and the brain that reads
+ * it may still be downloading, so this gives it the most time.
+ */
 const STEPS = [
   'intro',
   'brain',
   'cv',
   'name',
-  'role',
-  'location',
   'level',
-  'look',
+  'location',
+  'role',
 ] as const;
 type Step = (typeof STEPS)[number];
 
@@ -68,7 +71,6 @@ export type Answers = {
   locations: string[];
   levels: string[];
   name: string;
-  hood: HoodId;
 };
 
 /** How often to ask for CV-based roles while the CV is being read. */
@@ -77,9 +79,10 @@ const ROLES_POLL_LIMIT = 40;
 
 /**
  * Roles suggested from the CV they just added, asked for while the role
- * step is open, and again while the CV is still being read.
+ * step is open, and again while the CV is still being read. A new
+ * `refresh` asks again, for a CV whose reading has just started.
  */
-function useCvRoles(active: boolean) {
+function useCvRoles(active: boolean, refresh: number) {
   const [result, setResult] = useState({
     roles: [] as string[],
     reading: false,
@@ -107,7 +110,7 @@ function useCvRoles(active: boolean) {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [active]);
+  }, [active, refresh]);
 
   return result;
 }
@@ -116,7 +119,14 @@ function useCvRoles(active: boolean) {
  * Pass the CV: drop it anywhere on the page or pick it. It's read in the
  * background while setup carries on.
  */
-function CvStep({ onNext }: { onNext: () => void }) {
+function CvStep({
+  brainReady,
+  onNext,
+}: {
+  /** Without a brain the CV is kept, and read once she has one. */
+  brainReady: boolean;
+  onNext: () => void;
+}) {
   const [file, setFile] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -137,7 +147,11 @@ function CvStep({ onNext }: { onNext: () => void }) {
       setFile(result.item.originalName);
       try {
         await startCvImport(result.item.id);
-        setNote('Ooh, juicy. I’ll read this while we keep going 📖');
+        setNote(
+          brainReady
+            ? 'Ooh, juicy. I’ll read this while we keep going 📖'
+            : 'Got it! I’ll read it once my brain’s downloaded 🧠',
+        );
       } catch {
         setNote(
           'Saved it! I can’t read it just yet, so you can kick it off from Profile 🫡',
@@ -200,7 +214,11 @@ function CvStep({ onNext }: { onNext: () => void }) {
         </span>
         <h2>{file ?? (dragging ? 'Let go to add it' : 'Drop your CV here')}</h2>
         <p className="taste-ob-eyebrow">
-          {file ? 'READING IN THE BACKGROUND' : 'PDF OR WORD'}
+          {file
+            ? brainReady
+              ? 'READING IN THE BACKGROUND'
+              : 'READ ONCE KOPI’S BRAIN IS READY'
+            : 'PDF OR WORD'}
         </p>
         {file ? (
           <button
@@ -256,6 +274,9 @@ function PickManyStep({
   skipLabel,
   suggest,
   ideasNote,
+  nextLabel = 'Continue',
+  busy = false,
+  problem = null,
   onChange,
   onNext,
 }: {
@@ -269,6 +290,11 @@ function PickManyStep({
   suggest?: (query: string) => Place[];
   /** A line about where the ideas came from (e.g. "From your CV ✨"). */
   ideasNote?: string | null;
+  /** The main button's words; the last step finishes setup. */
+  nextLabel?: string;
+  /** Finishing setup: the buttons wait, and any problem shows. */
+  busy?: boolean;
+  problem?: string | null;
   onChange: (values: string[]) => void;
   onNext: (values: string[]) => void;
 }) {
@@ -386,26 +412,34 @@ function PickManyStep({
           (values.length > 0 || text.trim() !== '') && (
             <JellyButton
               size="lg"
+              disabled={busy}
               onClick={() => {
                 const typed = matches[highlight]?.name ?? text;
                 onNext(typed.trim() ? add(typed) : values);
               }}
             >
-              Continue
+              {busy ? 'Setting up…' : nextLabel}
             </JellyButton>
           )
         }
         secondary={
-          !values.length &&
-          !text.trim() && (
-            <button
-              type="button"
-              className="taste-ob-link"
-              onClick={() => onNext(values)}
-            >
-              {skipLabel}
-            </button>
-          )
+          <>
+            {!values.length && !text.trim() && (
+              <button
+                type="button"
+                className="taste-ob-link"
+                disabled={busy}
+                onClick={() => onNext(values)}
+              >
+                {skipLabel}
+              </button>
+            )}
+            {problem && (
+              <p className="taste-ob-problem" role="alert">
+                {problem}
+              </p>
+            )}
+          </>
         }
       />
       <SetupKopi line={bubble} cheer={values.length} />
@@ -550,41 +584,6 @@ function NameStep({
   );
 }
 
-function LookStep({
-  value,
-  busy,
-  problem,
-  onChange,
-  onFinish,
-}: {
-  value: HoodId;
-  busy: boolean;
-  problem: string | null;
-  onChange: (value: HoodId) => void;
-  onFinish: () => void;
-}) {
-  return (
-    <div className="taste-ob-step taste-ob-look">
-      <Heading title="Pick your *character*." />
-      <HoodPicker value={value} onChange={onChange} />
-      <Actions
-        primary={
-          <JellyButton size="lg" disabled={busy} onClick={onFinish}>
-            {busy ? 'Setting up…' : 'Select character'}
-          </JellyButton>
-        }
-        secondary={
-          problem && (
-            <p className="taste-ob-problem" role="alert">
-              {problem}
-            </p>
-          )
-        }
-      />
-    </div>
-  );
-}
-
 /**
  * Saves what was gathered and points the first search at it. Each part is
  * tried on its own, so one problem doesn't lose the rest; what failed is
@@ -601,8 +600,6 @@ export async function saveAnswers(answers: Answers): Promise<string[]> {
       problems.push(`${what}${detail}`);
     }
   };
-
-  saveHood(answers.hood);
 
   const name = answers.name.trim();
   if (name)
@@ -684,8 +681,10 @@ function ChosenIntro({
 }
 
 /**
- * Taste onboarding: Kopi says hello, then gets a brain (Ollama), reads the
- * CV in the background, and learns role, place, level, name and sidekick.
+ * Taste onboarding: Kopi says hello, then gets a brain (Ollama), which can
+ * download in the background while she takes the CV and learns their
+ * name, level, places and roles. Their character starts as the tomato;
+ * they can change it in Settings.
  * `replay` runs it again for someone already set up, without resetting.
  */
 export function TasteOnboarding({
@@ -709,7 +708,6 @@ export function TasteOnboarding({
     locations: [],
     levels: [],
     name: '',
-    hood: DEFAULT_HOOD,
   });
   const set = useCallback(
     (patch: Partial<Answers>) =>
@@ -722,8 +720,22 @@ export function TasteOnboarding({
   // Set up: the ID card drops in before the app opens.
   const [finale, setFinale] = useState(false);
   const index = STEPS.indexOf(step);
-  const cvRoles = useCvRoles(step === 'role');
-  const cvFacts = useCvFacts(step === 'name' || step === 'location');
+
+  // The brain is watched on every step after the intro, so it can
+  // download while they carry on. Once she has one, a CV that was waiting
+  // is read, and the CV-filled steps look again.
+  const brain = useBrain(step !== 'intro');
+  const brainReady = brain.found.state === 'ready';
+  const [cvLooks, setCvLooks] = useState(0);
+  useEffect(() => {
+    if (!brainReady) return;
+    void readWaitingCv()
+      .then((reading) => reading && setCvLooks((looks) => looks + 1))
+      .catch(() => undefined);
+  }, [brainReady]);
+
+  const cvRoles = useCvRoles(step === 'role', cvLooks);
+  const cvFacts = useCvFacts(step === 'name' || step === 'location', cvLooks);
   const placeFromCv = usePlaceFromCv(
     step === 'location',
     cvFacts.location,
@@ -746,11 +758,11 @@ export function TasteOnboarding({
   const next = () => goTo(STEPS[Math.min(index + 1, STEPS.length - 1)]);
   const back = () => goTo(STEPS[Math.max(index - 1, 0)]);
 
-  const finish = async () => {
+  const finish = async (final: Answers) => {
     setBusy(true);
     setProblem(null);
     try {
-      const problems = await saveAnswers(answers);
+      const problems = await saveAnswers(final);
       if (problems.length) {
         setProblem(
           `Oops, couldn’t save ${problems.join(' or ')} 😭 Try again?`,
@@ -794,8 +806,8 @@ export function TasteOnboarding({
               onBegin={next}
             />
           )}
-          {step === 'brain' && <BrainStep onNext={next} />}
-          {step === 'cv' && <CvStep onNext={next} />}
+          {step === 'brain' && <BrainStep brain={brain} onNext={next} />}
+          {step === 'cv' && <CvStep brainReady={brainReady} onNext={next} />}
           {step === 'name' && (
             <NameStep
               value={answers.name}
@@ -814,16 +826,21 @@ export function TasteOnboarding({
                   ? 'Picked from your CV ✨'
                   : cvRoles.reading
                     ? 'Reading your CV for ideas… 📖'
-                    : null
+                    : !brainReady
+                      ? 'Once my brain’s ready, I’ll pick some from your CV 🧠'
+                      : null
               }
               values={answers.roles}
               tone="coral"
               bubble="Dream role? Maybe role? Pick a few, no pressure 💅"
               skipLabel="Still figuring it out"
+              nextLabel="Let’s go!"
+              busy={busy}
+              problem={problem}
               onChange={(roles) => set({ roles })}
               onNext={(roles) => {
                 set({ roles });
-                next();
+                void finish({ ...answers, roles });
               }}
             />
           )}
@@ -852,17 +869,11 @@ export function TasteOnboarding({
               onNext={next}
             />
           )}
-          {step === 'look' && (
-            <LookStep
-              value={answers.hood}
-              busy={busy}
-              problem={problem}
-              onChange={(hood) => set({ hood })}
-              onFinish={() => void finish()}
-            />
-          )}
         </div>
       </Stage>
+      {step !== 'intro' && step !== 'brain' && !finale && (
+        <BrainTag found={brain.found} onOpen={() => goTo('brain')} />
+      )}
       {step === 'intro' && canSwitchTheme && (
         <IntroPicker value={intro} onPick={pickIntro} />
       )}

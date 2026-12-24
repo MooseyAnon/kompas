@@ -6,11 +6,14 @@ import { DiagnosticsSettings } from '../../../pages/settings/diagnostics/Diagnos
 import { LocalAi } from '../../../pages/settings/local-ai/LocalAi';
 import { StorageSettings } from '../../../pages/settings/storage/StorageSettings';
 import { SystemSettings } from '../../../pages/settings/system/SystemSettings';
+import { HoodPicker } from '../companion/HoodPicker';
+import { HOODS, readHood, saveHood, type HoodId } from '../companion/hoods';
 import { canSwitchTheme, replayOnboarding, saveTheme } from '../theme';
 import '../profile/FilesWindow.css';
 import './SettingsWindow.css';
 
 type Section =
+  | 'character'
   | 'local-ai'
   | 'audio'
   | 'browsers'
@@ -19,6 +22,7 @@ type Section =
   | 'storage';
 
 const SECTIONS: { id: Section; name: string; icon: string }[] = [
+  { id: 'character', name: 'Character', icon: '🍅' },
   { id: 'local-ai', name: 'Local AI', icon: '🤖' },
   { id: 'audio', name: 'Audio', icon: '🎙️' },
   { id: 'browsers', name: 'Browsers', icon: '🌐' },
@@ -26,6 +30,29 @@ const SECTIONS: { id: Section; name: string; icon: string }[] = [
   { id: 'diagnostics', name: 'Diagnostics', icon: '🩺' },
   { id: 'storage', name: 'Data & Storage', icon: '🗄️' },
 ];
+
+/** Who keeps them company: chosen here, not during setup. */
+function CharacterSettings() {
+  const [hood, setHood] = useState<HoodId>(readHood);
+  const pick = (next: HoodId) => {
+    saveHood(next);
+    setHood(next);
+  };
+  const name = HOODS.find((item) => item.id === hood)?.name ?? hood;
+
+  return (
+    <div className="taste-settings-character">
+      <p>
+        Slide to try each look on. It changes straight away, everywhere Kopi
+        shows up.
+      </p>
+      <HoodPicker value={hood} onChange={pick} />
+      <p className="taste-settings-saved" role="status">
+        ✓ {name} it is
+      </p>
+    </div>
+  );
+}
 
 /** Taste's own extras on the System page: replay, and the dev switch. */
 function TasteSystemExtras() {
@@ -129,7 +156,9 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
             <h3 className="taste-settings-heading">
               <span aria-hidden="true">{current.icon}</span> {current.name}
             </h3>
-            {section === 'local-ai' ? (
+            {section === 'character' ? (
+              <CharacterSettings />
+            ) : section === 'local-ai' ? (
               <LocalAi />
             ) : section === 'audio' ? (
               <AudioSettings />

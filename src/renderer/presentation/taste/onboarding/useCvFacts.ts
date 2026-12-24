@@ -23,8 +23,9 @@ function detected(candidate: {
  * The name and location on their most recent CV, once it has been read.
  * Asked while `active`, and again every few seconds while a CV is still
  * being read, so a step can fill itself in when the reading finishes.
+ * A new `refresh` asks again, for a CV whose reading has just started.
  */
-export function useCvFacts(active: boolean): CvFacts {
+export function useCvFacts(active: boolean, refresh = 0): CvFacts {
   const [facts, setFacts] = useState<CvFacts>(NO_FACTS);
 
   useEffect(() => {
@@ -64,7 +65,7 @@ export function useCvFacts(active: boolean): CvFacts {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [active]);
+  }, [active, refresh]);
 
   return facts;
 }

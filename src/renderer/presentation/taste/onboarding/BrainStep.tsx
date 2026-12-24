@@ -1,80 +1,12 @@
 import { Check } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  connectBrain,
-  machineHints,
-  MODEL_SIZES,
-  type BrainCheck,
-  type BrainState,
-} from './brain';
+import React, { useEffect, useRef } from 'react';
+import { MODEL_SIZES } from './brain';
+import { JellyButton } from '../JellyButton';
 import { Actions, CopyLine, Heading, SetupKopi } from './pieces';
-
-/** How often to look for Ollama and the model while the step is open. */
-const POLL_MS = 4000;
+import { DEFAULT_MODEL, type Brain, type Look } from './useBrain';
 
 /** How long "Brain connected" shows before setup moves on. */
 const READY_PAUSE_MS = 1800;
-
-const DEFAULT_MODEL = 'qwen3.5:4b';
-
-type Look = BrainState | 'looking';
-
-/** What the last look found; 'looking' before the first one is back. */
-type Found = Omit<BrainCheck, 'state'> & { state: Look };
-
-const NOT_FOUND: BrainCheck = {
-  state: 'no-ollama',
-  version: null,
-  installed: [],
-};
-
-/**
- * Looks for Ollama and the model as soon as the step opens, then again
- * every few seconds, so the checklist ticks itself as they go. `check`
- * looks straight away; `useAnyway` settles for a model that isn't Qwen.
- */
-function useBrainLook(model: string | null, onReady: () => void) {
-  const [found, setFound] = useState<Found>({
-    ...NOT_FOUND,
-    state: 'looking',
-  });
-  const readyRef = useRef(onReady);
-  readyRef.current = onReady;
-  const lookRef = useRef<(useAnyway?: boolean) => Promise<void>>(
-    async () => undefined,
-  );
-
-  useEffect(() => {
-    if (!model) return;
-
-    let stopped = false;
-    let timer = 0;
-
-    const look = async (useAnyway = false) => {
-      window.clearTimeout(timer);
-      const result = await connectBrain(model, useAnyway).catch(
-        () => NOT_FOUND,
-      );
-      if (stopped) return;
-
-      setFound(result);
-      if (result.state === 'ready') {
-        timer = window.setTimeout(() => readyRef.current(), READY_PAUSE_MS);
-        return;
-      }
-      timer = window.setTimeout(() => void look(), POLL_MS);
-    };
-
-    lookRef.current = look;
-    void look();
-    return () => {
-      stopped = true;
-      window.clearTimeout(timer);
-    };
-  }, [model]);
-
-  return { found, check: (useAnyway = false) => lookRef.current(useAnyway) };
-}
 
 /** What Kopi says while they set her up. */
 function kopiLine(state: Look, model: string): React.ReactNode {
@@ -89,9 +21,9 @@ function kopiLine(state: Look, model: string): React.ReactNode {
     ),
     'no-model': (
       <>
-        Ollama’s here! 🙌
+        Ollama’s here! 🙌 Grab my brain,
         <br />
-        Now grab my brain
+        then carry on while it downloads
       </>
     ),
     'wrong-model': (
@@ -139,27 +71,32 @@ function Task({
 
 /**
  * Kopi needs Ollama and a model. Three things to do, each ticking itself
- * off as the app spots it: get Ollama, open it, download her brain. It
- * moves on by itself once she's connected; they can skip it for later.
+ * off as setup spots it: get Ollama, open it, download her brain. Setup
+ * keeps watching while they carry on, since the download takes a while;
+ * if she's connected while they're here, it moves on by itself.
  */
-export function BrainStep({ onNext }: { onNext: () => void }) {
-  const [windows, setWindows] = useState(false);
-  const [model, setModel] = useState<string | null>(null);
-  const { found, check } = useBrainLook(model, onNext);
-
-  useEffect(() => {
-    void machineHints().then((hints) => {
-      setWindows(hints.windows);
-      setModel(hints.model);
-    });
-  }, []);
-
-  const shown = model ?? DEFAULT_MODEL;
+export function BrainStep({
+  brain,
+  onNext,
+}: {
+  brain: Brain;
+  onNext: () => void;
+}) {
+  const { found, check, windows, setWindows } = brain;
+  const shown = brain.model ?? DEFAULT_MODEL;
   const size = MODEL_SIZES[shown] ?? 'a few GB';
   const hasOllama = found.state !== 'looking' && found.state !== 'no-ollama';
   const ready = found.state === 'ready';
   const current = hasOllama ? 3 : 1;
   const ticked = Number(hasOllama) * 2 + Number(ready);
+
+  const nextRef = useRef(onNext);
+  nextRef.current = onNext;
+  useEffect(() => {
+    if (!ready) return;
+    const timer = window.setTimeout(() => nextRef.current(), READY_PAUSE_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready]);
 
   return (
     <div className="taste-ob-step taste-ob-brain">
@@ -251,6 +188,14 @@ export function BrainStep({ onNext }: { onNext: () => void }) {
       />
 
       <Actions
+        primary={
+          hasOllama &&
+          !ready && (
+            <JellyButton size="lg" onClick={onNext}>
+              Carry on while it downloads
+            </JellyButton>
+          )
+        }
         secondary={
           <>
             {found.state === 'wrong-model' && found.installed[0] && (
@@ -262,7 +207,7 @@ export function BrainStep({ onNext }: { onNext: () => void }) {
                 Use {found.installed[0]} anyway
               </button>
             )}
-            {!ready && (
+            {!ready && !hasOllama && (
               <button type="button" className="taste-ob-link" onClick={onNext}>
                 Skip for now, I’ll do it later
               </button>

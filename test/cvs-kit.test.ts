@@ -672,6 +672,43 @@ describe('the v2 writer', () => {
     expect(printedProblems(draft)).toEqual([]);
   });
 
+  it('leaves out a project that only retells a job', async () => {
+    const project = (title: string, line: string) => ({
+      kind: 'project' as const,
+      title,
+      organisation: null,
+      start: null,
+      end: null,
+      bullets: [line],
+    });
+    const withCaseStudy: CvContent = {
+      ...ELLIOT,
+      entries: [
+        ...ELLIOT.entries,
+        project(
+          'Checkout case study',
+          'Owned the interaction design for the merchant checkout redesign.',
+        ),
+        project(
+          'Checkout teardown',
+          'I compared checkout conversion across five shops.',
+        ),
+      ],
+    };
+    const inference = localInference(draftReply(GOOD_LINES));
+    const draft = await writeTailoredCv(
+      inference as never,
+      withCaseStudy,
+      growthRole,
+      budgetFor(withCaseStudy),
+    );
+
+    expect(draft.content.entries.map((entry) => entry.title)).toEqual([
+      'Product Designer',
+      'Checkout teardown',
+    ]);
+  });
+
   it('still drops a line that mixes two jobs’ facts', async () => {
     const items = registerFromCv(WITH_FERNHILL).items;
     const fernhillLine = items.find(

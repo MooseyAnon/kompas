@@ -22,6 +22,7 @@ import { registerFromCv } from './evidence';
 import { formatFromAdvert, type KitCoverage } from './kit-output';
 import {
   projectsByRelevance,
+  repeatsWork,
   tailorByRules,
   type CvBudget,
   type RoleBrief,
@@ -408,7 +409,7 @@ const ALWAYS_KEPT: CvEntry['kind'][] = ['work', 'education'];
  * own lines, in CV order. A dropped job reads as a gap in someone's
  * history (and loses the stories filed under it). Places the budget still
  * has free go to the projects the model passed over, most relevant first,
- * so the page isn't left half empty. Fitting the page then trims from the
+ * so the page isn't left half empty, skipping any that only retell a job. Fitting the page then trims from the
  * end when there's no room.
  */
 function withEveryJob(
@@ -425,13 +426,22 @@ function withEveryJob(
       ? [{ index, entry }]
       : [],
   );
-  const kept = [...picked, ...left];
+  // A project that only retells a job above it is left out, even when
+  // the model picked it.
+  const work = [...picked, ...left]
+    .map((pick) => pick.entry)
+    .filter((entry) => entry.kind === 'work');
+  const retold = (entry: CvEntry) =>
+    entry.kind !== 'work' &&
+    entry.kind !== 'education' &&
+    repeatsWork(entry, work);
+  const kept = [...picked, ...left].filter((pick) => !retold(pick.entry));
 
   const shown = kept.filter((pick) => pick.entry.kind !== 'education');
   const room = budget.maxEntries - shown.length;
   const extra = projectsByRelevance(base.entries, role)
     .map(({ entry }) => ({ index: base.entries.indexOf(entry), entry }))
-    .filter(({ index }) => !isPicked(index))
+    .filter(({ index, entry }) => !isPicked(index) && !retold(entry))
     .slice(0, Math.max(0, room));
 
   return [...kept, ...extra]

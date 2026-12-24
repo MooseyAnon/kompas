@@ -16,6 +16,7 @@ import {
 } from '../src/main/modules/cvs/render';
 import {
   budgetFor,
+  repeatsWork,
   tailorByRules,
   tighter,
   type RoleBrief,
@@ -413,6 +414,68 @@ describe('tailoring', () => {
     ]);
     expect(tailored.entries.at(-1)?.kind).toBe('education');
     expect(tailored.skills[0]).toBe('Prototyping');
+  });
+});
+
+describe('projects that retell a job', () => {
+  const job = {
+    kind: 'work' as const,
+    title: 'Lead Product Designer',
+    organisation: 'Northwind Pay',
+    start: '2026-03',
+    end: null,
+    bullets: [
+      'Led design for repricing ~26,600 existing merchants onto the new ' +
+        'tiered plans from brief to first email in 20 days.',
+      'Reduced churn by 46% compared with the previous reprice.',
+    ],
+  };
+  const project = (bullets: string[]) => ({
+    kind: 'project' as const,
+    title: 'Repricing case study',
+    organisation: null,
+    start: null,
+    end: null,
+    bullets,
+  });
+
+  it('spots a project whose lines are already under a job', () => {
+    expect(
+      repeatsWork(
+        project([
+          'Lead design for repricing ~26,600 existing merchants onto new ' +
+            'tiered plans.',
+          'Reduced churn by 46% compared to the previous method.',
+        ]),
+        [job],
+      ),
+    ).toBe(true);
+  });
+
+  it('keeps a project that says something new', () => {
+    expect(
+      repeatsWork(
+        project([
+          'Built a budgeting app for students with React Native.',
+          'Reduced churn by 46% compared with the previous reprice.',
+          'Ran five interviews with first-year students about money.',
+        ]),
+        [job],
+      ),
+    ).toBe(false);
+  });
+
+  it('leaves it out of a CV written without a model', () => {
+    const cv = base();
+    const retold = project([cv.entries[0].bullets[0]]);
+    const tailored = tailorByRules(
+      { ...cv, entries: [...cv.entries, retold] },
+      role,
+      budgetFor(cv),
+    );
+    expect(tailored.entries).not.toContainEqual(
+      expect.objectContaining({ title: 'Repricing case study' }),
+    );
   });
 });
 

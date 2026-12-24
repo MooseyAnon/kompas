@@ -127,6 +127,41 @@ function termsOf(role: RoleBrief): Set<string> {
   );
 }
 
+/** A line repeats another when this share of its words are in it. */
+const REPEAT_SHARE = 0.6;
+/** Lines shorter than this many words are too short to call repeats. */
+const REPEAT_MIN_WORDS = 4;
+
+/** A line's words and numbers ("26,600", "46%"), for spotting repeats. */
+function termsOfLine(text: string): Set<string> {
+  const numbers = text.match(/\d[\d,.]*%?/g) ?? [];
+  return new Set([...wordsOf(text), ...numbers]);
+}
+
+function repeatsLine(line: string, others: Set<string>[]): boolean {
+  const terms = termsOfLine(line);
+  if (terms.size < REPEAT_MIN_WORDS) return false;
+  return others.some((other) => {
+    let shared = 0;
+    for (const term of terms) if (other.has(term)) shared += 1;
+    return shared / terms.size >= REPEAT_SHARE;
+  });
+}
+
+/**
+ * Whether a project only retells work already on the CV: most of its lines
+ * repeat a line under one of the jobs. Case studies of the candidate's own
+ * jobs often do, and the CV then says the same thing twice.
+ */
+export function repeatsWork(project: CvEntry, work: CvEntry[]): boolean {
+  if (!project.bullets.length) return false;
+  const workLines = work.flatMap((entry) => entry.bullets.map(termsOfLine));
+  const repeated = project.bullets.filter((line) =>
+    repeatsLine(line, workLines),
+  );
+  return repeated.length * 2 >= project.bullets.length;
+}
+
 /**
  * The candidate's projects (and other entries), the ones that speak to the
  * role first. Ties keep their CV order.
@@ -203,7 +238,9 @@ export function tailorByRules(
 
   const work = cv.entries.filter((entry) => entry.kind === 'work');
   const education = cv.entries.filter((entry) => entry.kind === 'education');
-  const projects = projectsByRelevance(cv.entries, role);
+  const projects = projectsByRelevance(cv.entries, role).filter(
+    ({ entry }) => !repeatsWork(entry, work),
+  );
 
   const chosen = chooseEntries(work, projects, budget.maxEntries);
 

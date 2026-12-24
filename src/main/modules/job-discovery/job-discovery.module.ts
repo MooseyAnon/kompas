@@ -37,7 +37,16 @@ import {
   opportunityApplyInput,
   opportunityApplyOutput,
   opportunityApplyPreviewOutput,
+  companyDescribeInput,
+  companyDescribeOutput,
+  skillQuestionInput,
+  skillQuestionOutput,
+  roleSuggestInput,
+  roleSuggestOutput,
 } from '../../../shared/contracts';
+import type { SkillQuestionService } from './skill-questions';
+import type { RoleSuggestService } from './role-suggestions';
+import type { CompanyBriefService } from './company-brief';
 import { defineCommand, type ModuleManifest } from '../../ipc/dispatcher';
 import type { SavedSearchesService } from './saved-searches.service';
 import type { DiscoveryRunsService } from './runs.service';
@@ -49,6 +58,9 @@ export function createJobDiscoveryModule(
   service: SavedSearchesService,
   runs: DiscoveryRunsService,
   opportunities?: OpportunitiesService,
+  companyBrief?: CompanyBriefService,
+  skillQuestions?: SkillQuestionService,
+  roleSuggestions?: RoleSuggestService,
 ): ModuleManifest {
   return {
     id: JOB_DISCOVERY_MODULE_ID,
@@ -58,6 +70,33 @@ export function createJobDiscoveryModule(
       ...savedSearchCommands(service),
       ...runLifecycleCommands(runs),
       ...runPipelineCommands(runs),
+      ...(companyBrief
+        ? {
+            'companies.describe': defineCommand({
+              input: companyDescribeInput,
+              output: companyDescribeOutput,
+              handle: (input) => companyBrief.describe(input.name),
+            }),
+          }
+        : {}),
+      ...(roleSuggestions
+        ? {
+            'roles.suggest': defineCommand({
+              input: roleSuggestInput,
+              output: roleSuggestOutput,
+              handle: () => roleSuggestions.suggest(),
+            }),
+          }
+        : {}),
+      ...(skillQuestions
+        ? {
+            'skills.question': defineCommand({
+              input: skillQuestionInput,
+              output: skillQuestionOutput,
+              handle: (input) => skillQuestions.write(input),
+            }),
+          }
+        : {}),
     },
   };
 }
@@ -81,6 +120,14 @@ function opportunityCommands(
       input: opportunityDecideInput,
       output: opportunityDecideOutput,
       handle: (input) => ({ item: opportunities.decide(input) }),
+    }),
+    'opportunities.refreshMatch': defineCommand({
+      input: opportunityIdInput,
+      output: opportunityDetailOutput,
+      handle: (input) => {
+        runs.refreshOpportunityMatch(input.opportunityId);
+        return { item: opportunities.get(input) };
+      },
     }),
     'opportunities.apply.preview': defineCommand({
       input: opportunityIdInput,

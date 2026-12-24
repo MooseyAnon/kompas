@@ -1,0 +1,1145 @@
+/* Variation A: Kopi jumps in, cards wrap round her, then the steps.
+   Each element moves between the scenes it has reached (.at-*): base
+   rules are before it shows, later scenes override earlier ones. */
+
+/* ---------- Backdrops ---------- */
+.taste-intro-cards .a-light,
+.taste-intro-cards .a-dark,
+.taste-intro-cards .a-wash {
+  inset: var(--bleed);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.taste-intro-cards .a-light {
+  transition: opacity 0.6s ease;
+}
+
+.at-tile .a-light {
+  opacity: 1;
+}
+
+.at-begin .a-light {
+  opacity: 0;
+}
+
+.taste-intro-cards .a-dark {
+  z-index: 11;
+  background: radial-gradient(circle at 50% 38%, #222, #0c0c0c 70%);
+  transition: opacity 0.5s ease;
+}
+
+.at-focus .a-dark {
+  opacity: 1;
+}
+
+.at-promise .a-dark {
+  opacity: 0;
+}
+
+.taste-intro-cards .a-wash {
+  z-index: 9;
+  background: radial-gradient(circle at 50% 70%, #ffcde3, #c9b6ff 60%, #91bcff);
+}
+
+.at-pill .a-wash {
+  animation: a-wash 0.6s ease both;
+}
+
+@keyframes a-wash {
+  35% {
+    opacity: 0.9;
+  }
+}
+
+/* ---------- Kopi jumps up into the middle ---------- */
+.taste-intro-cards .a-kopi {
+  z-index: 5;
+  left: 454px;
+  top: 178px;
+  width: 340px;
+  height: 340px;
+  transition:
+    scale 0.6s var(--swoop),
+    opacity 0.45s ease 0.1s;
+}
+
+.a-kopi-jump {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+  animation: a-jump 1s both;
+}
+
+.a-kopi-jump > img {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@keyframes a-jump {
+  0% {
+    translate: 0 620px;
+    scale: 0.9 1.12;
+    animation-timing-function: cubic-bezier(0.15, 0.75, 0.35, 1);
+  }
+
+  46% {
+    translate: 0 -78px;
+    scale: 0.96 1.06;
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.55);
+  }
+
+  68% {
+    translate: 0 0;
+    scale: 1.16 0.84;
+    animation-timing-function: cubic-bezier(0.3, 0.6, 0.5, 1);
+  }
+
+  82% {
+    translate: 0 -16px;
+    scale: 0.97 1.04;
+  }
+
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+.a-kopi-shadow {
+  position: absolute;
+  left: 110px;
+  right: 110px;
+  bottom: 4px;
+  height: 18px;
+  border-radius: 50%;
+  background: #1b2a5a38;
+  filter: blur(3px);
+  animation: a-shadow 1s both;
+}
+
+@keyframes a-shadow {
+  0%,
+  50% {
+    opacity: 0;
+    scale: 0.3;
+  }
+
+  68% {
+    opacity: 1;
+    scale: 1.25 1;
+  }
+}
+
+.at-tile .a-kopi {
+  opacity: 0;
+  scale: 0.35;
+}
+
+/* A soft glow and twinkles once the cards are round her. */
+.taste-intro-cards .a-glow {
+  z-index: 2;
+  left: 344px;
+  top: 90px;
+  width: 560px;
+  height: 560px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffffee 0%, #ffffff00 65%);
+  opacity: 0;
+  scale: 0.2;
+  transition:
+    scale 0.9s var(--spring),
+    opacity 0.5s ease;
+}
+
+.at-wrap .a-glow {
+  opacity: 1;
+  scale: 1;
+}
+
+.at-tile .a-glow {
+  opacity: 0;
+  scale: 0.4;
+}
+
+.taste-intro-cards .a-sparkle {
+  z-index: 8;
+  left: 0;
+  top: 0;
+  translate: var(--x) var(--y);
+  color: #ffc93c;
+  opacity: 0;
+  scale: 0;
+  rotate: -60deg;
+  filter: drop-shadow(0 2px 6px #ffb80066);
+  transition:
+    scale 0.6s var(--spring) calc(0.5s + var(--i) * 0.1s),
+    rotate 0.6s var(--spring) calc(0.5s + var(--i) * 0.1s),
+    opacity 0.3s ease calc(0.5s + var(--i) * 0.1s);
+}
+
+.a-sparkle svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.at-wrap .a-sparkle {
+  opacity: 1;
+  scale: 1;
+  rotate: 0deg;
+}
+
+.at-tile .a-sparkle {
+  opacity: 0;
+  scale: 0;
+  transition-delay: 0s;
+}
+
+/* ---------- Cards: in from every edge, then round her middle ---------- */
+.taste-intro-cards .a-card {
+  z-index: 6;
+  left: 0;
+  top: 0;
+  translate: calc(var(--from-x) - 100px) calc(var(--from-y) - 59px);
+  rotate: var(--from-r);
+  transition:
+    translate 1.05s var(--glide) calc(var(--i) * 60ms),
+    rotate 1.05s var(--glide) calc(var(--i) * 60ms),
+    scale 0.9s var(--glide),
+    opacity 0.4s ease;
+}
+
+/* The orbit's angle and how far out on the ring a card is (0 in the
+   middle, 1 on the ring): registered, so they animate and transition. */
+@property --orbit {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@property --reach {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.a-orbit > .taste-mini-role {
+  animation: a-drift 3.4s ease-in-out calc(var(--i) * -0.45s) infinite alternate;
+}
+
+@keyframes a-drift {
+  to {
+    translate: 0 -7px;
+    rotate: 1.5deg;
+  }
+}
+
+.at-scatter .a-card {
+  translate: calc(var(--spot-x) - 100px) calc(var(--spot-y) - 59px);
+  rotate: var(--spot-r);
+}
+
+/* The card itself heads for the ring's centre while its .a-orbit reaches
+   out onto the ring, so it lands on its side of the ring and keeps going
+   round: behind her at the top of the ring, in front of her at the bottom. */
+.at-wrap .a-card {
+  --angle: calc(var(--ring-a) + var(--orbit));
+  z-index: calc(5.5 + sin(var(--angle)) * 2.5);
+  translate: calc(624px - 100px) calc(378px - 59px);
+  rotate: 0deg;
+  --reach: 1;
+  animation: a-orbit 7s linear infinite;
+  transition:
+    translate 1.1s var(--glide) calc((9 - var(--i)) * 40ms),
+    rotate 1.1s var(--glide) calc((9 - var(--i)) * 40ms),
+    --reach 1.1s var(--glide) calc((9 - var(--i)) * 40ms);
+}
+
+@keyframes a-orbit {
+  to {
+    --orbit: 360deg;
+  }
+}
+
+.at-wrap .a-orbit {
+  translate: calc(cos(var(--angle)) * 286px * var(--reach))
+    calc(sin(var(--angle)) * 58px * var(--reach));
+  rotate: calc(cos(var(--angle)) * 12deg * var(--reach));
+  scale: calc(1 - var(--reach) * (0.4 - sin(var(--angle)) * 0.12));
+}
+
+/* Into the tile: they spiral in to the middle as they shrink away. */
+.at-tile .a-card {
+  translate: calc(624px - 100px) calc(383px - 59px);
+  scale: 0.12;
+  opacity: 0;
+  --reach: 0;
+  transition:
+    translate 0.8s var(--swoop) calc(var(--i) * 30ms),
+    scale 0.8s var(--swoop) calc(var(--i) * 30ms),
+    --reach 0.8s var(--swoop) calc(var(--i) * 30ms),
+    opacity 0.4s ease calc(0.35s + var(--i) * 30ms);
+}
+
+/* ---------- Captions ---------- */
+/* What you're thinking, handwritten as on the ID card. */
+.taste-intro-cards .a-caption {
+  z-index: 8;
+  left: 0;
+  right: 0;
+  top: 572px;
+  color: #19283e;
+  font:
+    400 34px 'Taste Handwriting',
+    cursive;
+  text-align: center;
+  opacity: 0;
+  translate: 0 12px;
+  filter: blur(6px);
+  transition:
+    opacity 0.5s ease,
+    translate 0.6s var(--glide),
+    filter 0.5s ease;
+}
+
+.at-scatter .a-caption-lost {
+  opacity: 1;
+  translate: 0 0;
+  filter: blur(0);
+  transition-delay: 0.6s;
+}
+
+.at-wrap .a-caption-lost {
+  opacity: 0;
+  translate: 0 -12px;
+  filter: blur(6px);
+  transition-delay: 0s;
+}
+
+/* What Kopi says back, in her own bubble. */
+.taste-intro-cards .a-caption-found {
+  z-index: 9;
+  left: 0;
+  top: 0;
+  translate: calc(624px - 50%) 560px;
+  opacity: 0;
+  scale: 0.6;
+  transform-origin: 50% 0;
+  transition:
+    opacity 0.25s ease,
+    scale 0.55s var(--spring);
+}
+
+.taste-intro-cards .a-caption-found::after {
+  position: absolute;
+  left: calc(50% - 12px);
+  top: -14px;
+  border: 12px solid transparent;
+  border-top: 0;
+  border-bottom: 14px solid #ffffffe6;
+  content: '';
+}
+
+.at-wrap .a-caption-found {
+  opacity: 1;
+  scale: 1;
+  transition-delay: 0.7s;
+}
+
+.at-tile .a-caption-found {
+  opacity: 0;
+  scale: 0.8;
+  transition-delay: 0s;
+}
+
+/* ---------- The app tile, counting roles, melts into a + ---------- */
+.taste-intro-cards .a-bloom {
+  z-index: 7;
+  left: 424px;
+  top: 183px;
+  width: 400px;
+  height: 400px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #c8ecfa, #86d8f300 70%);
+  opacity: 0;
+  scale: 0;
+}
+
+.at-tile .a-bloom {
+  animation: a-bloom 1.3s var(--glide) 0.65s both;
+}
+
+@keyframes a-bloom {
+  40% {
+    opacity: 1;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0;
+    scale: 1.15;
+  }
+}
+
+.taste-intro-cards .a-tile {
+  z-index: 8;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 176px;
+  height: 214px;
+  border: 8px solid #fffafc;
+  border-radius: 30px;
+  background: #86d8f3;
+  box-shadow: 0 10px 22px #0060ac33;
+  color: #0060ac;
+  translate: calc(624px - 50%) calc(383px - 50%);
+  rotate: -8deg;
+  opacity: 0;
+  scale: 0.3;
+  transition:
+    scale 0.7s var(--spring),
+    opacity 0.3s ease,
+    width 0.55s var(--swoop),
+    height 0.55s var(--swoop),
+    border-radius 0.55s var(--swoop),
+    border-width 0.55s var(--swoop),
+    translate 0.6s var(--swoop),
+    rotate 0.6s var(--swoop),
+    background-color 0.4s ease,
+    box-shadow 0.4s ease;
+}
+
+.at-tile .a-tile {
+  opacity: 1;
+  scale: 1;
+  transition-delay: 0.7s, 0.7s, 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0s;
+}
+
+/* It melts into the skills strip's white + square. */
+.at-pill .a-tile {
+  width: 72px;
+  height: 66px;
+  border-width: 0;
+  border-radius: 20px;
+  translate: calc(624px - 50%) calc(548px - 50%);
+  rotate: 0deg;
+  background: #fffefd;
+  box-shadow: 0 6px 16px #47688733;
+  transition-delay: 0s;
+}
+
+.at-focus .a-tile {
+  opacity: 0;
+  scale: 0.7;
+}
+
+.a-tile-count {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  transition: opacity 0.2s ease;
+}
+
+.at-pill .a-tile-count {
+  opacity: 0;
+}
+
+.a-tile-label {
+  color: #0060ac;
+  font:
+    600 19px/1 'Taste Handjet',
+    var(--taste-font);
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.a-tile-roll {
+  height: 96px;
+  overflow: hidden;
+  color: #0a6ff0;
+  font:
+    900 92px/96px 'Taste Doto',
+    var(--taste-font);
+}
+
+.a-tile-roll span {
+  display: block;
+  text-align: center;
+}
+
+.at-tile .a-tile-roll span {
+  animation: a-roll 4.2s linear 0.8s both;
+}
+
+@keyframes a-roll {
+  0% {
+    translate: 0 0;
+  }
+
+  6.0% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.25);
+  }
+
+  12.0% {
+    translate: 0 -96px;
+  }
+
+  18.0% {
+    translate: 0 -96px;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.25);
+  }
+
+  24.0% {
+    translate: 0 -192px;
+  }
+
+  30.0% {
+    translate: 0 -192px;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.25);
+  }
+
+  36.0% {
+    translate: 0 -288px;
+  }
+
+  43.0% {
+    translate: 0 -288px;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.25);
+  }
+
+  49.0% {
+    translate: 0 -384px;
+  }
+
+  57.0% {
+    translate: 0 -384px;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.25);
+  }
+
+  63.0% {
+    translate: 0 -480px;
+  }
+
+  73.0% {
+    translate: 0 -480px;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.25);
+  }
+
+  79.0% {
+    translate: 0 -576px;
+  }
+
+  94.0% {
+    translate: 0 -576px;
+    animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1.25);
+  }
+
+  100.0% {
+    translate: 0 -672px;
+  }
+}
+
+.a-tile-unit {
+  font:
+    400 15px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+}
+
+.a-tile-plus {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: #000;
+  font:
+    400 46px 'Taste Pixelify Sans',
+    var(--taste-font);
+  opacity: 0;
+  transition: opacity 0.25s ease 0.2s;
+}
+
+.at-pill .a-tile-plus {
+  opacity: 1;
+}
+
+/* ---------- The steps write themselves in above the + ----------
+   Each is a pill from the profile's skills strip: white, Pixelify. */
+.taste-intro-cards .a-steps {
+  z-index: 8;
+  left: 0;
+  right: 0;
+  top: 236px;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  box-sizing: border-box;
+  padding: 4px 20px;
+  border-radius: 18px;
+  background: #fffefd;
+  box-shadow: 0 6px 16px #47688726;
+  color: #000;
+  font:
+    400 38px 'Taste Pixelify Sans',
+    var(--taste-font);
+  white-space: nowrap;
+  opacity: 0;
+  translate: 0 18px;
+  filter: blur(10px);
+  transition:
+    opacity 0.5s ease calc(var(--i) * 0.17s),
+    translate 0.6s var(--glide) calc(var(--i) * 0.17s),
+    filter 0.5s ease calc(var(--i) * 0.17s);
+}
+
+.a-steps li:nth-child(odd) {
+  rotate: -1.5deg;
+}
+
+.a-steps li:nth-child(even) {
+  rotate: 1.2deg;
+}
+
+.a-steps li img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+.at-list .a-steps li {
+  opacity: 1;
+  translate: 0 0;
+  filter: blur(0);
+}
+
+.at-focus .a-steps li {
+  opacity: 0;
+  translate: 0 -8px;
+  filter: blur(6px);
+  transition-delay: 0s;
+}
+
+/* ---------- One step goes dark and gets ticked ---------- */
+.taste-intro-cards .a-focus {
+  z-index: 12;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  width: 470px;
+  padding: 22px 24px 22px;
+  border: 2.35px solid transparent;
+  border-right-width: 10px;
+  border-bottom-width: 4.7px;
+  border-radius: 37.6px;
+  background:
+    linear-gradient(#222, #0c0c0c) padding-box,
+    linear-gradient(158.9deg, #163954, #090d0d 70%, #076459) border-box;
+  box-shadow: 0 40px 90px -20px #000c;
+  color: #f4f3ee;
+  translate: calc(624px - 50%) 302px;
+  opacity: 0;
+  scale: 0.86;
+  filter: blur(8px);
+  transition:
+    translate 0.7s var(--spring),
+    scale 0.7s var(--spring),
+    opacity 0.4s ease,
+    filter 0.4s ease;
+}
+
+.at-focus .a-focus {
+  translate: calc(624px - 50%) 218px;
+  opacity: 1;
+  scale: 1;
+  filter: blur(0);
+  transition-delay: 0.2s;
+}
+
+.at-promise .a-focus {
+  opacity: 0;
+  scale: 0.92;
+  filter: blur(8px);
+  transition-delay: 0s;
+}
+
+.a-focus-when {
+  margin-bottom: 10px !important;
+  color: #86d8f3;
+  font:
+    600 17px 'Taste Handjet',
+    var(--taste-font);
+  letter-spacing: 3px;
+}
+
+.a-focus-for {
+  margin: 6px 0 0 46px !important;
+  color: #e2e1d9;
+  font-size: 14px;
+}
+
+.a-focus-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 34px;
+  font-weight: 400;
+}
+
+.a-focus-box {
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  border: 2.5px dashed #f4f3ee8c;
+  border-radius: 9px;
+  transition:
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.a-focus-box svg {
+  width: 19px;
+  height: 19px;
+  opacity: 0;
+  scale: 0.3;
+  transition:
+    opacity 0.2s ease,
+    scale 0.45s var(--spring);
+}
+
+.at-tick .a-focus-box {
+  border-style: solid;
+  border-color: #91bcff;
+  background: linear-gradient(#91bcff, #2e7aef 52%, #0565f7);
+}
+
+.at-tick .a-focus-box svg {
+  opacity: 1;
+  scale: 1;
+}
+
+.a-focus-text {
+  position: relative;
+  transition: color 0.4s ease 0.15s;
+}
+
+.a-focus-text::after {
+  position: absolute;
+  left: -2px;
+  top: 54%;
+  width: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: currentcolor;
+  content: '';
+  transition: width 0.45s var(--swoop) 0.15s;
+}
+
+.at-tick .a-focus-text {
+  color: #ffffff80;
+}
+
+.at-tick .a-focus-text::after {
+  width: calc(100% + 4px);
+}
+
+.a-focus-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.a-focus-actions span {
+  display: grid;
+  place-content: center;
+  height: 44px;
+  box-sizing: border-box;
+  white-space: nowrap;
+}
+
+/* Done is the blue match pill, Rewrite a Handjet tag, Skip a sticker. */
+.a-focus-done {
+  padding: 0 22px;
+  border: 1.5px solid #f6fffcad;
+  border-radius: 99px;
+  background: linear-gradient(#91bcff, #2e7aef 52%, #0565f7);
+  box-shadow: inset 0 1px 6px #ffffffb8;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.a-focus-rewrite {
+  padding: 0 16px;
+  border-radius: 20px;
+  background: #191919;
+  box-shadow: inset 0 0 0 1.5px #ffffff24;
+  color: #ffa7e1;
+  font:
+    600 20px 'Taste Handjet',
+    var(--taste-font);
+  letter-spacing: 4px;
+}
+
+.a-focus-skip {
+  padding: 0 20px;
+  border-radius: 99px;
+  background: linear-gradient(#ffe2ef, #ffcde3);
+  color: #e2368f;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* Props bob up under the card, then tumble off once it's ticked. */
+.taste-intro-cards .a-prop {
+  z-index: 12;
+  left: 0;
+  top: 0;
+  width: 74px;
+  height: 74px;
+  object-fit: contain;
+  translate: calc(403px + var(--i) * 92px) 534px;
+  opacity: 0;
+  scale: 0.3;
+  rotate: -25deg;
+  transition:
+    translate 0.6s var(--spring) calc(0.4s + var(--i) * 70ms),
+    scale 0.6s var(--spring) calc(0.4s + var(--i) * 70ms),
+    rotate 0.6s var(--spring) calc(0.4s + var(--i) * 70ms),
+    opacity 0.3s ease calc(0.4s + var(--i) * 70ms);
+}
+
+.at-focus .a-prop {
+  opacity: 1;
+  scale: 1;
+  rotate: 0deg;
+  animation: a-bob 2.4s ease-in-out calc(var(--i) * -0.5s) infinite alternate;
+}
+
+@keyframes a-bob {
+  to {
+    top: -9px;
+  }
+}
+
+.at-tick .a-prop {
+  translate: calc(403px + var(--i) * 92px) 800px;
+  rotate: calc(var(--i) * 25deg - 40deg);
+  opacity: 0;
+  transition:
+    translate 0.55s cubic-bezier(0.5, 0, 0.9, 0.5) calc(0.35s + var(--i) * 50ms),
+    rotate 0.55s ease-in calc(0.35s + var(--i) * 50ms),
+    opacity 0.3s ease calc(0.6s + var(--i) * 50ms);
+}
+
+.taste-intro-cards .a-cursor {
+  z-index: 14;
+  left: 0;
+  top: 0;
+  width: 34px;
+  height: 34px;
+  color: #0b0e14;
+  fill: #fff;
+  stroke-width: 1.6;
+  translate: 980px 760px;
+  opacity: 0;
+  filter: drop-shadow(0 4px 8px #0008);
+  transition:
+    translate 0.9s var(--glide) 0.7s,
+    opacity 0.3s ease 0.7s;
+}
+
+.at-focus .a-cursor {
+  translate: 432px 298px;
+  opacity: 1;
+}
+
+.at-tick .a-cursor {
+  animation: a-click 0.3s ease both;
+}
+
+@keyframes a-click {
+  50% {
+    scale: 0.8;
+  }
+}
+
+.at-promise .a-cursor {
+  opacity: 0;
+  transition-delay: 0s;
+}
+
+/* ---------- A promise, then the Kopi banner ---------- */
+.taste-intro-cards .a-promise {
+  z-index: 13;
+  left: 0;
+  right: 0;
+  top: 350px;
+  color: #0c1015;
+  font-size: 53.4px;
+  font-weight: 800;
+  letter-spacing: -3px;
+  line-height: 58px;
+  text-align: center;
+}
+
+.a-promise span {
+  display: inline-block;
+  margin: 0 7px;
+  opacity: 0;
+  translate: 0 34px;
+  rotate: -6deg;
+  scale: 1.6;
+  filter: blur(10px);
+  transition:
+    opacity 0.4s ease calc(0.3s + var(--i) * 0.12s),
+    translate 0.55s var(--spring) calc(0.3s + var(--i) * 0.12s),
+    rotate 0.55s var(--spring) calc(0.3s + var(--i) * 0.12s),
+    scale 0.55s var(--spring) calc(0.3s + var(--i) * 0.12s),
+    filter 0.4s ease calc(0.3s + var(--i) * 0.12s);
+}
+
+.at-promise .a-promise span {
+  opacity: 1;
+  translate: 0 0;
+  rotate: 0deg;
+  scale: 1;
+  filter: blur(0);
+}
+
+.at-banner .a-promise span {
+  opacity: 0;
+  filter: blur(10px);
+  transition-delay: calc(0.15s + var(--i) * 0.03s);
+}
+
+.taste-intro-cards .a-banner {
+  z-index: 14;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  box-sizing: border-box;
+  width: 560px;
+  height: 140px;
+  padding: 0 36px;
+  border: 4px solid #fbffff;
+  border-radius: 34px;
+  background: linear-gradient(
+    148deg,
+    #f5f9ff 0%,
+    #d0def8 12%,
+    #f3f1ff 30%,
+    #e0e9fb 50%,
+    #f1f5ff 70%,
+    #ccdff0 100%
+  );
+  box-shadow:
+    inset 0 -4px 27px #a4bfeead,
+    inset 0 0 12px #ffffffd9,
+    0 34px 70px -24px #47688799;
+  color: #fff;
+  translate: calc(624px - 50%) calc(383px - 50%);
+  opacity: 0;
+}
+
+.at-banner .a-banner {
+  opacity: 1;
+  animation: a-banner 0.95s var(--swoop) backwards;
+}
+
+/* A blue blob streaks in from the right and opens into the card. */
+@keyframes a-banner {
+  0% {
+    width: 90px;
+    height: 48px;
+    border-radius: 24px;
+    translate: calc(624px - 50% + 360px) calc(383px - 50%);
+    opacity: 0;
+    filter: blur(10px);
+  }
+
+  35% {
+    width: 150px;
+    height: 56px;
+    border-radius: 28px;
+    translate: calc(624px - 50% + 20px) calc(383px - 50%);
+    opacity: 1;
+    filter: blur(2px);
+  }
+
+  100% {
+    width: 560px;
+    height: 140px;
+    border-radius: 34px;
+    translate: calc(624px - 50%) calc(383px - 50%);
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+.a-banner-wordmark {
+  flex: none;
+  width: 200px;
+  height: 86px;
+  object-fit: contain;
+}
+
+.a-banner-charm {
+  position: absolute;
+  right: -26px;
+  top: -40px;
+  width: 78px;
+  transform-origin: 20% 10%;
+  animation: a-charm 2s ease-in-out infinite alternate;
+}
+
+@keyframes a-charm {
+  from {
+    rotate: -6deg;
+  }
+
+  to {
+    rotate: 6deg;
+  }
+}
+
+.a-banner > * {
+  opacity: 0;
+  translate: -10px 0;
+  transition:
+    opacity 0.4s ease 0.55s,
+    translate 0.5s var(--glide) 0.55s;
+}
+
+.at-banner .a-banner > * {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.at-begin .a-banner {
+  opacity: 0;
+  translate: calc(624px - 50%) -60px;
+  scale: 0.4;
+  transition:
+    translate 0.6s var(--swoop),
+    scale 0.6s var(--swoop),
+    opacity 0.4s ease 0.15s;
+}
+
+/* ---------- The mix hands over: the + becomes "job hunting" ----------
+   The + stretches into the blue sticker exactly where the teaser's
+   question has it (measured from the teaser's layout), so the teaser
+   takes over from it without a cut; the steps blur away first. */
+.at-hand .a-steps li {
+  opacity: 0;
+  translate: 0 -8px;
+  filter: blur(6px);
+  transition-delay: calc((3 - var(--i)) * 0.06s);
+}
+
+.at-hand .a-tile {
+  width: 366px;
+  height: 81px;
+  border-radius: 14px;
+  translate: calc(733px - 50%) calc(307.5px - 50%);
+  rotate: -3deg;
+  background: #2147e6;
+  box-shadow: 0 4px 6px #0000001f;
+  transition-duration:
+    0.7s, 0.3s, 0.75s, 0.75s, 0.75s, 0.75s, 0.85s, 0.85s, 0.4s, 0.4s;
+  transition-delay: 0.3s;
+  transition-timing-function:
+    var(--spring), ease, var(--swoop), var(--swoop), var(--swoop), var(--swoop),
+    var(--glide), var(--glide), ease, ease;
+}
+
+.a-tile {
+  overflow: hidden;
+}
+
+.at-hand .a-tile-plus {
+  opacity: 0;
+  transition-delay: 0.9s;
+}
+
+.a-tile-sticker {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  font-size: 60px;
+  font-weight: 800;
+  letter-spacing: -2.6px;
+  line-height: 72px;
+  white-space: nowrap;
+  opacity: 0;
+  box-shadow: none;
+  transition: opacity 0.35s ease;
+}
+
+.at-hand .a-tile-sticker {
+  opacity: 1;
+  transition-delay: 1.35s;
+}
+
+/* "What if" writes in first, laid out exactly as the teaser's question
+   (a gap where the sticker goes), so the + lands beside it. */
+.taste-intro-cards .a-question {
+  z-index: 10;
+  left: 0;
+  right: 0;
+  top: 252px;
+  margin: 0;
+  color: #0c1015;
+  font-size: 60px;
+  font-weight: 800;
+  letter-spacing: -2.6px;
+  line-height: 72px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.a-question > span {
+  display: inline-block;
+  margin: 0 8px;
+  vertical-align: middle;
+  opacity: 0;
+  translate: 0 16px;
+  filter: blur(14px);
+  transition:
+    opacity 0.6s ease calc(0.35s + var(--i) * 0.28s),
+    translate 0.7s var(--glide) calc(0.35s + var(--i) * 0.28s),
+    filter 0.6s ease calc(0.35s + var(--i) * 0.28s);
+}
+
+.a-question > .a-question-gap {
+  width: 366px;
+  height: 96px;
+}
+
+.at-hand .a-question > span {
+  opacity: 1;
+  translate: 0 0;
+  filter: blur(0);
+}

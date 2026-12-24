@@ -1,0 +1,169 @@
+/* "Done for the day": confetti, balloons and a floating companion over
+   Profile. Drawn on the stage, in design pixels. */
+
+.taste-party {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  cursor: pointer;
+  animation: taste-party-out 0.6s ease-in 8.4s forwards;
+}
+
+@keyframes taste-party-out {
+  to {
+    opacity: 0;
+  }
+}
+
+.taste-party-confetti i {
+  position: absolute;
+  top: -30px;
+  left: var(--x);
+  width: 14px;
+  height: 22px;
+  border-radius: 3px;
+  animation: taste-party-fall 3.4s cubic-bezier(0.3, 0.6, 0.6, 1) var(--delay)
+    both;
+}
+
+.taste-party-confetti i:nth-child(3n) {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+@keyframes taste-party-fall {
+  from {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  to {
+    translate: var(--drift) 1200px;
+    rotate: var(--spin);
+  }
+}
+
+/* Silver foil-balloon letters: burst out from the middle, bob, then
+   float away after a few seconds. */
+.taste-party-defs {
+  position: absolute;
+}
+
+.taste-party-words {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 200px;
+  display: flex;
+  justify-content: center;
+}
+
+.taste-party-letter {
+  display: grid;
+  place-items: center;
+  width: 118px;
+  height: 150px;
+  font:
+    900 132px/1 'Arial Rounded MT Bold',
+    var(--taste-font);
+  filter: drop-shadow(0 14px 12px #1d3b6440);
+  animation:
+    taste-party-burst 0.9s cubic-bezier(0.2, 0.9, 0.3, 1.25) var(--delay) both,
+    taste-party-bob var(--sway) ease-in-out calc(var(--delay) + 0.9s) infinite
+      alternate,
+    taste-party-away 1.4s ease-in calc(var(--delay) + 4.6s) forwards;
+}
+
+.taste-party-letter[data-space] {
+  width: 48px;
+}
+
+.taste-party-letter svg text {
+  font: inherit;
+}
+
+.taste-party-emoji {
+  font-size: 96px;
+}
+
+@keyframes taste-party-burst {
+  from {
+    translate: var(--from-x) 140px;
+    scale: 0.1;
+    opacity: 0;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+@keyframes taste-party-bob {
+  from {
+    rotate: -4deg;
+    translate: 0 4px;
+  }
+  to {
+    rotate: 4deg;
+    translate: 0 -8px;
+  }
+}
+
+@keyframes taste-party-away {
+  to {
+    translate: 0 -700px;
+    rotate: 12deg;
+    opacity: 0;
+  }
+}
+
+/* The companion floats in from the left with a speech bubble. */
+.taste-party-buddy {
+  position: absolute;
+  left: 660px;
+  top: 560px;
+  width: 210px;
+  animation:
+    taste-party-float-in 1.4s cubic-bezier(0.2, 0.8, 0.3, 1.1) 1.2s both,
+    taste-find-bob 3s ease-in-out 2.6s infinite;
+}
+
+@keyframes taste-party-float-in {
+  from {
+    translate: -900px 200px;
+    rotate: -20deg;
+  }
+}
+
+.taste-party-buddy .taste-companion {
+  width: 210px;
+}
+
+.taste-party-buddy p {
+  position: absolute;
+  left: 180px;
+  top: -10px;
+  width: 300px;
+  margin: 0;
+  padding: 16px 18px;
+  border: 3px solid white;
+  border-radius: 20px;
+  background: #ffffffeb;
+  box-shadow: 5px 5px 0 #0565f733;
+  font:
+    400 22px/1.3 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #33406a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-party-confetti {
+    display: none;
+  }
+
+  .taste-party-letter,
+  .taste-party-buddy {
+    animation: none;
+  }
+}

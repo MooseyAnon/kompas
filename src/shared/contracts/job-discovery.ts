@@ -167,6 +167,13 @@ export const discoveryRunStatsSchema = z.strictObject({
   targetedPagesRead: z.number().int().nonnegative(),
   extractions: z.number().int().nonnegative(),
   transientRetries: z.number().int().nonnegative(),
+  eligibleBacklogAtStart: z.number().int().nonnegative().default(0),
+  // Distinct opportunities observed in broad collection, including rediscovery.
+  collectedCandidates: z.number().int().nonnegative().default(0),
+  admittedFromPreviousBacklog: z.number().int().nonnegative().default(0),
+  admittedFromNewBacklog: z.number().int().nonnegative().default(0),
+  broadCollectionExecuted: z.boolean().default(false),
+  remainingEligibleBacklog: z.number().int().nonnegative().default(0),
 });
 export type DiscoveryRunStats = z.infer<typeof discoveryRunStatsSchema>;
 
@@ -198,6 +205,8 @@ export const discoveryRunSummarySchema = z.strictObject({
     'interrupted',
   ]),
   stats: discoveryRunStatsSchema,
+  // Only true when backlog counters were stored, rather than defaulted.
+  backlogStatsAvailable: z.boolean().optional(),
   diagnostics: z.array(discoveryRunDiagnosticSchema),
   startedAt: z.iso.datetime(),
   finishedAt: z.iso.datetime().nullable(),
@@ -740,3 +749,70 @@ export const opportunityDetailOutput = z.strictObject({
 export const opportunityDecideOutput = z.strictObject({
   item: opportunitySummarySchema,
 });
+
+// --- companies.describe -----------------------------------------------------
+
+/** What a company is and does, in two sentences, from a web search. */
+export const COMPANY_BRIEF_LIMITS = Object.freeze({
+  maxNameChars: 200,
+  maxSummaryChars: 400,
+});
+
+export const companyDescribeInput = z.strictObject({
+  name: z.string().trim().min(1).max(COMPANY_BRIEF_LIMITS.maxNameChars),
+});
+export type CompanyDescribeInput = z.infer<typeof companyDescribeInput>;
+
+/** `null` when there's no local model, no web, or nothing clear to say. */
+export const companyDescribeOutput = z.strictObject({
+  summary: z
+    .string()
+    .min(1)
+    .max(COMPANY_BRIEF_LIMITS.maxSummaryChars)
+    .nullable(),
+});
+export type CompanyDescribeOutput = z.infer<typeof companyDescribeOutput>;
+
+// --- skills.question --------------------------------------------------------
+
+/** The companion's check-in about one missing skill, in Kompas's voice. */
+export const SKILL_QUESTION_LIMITS = Object.freeze({
+  maxSkillChars: 300,
+  maxLabelChars: 40,
+  maxLineChars: 140,
+});
+
+export const skillQuestionInput = z.strictObject({
+  skill: z.string().trim().min(1).max(SKILL_QUESTION_LIMITS.maxSkillChars),
+  roleTitle: z.string().trim().max(200).nullable().optional(),
+});
+export type SkillQuestionInput = z.infer<typeof skillQuestionInput>;
+
+const questionLine = z.string().min(1).max(SKILL_QUESTION_LIMITS.maxLineChars);
+
+/** `null` lines mean "no local model": the app uses its own wording. */
+export const skillQuestionOutput = z.strictObject({
+  question: z
+    .strictObject({
+      /** A short skill name for the requirement, e.g. "Figma" or "Fintech". */
+      label: z.string().min(1).max(SKILL_QUESTION_LIMITS.maxLabelChars),
+      heardOf: questionLine,
+      confidence: questionLine,
+      story: questionLine,
+    })
+    .nullable(),
+});
+export type SkillQuestionOutput = z.infer<typeof skillQuestionOutput>;
+
+// --- roles.suggest ----------------------------------------------------------
+
+/** Roles that might suit the person, read from their CV. */
+export const roleSuggestInput = z.strictObject({}).optional();
+export const roleSuggestOutput = z.strictObject({
+  roles: z.array(z.string().min(1).max(80)).max(8),
+  /** False while there's no read CV yet (the app shows its own ideas). */
+  fromCv: z.boolean(),
+  /** A CV is still being read: worth asking again shortly. */
+  reading: z.boolean(),
+});
+export type RoleSuggestOutput = z.infer<typeof roleSuggestOutput>;

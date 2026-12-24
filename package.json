@@ -32,7 +32,8 @@
     "smoke:ui:onboarding": "node scripts/packaged-smoke.mjs onboarding",
     "smoke:ui:settings": "node scripts/packaged-smoke.mjs settings",
     "smoke:ui:interviews": "node scripts/packaged-smoke.mjs interviews",
-    "smoke:ui:reset": "node scripts/packaged-smoke.mjs reset"
+    "smoke:ui:reset": "node scripts/packaged-smoke.mjs reset",
+    "start:onboarding": "KOMPAS_START=onboarding electron-forge start"
   },
   "devDependencies": {
     "@electron-forge/cli": "^8.0.1",
@@ -69,6 +70,7 @@
     "duck-duck-scrape": "2.2.7",
     "electron-squirrel-startup": "^1.0.1",
     "jszip": "3.10.2",
+    "lottie-web": "^5.13.0",
     "lucide-react": "0.468.0",
     "mammoth": "1.13.0",
     "parse5": "8.0.0",

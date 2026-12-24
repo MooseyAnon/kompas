@@ -1,0 +1,1362 @@
+/* Profile, laid out in the Figma frame's 1728 × 1117 coordinates. */
+.taste-profile {
+  --pixel: 'Taste Pixelify Sans', var(--taste-font);
+  --mono: 'Taste Space Mono', ui-monospace, monospace;
+  --plex: 'Taste IBM Plex Mono', ui-monospace, monospace;
+  position: absolute;
+  inset: 0;
+}
+
+.taste-profile p,
+.taste-profile h1,
+.taste-profile h2,
+.taste-profile ul,
+.taste-profile ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-profile button {
+  cursor: pointer;
+}
+
+.taste-profile-problem {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  margin: 0;
+  font: 600 24px var(--taste-font);
+  color: var(--taste-ink);
+  text-align: center;
+}
+
+/* ---------- Routine timer ---------- */
+.taste-timer {
+  position: absolute;
+  left: 67px;
+  top: 57px;
+  width: 495px;
+  height: 479px;
+  color: white;
+  font-family: var(--pixel);
+  animation: taste-profile-pop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+
+.taste-timer > svg {
+  position: absolute;
+  inset: 0;
+  width: 495px;
+  height: 479px;
+}
+
+.taste-timer-label {
+  position: absolute;
+  left: 173px;
+  top: 50px;
+  width: 150px;
+  color: #120e03;
+  font-size: 23.5px;
+  text-align: center;
+}
+
+.taste-timer-togo {
+  position: absolute;
+  left: 261px;
+  top: 108px;
+  width: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.taste-timer-togo strong {
+  font-size: 40px;
+  font-weight: 400;
+}
+
+.taste-timer-togo span {
+  font-size: 20px;
+}
+
+.taste-timer-count {
+  position: absolute;
+  left: 109px;
+  top: 203px;
+  width: 263px;
+  height: 92px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: center;
+  justify-items: center;
+}
+
+.taste-timer-count p,
+.taste-timer-count label {
+  grid-column: 1;
+  padding-left: 24px;
+  font-size: 57px;
+  line-height: 1;
+}
+
+.taste-timer-count input {
+  width: 2.2em;
+  border: 0;
+  border-bottom: 3px solid #ffe500;
+  background: none;
+  color: white;
+  font: inherit;
+}
+
+.taste-timer-count button {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  margin-right: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #cfcfcf;
+}
+
+.taste-timer-count button svg {
+  width: 16px;
+  height: 16px;
+}
+
+.taste-timer-count small {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  font-size: 15px;
+}
+
+/* No applications yet: the dial turns yellow and an angry face shakes.
+   Hover it and it boils over. */
+.taste-angry {
+  position: absolute;
+  left: 258px;
+  top: 98px;
+  width: 96px;
+  height: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: help;
+}
+
+.taste-angry-face {
+  width: 96px;
+  height: 96px;
+  filter: drop-shadow(0 5px 6px #8a3a0055);
+  animation: taste-angry-shake 0.5s ease-in-out infinite;
+}
+
+.taste-angry[data-hot] .taste-angry-face {
+  animation-duration: 0.18s;
+}
+
+@keyframes taste-angry-shake {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+
+  20% {
+    translate: -3px 1px;
+    rotate: -6deg;
+  }
+
+  40% {
+    translate: 3px -1px;
+    rotate: 5deg;
+  }
+
+  60% {
+    translate: -2px 0;
+    rotate: -4deg;
+  }
+
+  80% {
+    translate: 2px 1px;
+    rotate: 3deg;
+  }
+}
+
+.taste-angry-boom {
+  position: absolute;
+  left: -14px;
+  top: -92px;
+  width: 124px;
+  height: 104px;
+  opacity: 0;
+  scale: 0.2;
+  transition:
+    opacity 0.12s ease,
+    scale 0.25s cubic-bezier(0.3, 1.8, 0.5, 1);
+  pointer-events: none;
+}
+
+.taste-angry-bubble {
+  position: absolute;
+  left: 104px;
+  top: -64px;
+  padding: 10px 16px;
+  border: 2px solid #ffffff;
+  border-radius: 16px 16px 16px 6px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  color: #33406a;
+  font:
+    400 20px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  white-space: nowrap;
+  opacity: 0;
+  translate: -10px 10px;
+  transition:
+    opacity 0.15s ease 0.08s,
+    translate 0.25s cubic-bezier(0.3, 1.6, 0.5, 1) 0.08s;
+  pointer-events: none;
+}
+
+.taste-angry[data-hot] .taste-angry-boom {
+  opacity: 1;
+  scale: 1;
+  animation: taste-boom-pulse 0.4s ease-in-out 0.25s infinite alternate;
+}
+
+.taste-angry[data-hot] .taste-angry-bubble {
+  opacity: 1;
+  translate: 0 0;
+}
+
+@keyframes taste-boom-pulse {
+  to {
+    scale: 1.08;
+    rotate: 6deg;
+  }
+}
+
+/* ---------- Garden ---------- */
+.taste-garden {
+  position: absolute;
+  left: 69px;
+  top: 508px;
+  width: 490.6px;
+  height: 231.8px;
+  box-sizing: border-box;
+  border-radius: 37.6px;
+  background:
+    linear-gradient(#222, #0c0c0c) padding-box,
+    linear-gradient(158.9deg, #163954, #090d0d 70%, #076459) border-box;
+  border: 2.35px solid transparent;
+  border-right-width: 10px;
+  border-bottom-width: 4.7px;
+  animation: taste-profile-pop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.08s both;
+}
+
+.taste-garden h2 {
+  position: absolute;
+  left: 20px;
+  top: 22.4px;
+  color: #f4f3ee;
+  font: 400 34.1px var(--taste-font);
+}
+
+.taste-garden-mood {
+  position: absolute;
+  left: 20px;
+  top: 65.9px;
+  color: #e2e1d9;
+  font: 400 14.1px var(--taste-font);
+}
+
+.taste-garden-coral {
+  position: absolute;
+  left: 20px;
+  top: 92px;
+  width: 44px;
+  height: 42.5px;
+}
+
+/* Today's quote, under the mood line. */
+.taste-garden-quote {
+  position: absolute;
+  left: 14px;
+  top: 138px;
+  width: 232px;
+  height: 82px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: #e6e6df;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taste-garden-quote q {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font: 500 12.6px/1.3 var(--taste-font);
+  animation: taste-quote-in 0.4s ease-out;
+}
+
+.taste-garden-quote cite {
+  overflow: hidden;
+  font: 400 10.4px var(--pixel);
+  font-style: normal;
+  letter-spacing: 0.3px;
+  color: #7fd3c4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes taste-quote-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+.taste-garden-weekdays,
+.taste-garden-grid {
+  position: absolute;
+  left: 258.8px;
+  display: grid;
+  grid-template-columns: repeat(7, 27.3px);
+}
+
+.taste-garden-weekdays {
+  top: 38.8px;
+  color: #f4f4e8;
+  font: 500 10.6px var(--plex);
+}
+
+.taste-garden-weekdays span {
+  width: 25.9px;
+  text-align: center;
+}
+
+.taste-garden-grid {
+  top: 60px;
+  grid-template-columns: repeat(7, var(--cell));
+  grid-auto-rows: var(--cell);
+  margin-left: calc((27.3px - var(--cell)) * 3.5);
+}
+
+.taste-garden-grid li {
+  display: grid;
+  place-content: center;
+}
+
+.taste-garden-grid img {
+  width: calc(var(--cell) - 0.5px);
+  height: calc(var(--cell) - 0.5px);
+  animation: taste-bloom 0.5s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.taste-garden-grid span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #2f6b2a;
+}
+
+.taste-garden-skull {
+  font-size: calc(var(--cell) * 0.62);
+  font-weight: 400;
+  line-height: 1;
+  opacity: 0.85;
+}
+
+.taste-garden-grid li[data-future='true'] span {
+  opacity: 0.3;
+}
+
+@keyframes taste-bloom {
+  from {
+    scale: 0.2;
+    opacity: 0;
+  }
+}
+
+/* ---------- Lanyard ID card ---------- */
+.taste-id {
+  position: absolute;
+  left: 596px;
+  top: -3px;
+  width: 535px;
+  height: 789px;
+  transform-origin: 50% 0;
+  animation: taste-id-drop 1.1s cubic-bezier(0.3, 1.3, 0.5, 1) 0.15s both;
+}
+
+@keyframes taste-id-drop {
+  0% {
+    translate: 0 -760px;
+    rotate: 0deg;
+  }
+
+  55% {
+    translate: 0 0;
+    rotate: 4deg;
+  }
+
+  75% {
+    rotate: -2deg;
+  }
+
+  90% {
+    rotate: 0.8deg;
+  }
+
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+.taste-id-strap span {
+  position: absolute;
+  display: block;
+}
+
+.taste-id-clasp {
+  left: 191.8px;
+  top: -4.1px;
+  width: 148.2px;
+  height: 18.8px;
+  border-radius: 9.4px;
+  background: #111315;
+}
+
+.taste-id-band {
+  z-index: 2;
+  left: 235px;
+  top: 15px;
+  width: 63px;
+  height: 136px;
+  background: #858585;
+}
+
+.taste-id-seam {
+  z-index: 2;
+  left: 232px;
+  top: 148px;
+  width: 69px;
+  height: 6px;
+  border-radius: 3.5px;
+  background: #757575;
+}
+
+.taste-id-card {
+  position: absolute;
+  left: 8.2px;
+  top: 113.5px;
+  width: 517.6px;
+  height: 637.6px;
+  border-radius: 49.4px;
+  background-color: var(--id-frame);
+  box-shadow: 0 18px 30px #1d3b6433;
+}
+
+/* The frame's pattern, in the card's ink: each person's card gets its own
+   colour and pattern (see idCardLook). */
+.taste-id-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--id-ink);
+  -webkit-mask: var(--id-pattern);
+  mask: var(--id-pattern);
+}
+
+.taste-id[data-pattern='checks'] {
+  --id-pattern: conic-gradient(#000 0 25%, #0000 0 50%, #000 0 75%, #0000 0) 0
+    0 / 47px 47px;
+}
+
+.taste-id[data-pattern='dots'] {
+  --id-pattern: radial-gradient(#000 0 9px, #0000 10px) 0 0 / 34px 34px;
+}
+
+.taste-id[data-pattern='stripes'] {
+  --id-pattern: repeating-linear-gradient(-45deg, #000 0 12px, #0000 12px 30px);
+}
+
+.taste-id[data-pattern='squiggles'] {
+  --id-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='24'%3E%3Cpath d='M0 12c6-9 18-9 24 0s18 9 24 0' fill='none' stroke='%23000' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E")
+    0 0 / 48px 24px;
+}
+
+.taste-id[data-pattern='shapes'] {
+  --id-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cpath d='M14 4l3.5 7 7.5 1-5.5 5 1.5 7.5L14 21l-7 3.5L8.5 17 3 12l7.5-1z'/%3E%3Ccircle cx='52' cy='18' r='7'/%3E%3Cpath d='M18 46l10 18H8z'/%3E%3Crect x='44' y='44' width='16' height='16' rx='3' transform='rotate(20 52 52)'/%3E%3C/svg%3E")
+    0 0 / 72px 72px;
+}
+
+.taste-id-slot {
+  position: absolute;
+  left: 217.6px;
+  top: 27px;
+  width: 84.7px;
+  height: 18.8px;
+  border-radius: 9.4px;
+  background: #5bf;
+}
+
+.taste-id-face {
+  position: absolute;
+  left: 22.4px;
+  top: 70.6px;
+  width: 472.9px;
+  height: 544.7px;
+  border-radius: 29.4px;
+  background: var(--id-face);
+  overflow: hidden;
+  text-align: center;
+}
+
+/* App settings, tucked in the card's top-right corner. */
+.taste-id-settings {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 2px solid color-mix(in srgb, var(--id-accent) 40%, white);
+  border-radius: 50%;
+  background: #ffffffcc;
+  color: var(--id-accent);
+  cursor: pointer;
+  transition: rotate 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.taste-id-settings:hover,
+.taste-id-settings:focus-visible {
+  rotate: 60deg;
+}
+
+.taste-id-settings svg {
+  width: 19px;
+  height: 19px;
+}
+
+.taste-id-since {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 23.5px;
+  color: var(--id-accent);
+  font: 400 16.5px var(--mono);
+}
+
+.taste-id-portrait {
+  position: absolute;
+  left: 146px;
+  top: 50px;
+  width: 180px;
+  height: 162px;
+}
+
+/* Her whole head and headpiece, cut under the chin like a passport photo. */
+.taste-id-portrait .taste-companion {
+  width: 100%;
+  height: 100%;
+}
+
+/* Name and dream job, filled in by hand on dotted lines. */
+.taste-id-fields {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  top: 214px;
+  margin: 0;
+  text-align: left;
+}
+
+.taste-id-fields div {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  height: 46px;
+  border-bottom: 2px dashed color-mix(in srgb, var(--id-accent) 55%, white);
+}
+
+.taste-id-fields dt {
+  flex: none;
+  width: 94px;
+  color: #5a2a40;
+  font: 400 13px var(--mono);
+  letter-spacing: 0.5px;
+}
+
+.taste-id-fields dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: #17111a;
+  font:
+    400 34px/46px 'Taste Handwriting',
+    cursive;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taste-id-fields h1 {
+  margin: 0;
+  font: inherit;
+}
+
+/* "Applied 130 Roles": a green pill sticker, tilted. */
+.taste-id-applied {
+  position: absolute;
+  left: 20.4px;
+  top: 340.6px;
+  width: 264.7px;
+  height: 161.2px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 8.2px solid #fffafc;
+  border-radius: 82.4px;
+  background: #62c434;
+  color: #151a14;
+  rotate: 12deg;
+  box-shadow: 0 8px 18px #2b5a1a33;
+}
+
+.taste-id-applied span {
+  font: 400 20px var(--mono);
+}
+
+.taste-id-applied strong {
+  margin: -6px 0 -10px;
+  font: italic 900 90.6px/1 var(--taste-font);
+  letter-spacing: -2px;
+}
+
+/* "42 Days with us": a sky-blue card sticker overlapping it. */
+.taste-id-days {
+  position: absolute;
+  left: 249.4px;
+  top: 323.8px;
+  width: 168.2px;
+  height: 204.7px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 26px 0 14px;
+  border: 8.2px solid #fffafc;
+  border-radius: 29.4px;
+  background: #86d8f3;
+  color: #0060ac;
+  rotate: -10deg;
+  box-shadow: 0 8px 18px #0060ac33;
+}
+
+.taste-id-days strong {
+  color: #0a6ff0;
+  font:
+    900 96px/1 'Taste Doto',
+    var(--taste-font);
+}
+
+.taste-id-days span {
+  font: 400 18.8px var(--mono);
+}
+
+/* ---------- What you're looking for ---------- */
+.taste-targets {
+  position: absolute;
+  left: 1170.6px;
+  top: 98.8px;
+  width: 516.5px;
+  height: 254.1px;
+  border-radius: 34.1px;
+  background: #0565f7;
+  animation: taste-profile-pop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.12s both;
+}
+
+.taste-targets-avatar {
+  position: absolute;
+  left: 23.5px;
+  top: 22.4px;
+  width: 157.6px;
+  height: 145.9px;
+  overflow: hidden;
+  border-radius: 18.8px;
+  background: linear-gradient(#ff9fd0, #f36fae);
+}
+
+/* Standing, head to boots. */
+.taste-targets-avatar .taste-companion {
+  height: 138px;
+  margin: 6px auto 0;
+}
+
+.taste-targets-badge {
+  position: absolute;
+  left: 23.5px;
+  top: 178.8px;
+  width: 157.6px;
+  height: 54.1px;
+  box-sizing: border-box;
+  padding: 9.4px 20.9px;
+  border-radius: 11.8px;
+  background: #c7e4ff;
+  color: black;
+  font: 400 14.1px/1.2 var(--pixel);
+}
+
+.taste-targets-list {
+  position: absolute;
+  left: 198.8px;
+  top: 27.1px;
+  width: 290.6px;
+  height: 143.5px;
+  box-sizing: border-box;
+  padding-top: 5.9px;
+  overflow-y: auto;
+  border-radius: 17.6px;
+  background: #ffa7e1;
+  scrollbar-width: none;
+}
+
+.taste-targets-list li {
+  position: relative;
+  height: 36.5px;
+  box-sizing: border-box;
+  padding: 4.7px 16.5px 0;
+  overflow: hidden;
+  color: #d6ffa9;
+  font: 400 21.2px var(--pixel);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taste-targets-list li::after {
+  content: '';
+  position: absolute;
+  left: 16.5px;
+  right: 17.6px;
+  bottom: 0;
+  height: 1.2px;
+  background: #658b47;
+}
+
+.taste-targets-list li:last-child::after {
+  content: none;
+}
+
+.taste-targets-list li[data-main='true'] {
+  background: #7278ef;
+}
+
+.taste-targets-list li[data-fresh] {
+  animation: taste-target-rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2);
+}
+
+@keyframes taste-target-rise {
+  from {
+    translate: 0 40px;
+    opacity: 0;
+  }
+}
+
+.taste-targets-add input {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid #d6ffa9;
+  outline: none;
+  background: none;
+  color: #fffbe0;
+  font: inherit;
+  caret-color: #d6ffa9;
+}
+
+.taste-targets-add input::placeholder {
+  color: #fff6;
+}
+
+.taste-targets-sparkles {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 34.1px;
+  pointer-events: none;
+}
+
+.taste-targets-sparkles span {
+  position: absolute;
+  left: var(--x);
+  top: -20px;
+  color: #fff27a;
+  font-size: 22px;
+  text-shadow: 0 0 8px #fff8;
+  animation: taste-sprinkle 1.3s ease-in var(--delay) 2 both;
+}
+
+@keyframes taste-sprinkle {
+  0% {
+    translate: 0 0;
+    rotate: 0deg;
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  100% {
+    translate: 14px 270px;
+    rotate: 200deg;
+    opacity: 0;
+  }
+}
+
+.taste-targets-sparkles p,
+.taste-targets-problem {
+  position: absolute;
+  right: 26px;
+  bottom: 12px;
+  margin: 0;
+  color: #fff;
+  font: 400 15px var(--pixel);
+}
+
+.taste-targets-sparkles p {
+  animation: taste-searching-blink 0.8s steps(2) infinite;
+}
+
+@keyframes taste-searching-blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+.taste-targets-list button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+/* Editing: each role is a box to retype, with a bin beside it. */
+.taste-targets[data-editing] .taste-targets-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 0;
+}
+
+.taste-targets[data-editing] .taste-targets-list li > input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 2px dashed #d6ffa9;
+  outline: none;
+  background: #ffffff1f;
+  color: #fffbe0;
+  font: inherit;
+  caret-color: #d6ffa9;
+}
+
+.taste-targets[data-editing] .taste-targets-list li > input:focus {
+  background: #ffffff38;
+}
+
+.taste-targets-list .taste-targets-delete {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #ffffff26;
+  color: #fffbe0;
+  cursor: pointer;
+}
+
+.taste-targets-list .taste-targets-delete:hover {
+  background: #ff5c7a;
+}
+
+.taste-targets-delete svg {
+  width: 16px;
+  height: 16px;
+}
+
+.taste-targets-controls button[aria-pressed='true'] {
+  background: #d6ffa9;
+  border-color: #efffd9;
+}
+
+.taste-targets-controls {
+  position: absolute;
+  left: 197.6px;
+  top: 180px;
+  display: flex;
+  gap: 10.6px;
+}
+
+.taste-targets-controls button {
+  display: grid;
+  place-content: center;
+  width: 64.7px;
+  height: 52.9px;
+  border: 4.7px solid #fff56b;
+  border-radius: 14.1px;
+  background: #ffdf00;
+  color: #1a1a1a;
+}
+
+.taste-targets-controls svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---------- Application history ---------- */
+.taste-stamps {
+  position: absolute;
+  left: 1174.1px;
+  top: 387.1px;
+  transform: scale(1.22);
+  transform-origin: 0 0;
+  width: 231.8px;
+  height: 317.6px;
+  filter: drop-shadow(0 6px 12px #1d3b6426);
+  animation: taste-profile-pop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.18s both;
+}
+
+.taste-stamps-paper {
+  position: absolute;
+  left: 3.5px;
+  top: 3.5px;
+  width: 224.7px;
+  height: 309.4px;
+}
+
+.taste-stamps h2 {
+  position: absolute;
+  left: 9.4px;
+  top: 9.4px;
+  color: #16162a;
+  font: 700 10.6px var(--taste-font);
+}
+
+.taste-stamps ol {
+  position: absolute;
+  left: 5.9px;
+  top: 25.9px;
+  width: 215px;
+}
+
+.taste-stamps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18.3px;
+  padding: 0 6px 0 3.5px;
+  border-bottom: 0.6px solid #e3e0d6;
+}
+
+.taste-stamps li:nth-last-child(1) {
+  opacity: 0.13;
+}
+
+.taste-stamps li:nth-last-child(2) {
+  opacity: 0.45;
+}
+
+.taste-stamps-badge {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 14.1px;
+  height: 14.1px;
+  border-radius: 50%;
+  color: white;
+  font: 700 8px var(--taste-font);
+}
+
+.taste-stamps-company {
+  flex: 1;
+  overflow: hidden;
+  color: #151522;
+  font: 700 8.9px var(--taste-font);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taste-stamps time {
+  color: #504a61;
+  font: 500 6.5px var(--plex);
+  letter-spacing: -0.58px;
+  white-space: nowrap;
+}
+
+.taste-stamps li[data-first] time {
+  color: #b91e66;
+}
+
+.taste-stamps-empty {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 120px;
+  color: #504a61;
+  font: 500 11px/1.4 var(--plex);
+  text-align: center;
+}
+
+.taste-stamps-controls {
+  position: absolute;
+  left: 50%;
+  top: 274.9px;
+  translate: -50% 0;
+  display: flex;
+  gap: 10.6px;
+}
+
+.taste-stamps-controls button {
+  display: grid;
+  place-content: center;
+  width: 37px;
+  height: 23px;
+  padding: 0;
+  border: 2px solid #fb535d;
+  border-radius: 4px;
+  background: #ffcfe5;
+  color: #fb535d;
+}
+
+.taste-stamps-controls button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.taste-stamps-controls svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Your files ---------- */
+.taste-files {
+  position: absolute;
+  left: 1461px;
+  top: 391px;
+  transform: scale(0.78);
+  transform-origin: 100% 0;
+  width: 193px;
+  height: 193px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 36px;
+  background: linear-gradient(#d2cfc8, #b8b5ad 22%, #bdb9ae 54%, #d4d1c8);
+  text-align: left;
+  box-shadow: 0 10px 22px #1d3b6424;
+  animation: taste-profile-pop 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2) 0.24s both;
+}
+
+.taste-files img,
+.taste-files span {
+  position: absolute;
+}
+
+.taste-files-back {
+  left: 23px;
+  top: 16px;
+  width: 155px;
+  height: 102px;
+  transition: translate 0.25s ease;
+}
+
+.taste-files-front {
+  left: 20px;
+  top: 23px;
+  width: 153px;
+  height: 99px;
+  transition: translate 0.25s ease;
+}
+
+.taste-files:hover .taste-files-back {
+  translate: 0 -8px;
+}
+
+.taste-files:hover .taste-files-front {
+  translate: 0 -4px;
+}
+
+.taste-files-face {
+  left: 0;
+  top: 40px;
+  width: 193px;
+  height: 153px;
+}
+
+.taste-files-fold {
+  left: 0;
+  top: 40px;
+  width: 193px;
+  height: 22px;
+}
+
+.taste-files-emoji {
+  left: 20px;
+  top: 58px;
+  font: 700 20px/26px var(--taste-font);
+}
+
+.taste-files-title {
+  left: 20px;
+  top: 84px;
+  color: #24231e;
+  font: 700 20px/26px var(--taste-font);
+  letter-spacing: -0.45px;
+}
+
+.taste-files-count {
+  left: 20px;
+  top: 149px;
+  color: #77766e;
+  font: 400 15px var(--taste-font);
+  letter-spacing: -0.15px;
+}
+
+.taste-files-box {
+  left: 144px;
+  top: 144px;
+  width: 26px;
+  height: 28px;
+}
+
+/* ---------- Skills ---------- */
+.taste-skills {
+  --pixel: 'Taste Pixelify Sans', var(--taste-font);
+  width: 1565px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding-top: 14px;
+}
+
+.taste-skills li {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--skill-scale, 1));
+  height: calc(81.2px * var(--skill-scale, 1));
+  box-sizing: border-box;
+  padding: 6px calc(16px * var(--skill-scale, 1));
+  border-radius: calc(24.7px * var(--skill-scale, 1));
+  background: #fffefd;
+  color: black;
+  font: 400 calc(56.5px * var(--skill-scale, 1)) var(--pixel);
+  white-space: nowrap;
+  animation: taste-profile-pop 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.3) both;
+}
+
+.taste-skills li:nth-child(odd) {
+  animation-delay: 0.3s;
+}
+
+.taste-skills li:nth-child(even) {
+  animation-delay: 0.38s;
+}
+
+.taste-skills li img {
+  width: calc(38px * var(--skill-scale, 1));
+  height: calc(38px * var(--skill-scale, 1));
+}
+
+.taste-skills-square {
+  padding: 0 !important;
+}
+
+.taste-skills-square button {
+  display: grid;
+  place-content: center;
+  width: calc(87px * var(--skill-scale, 1));
+  height: calc(81.2px * var(--skill-scale, 1));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: black;
+  font: 400 calc(57.6px * var(--skill-scale, 1)) var(--pixel);
+}
+
+.taste-skills-square svg {
+  width: 40px;
+  height: 40px;
+}
+
+@keyframes taste-profile-pop {
+  from {
+    scale: 0.85;
+    opacity: 0;
+  }
+}
+
+.taste-profile button:focus-visible {
+  outline: 3px solid var(--taste-blue);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-profile *,
+  .taste-profile {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* The skills stick to the bottom of the window, however tall it is. The
+   strip is page-wide, so its empty space lets clicks through to what's
+   under it (like Kopi, bottom right); the skills themselves still click. */
+.taste-docked:has(> .taste-skills-dock) {
+  bottom: 18px;
+  transform: translateX(-50%) scale(var(--taste-scale, 1));
+  pointer-events: none;
+}
+
+.taste-skills-dock li {
+  pointer-events: auto;
+}
+
+/* Hover a skill for an X; removing it crumples it up and away. */
+.taste-skills li {
+  position: relative;
+}
+
+.taste-skills-remove {
+  position: absolute;
+  top: -12px;
+  right: -12px;
+  display: grid;
+  place-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #f04438;
+  color: white;
+  opacity: 0;
+  scale: 0.6;
+  transition:
+    opacity 0.15s,
+    scale 0.15s;
+  cursor: pointer;
+}
+
+.taste-skills-remove svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 3.5;
+}
+
+.taste-skills li:hover .taste-skills-remove,
+.taste-skills-remove:focus-visible {
+  opacity: 1;
+  scale: 1;
+}
+
+.taste-skills li[data-leaving] {
+  animation: taste-crinkle 0.45s ease-in forwards;
+  pointer-events: none;
+}
+
+@keyframes taste-crinkle {
+  0% {
+    scale: 1;
+    rotate: 0deg;
+  }
+  30% {
+    scale: 0.92 0.78;
+    rotate: -6deg;
+    clip-path: polygon(
+      0 4%,
+      18% 0,
+      40% 9%,
+      63% 1%,
+      100% 6%,
+      96% 47%,
+      100% 94%,
+      72% 100%,
+      45% 90%,
+      20% 100%,
+      0 92%,
+      5% 50%
+    );
+  }
+  65% {
+    scale: 0.45 0.4;
+    rotate: 14deg;
+    opacity: 0.9;
+    clip-path: polygon(
+      10% 20%,
+      30% 5%,
+      55% 22%,
+      80% 8%,
+      92% 40%,
+      82% 70%,
+      95% 90%,
+      60% 82%,
+      40% 96%,
+      15% 80%,
+      4% 55%,
+      20% 40%
+    );
+  }
+  100% {
+    scale: 0.05;
+    rotate: 40deg;
+    opacity: 0;
+    translate: 0 40px;
+  }
+}
+
+/* A new, empty white sticker to type a skill into. */
+.taste-skills-new input {
+  width: 320px;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 400 calc(56.5px * var(--skill-scale, 1)) var(--pixel);
+  text-transform: uppercase;
+  animation: taste-profile-pop 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+}
+
+.taste-skills-problem {
+  background: #fff1f0 !important;
+  color: #b42318 !important;
+  font-size: 24px !important;
+}

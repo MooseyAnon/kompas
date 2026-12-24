@@ -9,6 +9,8 @@ import {
   documentsOpenOutputSchema,
   documentsRemoveInputSchema,
   documentsRemoveOutputSchema,
+  documentsExportInputSchema,
+  documentsExportOutputSchema,
 } from '../../../shared/contracts';
 import { defineCommand, type ModuleManifest } from '../../ipc/dispatcher';
 import type { DocumentsService } from './documents.service';
@@ -24,7 +26,7 @@ export function createDocumentsModule(
       import: defineCommand({
         input: documentsImportInputSchema,
         output: documentsImportOutputSchema,
-        handle: (input) => service.import(input.category),
+        handle: (input) => service.import(input.category, input.dropToken),
       }),
       list: defineCommand({
         input: documentsListInputSchema,
@@ -35,6 +37,11 @@ export function createDocumentsModule(
         input: documentsOpenInputSchema,
         output: documentsOpenOutputSchema,
         handle: (input) => service.open(input.id),
+      }),
+      export: defineCommand({
+        input: documentsExportInputSchema,
+        output: documentsExportOutputSchema,
+        handle: (input) => service.export(input.id),
       }),
       remove: defineCommand({
         input: documentsRemoveInputSchema,

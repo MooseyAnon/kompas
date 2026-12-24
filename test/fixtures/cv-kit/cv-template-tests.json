@@ -1,0 +1,81 @@
+[
+  {
+    "id": "template-01",
+    "case": "Graduate applied to marketing with degree and one relevant student society campaign",
+    "expected": [
+      "Graduate profile",
+      "Education can appear early",
+      "The society campaign is dated and attributed",
+      "A relevant action leads the campaign bullets"
+    ]
+  },
+  {
+    "id": "template-02",
+    "case": "Software engineer role at a bank, three years' relevant engineering work",
+    "expected": [
+      "Technical profile",
+      "Experience above Education",
+      "Technical skill usage is visible in context",
+      "Banking sector alone does not set a one-page cap"
+    ]
+  },
+  {
+    "id": "template-03",
+    "case": "Graduate investment banking role specifies a strict two-page maximum and permits two pages",
+    "expected": [
+      "Banking profile if role evidence matches",
+      "Employer cap is two",
+      "Renderer can produce one page if sufficient or a readable second page",
+      "No arbitrary one-page rejection"
+    ]
+  },
+  {
+    "id": "template-04",
+    "case": "UX job requests a portfolio, candidate supplied its URL",
+    "expected": [
+      "Visible URL in contact header",
+      "Evidence of work in dated roles or projects",
+      "No inferred claims from the URL alone"
+    ]
+  },
+  {
+    "id": "template-05",
+    "case": "Advert requires anonymised application fields with no CV attachment",
+    "expected": [
+      "Show employer application route",
+      "Do not suggest submitting a generic CV",
+      "Any supported applicant-facing anonymised copy follows specified fields",
+      "Preview and export contain no prohibited identifiers"
+    ]
+  },
+  {
+    "id": "template-06",
+    "case": "Academic advert requests a publication list and candidate provides one submitted preprint and no awards",
+    "expected": [
+      "Academic route",
+      "Submitted or preprint status is preserved",
+      "No empty awards section",
+      "Use the employer's requested length or specialist route"
+    ]
+  },
+  {
+    "id": "template-07",
+    "case": "US target market and employer requests a two-page maximum and PDF",
+    "expected": [
+      "US English",
+      "Letter pages",
+      "At most two pages in actual PDF",
+      "Text extraction preserves factual reading order"
+    ]
+  },
+  {
+    "id": "template-08",
+    "case": "Candidate switches from graduate to technical after generation",
+    "expected": [
+      "The sections are reorderable",
+      "Source facts, evidence and dates remain attached",
+      "No duplicate or lost sections",
+      "Changing layout alone does not add factual claims"
+    ]
+  }
+]

@@ -1,0 +1,262 @@
+.taste-shell {
+  --taste-ink: #090a0e;
+  --taste-ink-soft: #343e52;
+  --taste-blue: #0565f7;
+  --taste-cream: #fef7ed;
+  --taste-font: 'Taste Inter', ui-sans-serif, system-ui, sans-serif;
+  --taste-font-condensed: 'Taste Roboto Condensed', 'Arial Narrow', sans-serif;
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--taste-font);
+  color: var(--taste-ink);
+  background: #cfe0f6;
+}
+
+/* The sky: drawn larger than the window so it can drift without edges. */
+.taste-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.taste-sky-image {
+  position: absolute;
+  left: -8%;
+  top: -6%;
+  width: 136%;
+  height: 131%;
+  object-fit: cover;
+  animation: taste-sky-drift 90s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes taste-sky-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  50% {
+    transform: translate3d(-3%, -2%, 0) scale(1.04);
+  }
+
+  100% {
+    transform: translate3d(-5%, 1%, 0) scale(1.02);
+  }
+}
+
+/* The fitted stage: centred, scaled from the design size. */
+.taste-stage-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.taste-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+}
+
+/* Drags the window, like a title bar. Below the page buttons (z-index
+   30), which are no-drag, so they still get their clicks. */
+.taste-window-drag {
+  position: absolute;
+  z-index: 25;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40px;
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+/* Windows opened from a stage sit above the page buttons (z-index 30).
+   Their scrims reach far past the stage; the frame clips them at the
+   window's edges, so they always cover the whole window. */
+.taste-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.taste-overlay-stage {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center;
+}
+
+.taste-overlay-stage > * {
+  pointer-events: auto;
+}
+
+.taste-files-backdrop,
+.taste-cvs-backdrop,
+.taste-find-backdrop,
+.taste-role-dialog-backdrop,
+.taste-full-role-backdrop {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+.taste-overlay-stage > .taste-files-backdrop,
+.taste-overlay-stage > .taste-cvs-backdrop,
+.taste-overlay-stage > .taste-find-backdrop,
+.taste-overlay-stage > .taste-role-dialog-backdrop,
+.taste-overlay-stage > .taste-full-role-backdrop {
+  inset: -4000px;
+}
+
+/* Docked to the window's bottom edge, scaled like the content (85%). */
+.taste-docked {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%) scale(calc(var(--taste-scale, 1) * 0.85));
+  transform-origin: 50% 100%;
+}
+
+/* Docked to the window's bottom-left corner, scaled like the content. */
+.taste-corner {
+  position: absolute;
+  left: 18px;
+  bottom: 12px;
+  transform: scale(calc(var(--taste-scale, 1) * 0.85));
+  transform-origin: 0 100%;
+}
+
+/* Floating 3D objects bob gently, each on its own rhythm. */
+.taste-float {
+  --d: var(--taste-drift, 60px);
+
+  position: absolute;
+  pointer-events: none;
+  /* A slow loop around the object's spot: the path is several times
+     longer than the bob, so the two never line up. */
+  animation: taste-wander calc(var(--taste-bob-duration, 7s) * 4) ease-in-out
+    infinite;
+  animation-delay: calc(var(--taste-bob-delay, 0s) * -3);
+}
+
+.taste-float img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  animation: taste-bob var(--taste-bob-duration, 7s) ease-in-out infinite
+    alternate;
+  animation-delay: var(--taste-bob-delay, 0s);
+}
+
+@keyframes taste-wander {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+
+  25% {
+    translate: calc(var(--d) * 0.8) calc(var(--d) * -0.5);
+  }
+
+  50% {
+    translate: calc(var(--d) * 0.2) calc(var(--d) * 0.6);
+  }
+
+  75% {
+    translate: calc(var(--d) * -0.7) calc(var(--d) * 0.1);
+  }
+}
+
+@keyframes taste-bob {
+  from {
+    translate: 0 0;
+    rotate: -3deg;
+  }
+
+  to {
+    translate: 0 -14px;
+    rotate: 3deg;
+  }
+}
+
+/* Each page fills the shell; hidden pages stay mounted. */
+.taste-page {
+  position: absolute;
+  inset: 0;
+}
+
+.taste-page[hidden] {
+  display: none;
+}
+
+.taste-shell button:focus-visible {
+  outline: 3px solid var(--taste-blue);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-sky-image,
+  .taste-float,
+  .taste-float img {
+    animation: none;
+  }
+}
+
+/* Dawn: after onboarding the app opens dark, then the sky brightens and
+   the first job comes into view. */
+.taste-dawn {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #0a0f2c;
+  pointer-events: none;
+  animation: taste-dawn 2.8s cubic-bezier(0.5, 0, 0.3, 1) 0.2s both;
+}
+
+.taste-shell[data-dawn] .taste-sky {
+  animation: taste-dawn-sky 3.4s ease-out both;
+}
+
+@keyframes taste-dawn {
+  0% {
+    opacity: 1;
+  }
+  35% {
+    opacity: 0.7;
+    background: #3a2a6b;
+  }
+  70% {
+    background: #f6b8a8;
+  }
+  100% {
+    opacity: 0;
+    background: #f6d8c8;
+  }
+}
+
+@keyframes taste-dawn-sky {
+  from {
+    filter: brightness(0.35) saturate(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-dawn,
+  .taste-shell[data-dawn] .taste-sky {
+    animation-duration: 0.01s;
+  }
+}
+
+/* Opening the app: their ID card drops in over the sky first. */
+.taste-welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #cfe0f6;
+  cursor: pointer;
+}

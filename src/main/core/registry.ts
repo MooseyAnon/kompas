@@ -51,6 +51,12 @@ import { AudioRepository } from '../modules/audio/audio.repository';
 import { RecordingService } from '../modules/audio/audio.service';
 import { createAudioModule } from '../modules/audio/audio.module';
 import { createWebModule } from '../modules/web/web.module';
+import { CompanyBriefService } from '../modules/job-discovery/company-brief';
+import { CvsRepository } from '../modules/cvs/cvs.repository';
+import { CvsService, type CvsServiceDeps } from '../modules/cvs/cvs.service';
+import { createCvsModule } from '../modules/cvs/cvs.module';
+import { SkillQuestionService } from '../modules/job-discovery/skill-questions';
+import { RoleSuggestService } from '../modules/job-discovery/role-suggestions';
 import type { WebService } from '../modules/web/web.service';
 import type { AtsTransport } from '../modules/job-discovery/ats-transport';
 import { TranscriptionRepository } from '../modules/audio/stt/transcription.repository';
@@ -78,7 +84,16 @@ export interface StorageHandles {
 export interface DocumentsPlatform {
   pickFile: FilePicker;
 
+  /** Redeems a drop token from the preload for the dropped file's path. */
+  takeDroppedFile?: (token: string) => string | null;
+
   openPath: PathOpener;
+
+  /** Native "save as" dialog for exporting a document. */
+  chooseSavePath?: (suggestedName: string) => Promise<string | null>;
+
+  /** Prints HTML (a CV) to PDF in a locked-down hidden window. */
+  renderPdf?: (html: string) => Promise<Buffer>;
 }
 
 export interface AppServices {
@@ -270,7 +285,9 @@ function registerDocumentModules(
   modules: ModuleManifest[],
   services: AppServices,
   storage: StorageHandles,
-): ApplicationsService | undefined {
+):
+  | { applications: ApplicationsService; documents: DocumentsService }
+  | undefined {
   const { documentsPlatform, telemetry, inference } = services;
 
   if (!documentsPlatform) {
@@ -281,7 +298,9 @@ function registerDocumentModules(
     repository: new DocumentsRepository(storage.db),
     fileStore: storage.fileStore,
     pickFile: documentsPlatform.pickFile,
+    takeDroppedFile: documentsPlatform.takeDroppedFile,
     openPath: documentsPlatform.openPath,
+    chooseSavePath: documentsPlatform.chooseSavePath,
     telemetry,
   });
   modules.push(createDocumentsModule(documents));
@@ -308,7 +327,7 @@ function registerDocumentModules(
   modules.push(createCvImportsModule(cvImports));
   services.maintenance?.registerBusy(() => cvImports.isActive());
 
-  return applications;
+  return { applications, documents };
 }
 
 function registerDiscoveryModule(
@@ -318,6 +337,7 @@ function registerDiscoveryModule(
   searches: SavedSearchesService,
   identity: IdentityService,
   applications: ApplicationsService | undefined,
+  documents: DocumentsService | undefined,
 ): void {
   const runs = new DiscoveryRunsRepository(storage.db);
   const discoveryRuns = new DiscoveryRunsService(
@@ -332,17 +352,115 @@ function registerDiscoveryModule(
     services.jobDiscovery?.atsTransport,
   );
   services.maintenance?.registerBusy(() => discoveryRuns.isActive());
+  const opportunities = new OpportunitiesService(
+    new OpportunitiesRepository(storage.db),
+    undefined,
+    identity,
+  );
+  if (documents)
+    registerCvsModule(modules, services, storage, identity, opportunities, {
+      documents,
+      track: applications
+        ? trackWithCv(discoveryRuns, applications)
+        : undefined,
+    });
   modules.push(
     createJobDiscoveryModule(
       searches,
       discoveryRuns,
-      new OpportunitiesService(
-        new OpportunitiesRepository(storage.db),
-        undefined,
-        identity,
+      opportunities,
+      new CompanyBriefService(
+        services.jobDiscovery?.web ?? services.web,
+        services.inference?.service,
+      ),
+      new SkillQuestionService(services.inference?.service),
+      new RoleSuggestService(
+        { imports: () => new CvImportsRepository(storage.db).list() },
+        services.inference?.service,
       ),
     ),
   );
+}
+
+type CvTracker = NonNullable<CvsServiceDeps['track']>;
+
+/**
+ * A tailored CV puts its role in the application history (as Saved, once)
+ * with the CV attached; a rewrite swaps the attachment.
+ */
+export function trackWithCv(
+  runs: DiscoveryRunsService,
+  applications: ApplicationsService,
+): CvTracker {
+  return ({ opportunityId, pdfDocumentId, previousPdfDocumentId }) => {
+    const preview = runs.applyPreview(opportunityId);
+    const applicationId =
+      preview.applicationId ??
+      preview.manualMatchId ??
+      runs.apply({
+        opportunityId,
+        confirmUnverified: true,
+        withoutSnapshot: preview.snapshot !== 'available',
+        allowDuplicate: false,
+      });
+    for (const link of applications.get(applicationId).documents)
+      if (!link.unlinkedAt && link.documentId === previousPdfDocumentId)
+        applications.unlink({
+          applicationId,
+          id: link.id,
+          reason: 'Replaced by a newer tailored CV',
+        });
+    applications.link({
+      applicationId,
+      documentId: pdfDocumentId,
+      purpose: 'supporting',
+    });
+  };
+}
+
+/** Tailored CVs: base CV from the latest CV import and the profile. */
+function registerCvsModule(
+  modules: ModuleManifest[],
+  services: AppServices,
+  storage: StorageHandles,
+  identity: IdentityService,
+  opportunities: OpportunitiesService,
+  { documents, track }: { documents: DocumentsService; track?: CvTracker },
+): void {
+  const imports = new CvImportsRepository(storage.db);
+  const cvs = new CvsService({
+    repository: new CvsRepository(storage.db),
+    sources: () => {
+      const cvImport =
+        imports
+          .list()
+          .find(
+            (item) =>
+              (item.status === 'ready' || item.status === 'partial') &&
+              item.draft,
+          ) ?? null;
+      let profile = null;
+      try {
+        profile = identity.getProfile();
+      } catch {
+        profile = null;
+      }
+      return {
+        profile,
+        cvImport,
+        sourceImportId: cvImport?.id ?? null,
+        experiences: identity.listExperiences(),
+        confirmedSkills: identity.listConfirmedSkills(),
+      };
+    },
+    opportunity: (opportunityId) => opportunities.get({ opportunityId }),
+    files: documents,
+    track,
+    renderPdf: services.documentsPlatform?.renderPdf,
+    inference: services.inference?.service,
+  });
+  services.maintenance?.registerBusy(() => cvs.isActive());
+  modules.push(createCvsModule(cvs));
 }
 
 function registerStorageModules(
@@ -363,14 +481,15 @@ function registerStorageModules(
   const audio = createAudioServices(services, storage);
   registerInterviewModules(modules, services, storage, identity, audio);
 
-  const applications = registerDocumentModules(modules, services, storage);
+  const documented = registerDocumentModules(modules, services, storage);
   registerDiscoveryModule(
     modules,
     services,
     storage,
     searches,
     identity,
-    applications,
+    documented?.applications,
+    documented?.documents,
   );
 }
 

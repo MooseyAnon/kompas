@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { observeAndAdmit } from './discovery-fixtures';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -101,6 +102,7 @@ function deferred<T>() {
 let storage: Storage;
 let dir: string;
 afterEach(() => {
+  vi.useRealTimers();
   storage?.close();
   if (dir) fs.rmSync(dir, { recursive: true, force: true });
 });
@@ -282,7 +284,275 @@ it.each(['resolution', 'extraction'] as const)(
   },
 );
 
-it('acknowledges once and reaches verified JD and an honest unscored match before later broad search settles', async () => {
+/** Two independently verifiable candidates, in collection/admission order. */
+function candidatePipeline(
+  inference: JdInference,
+  configure: (
+    config: ReturnType<typeof newJobDiscoveryConfiguration>,
+  ) => void = () => {},
+) {
+  const siblingCanonical = 'https://boards.greenhouse.io/beta/jobs/4567890';
+  const page = structuredClone(collectionPage);
+  const block = page.structured!.content.blocks[0];
+  if (block.type !== 'list') throw new Error('bad fixture');
+
+  block.items.push({
+    text: 'Software Intern Beta London 1 day ago',
+    links: [
+      {
+        text: 'Software Intern',
+        href: 'https://uk.linkedin.com/jobs/view/software-intern-2345678',
+      },
+      { text: 'Beta', href: 'https://www.linkedin.com/company/beta' },
+    ],
+  });
+
+  const siblingPage: PageReadResult = {
+    ...jobPage,
+    requestedUrl: siblingCanonical,
+    url: siblingCanonical,
+    title: jobPage.title.replaceAll('Acme', 'Beta'),
+    html: jobPage.html.replaceAll('Acme', 'Beta'),
+    text: jobPage.text.replaceAll('Acme', 'Beta'),
+  };
+  const search = vi.fn(async (query: string) => {
+    if (query.includes('Acme')) return result(canonical);
+    if (query.includes('Beta')) return result(siblingCanonical);
+
+    return result(collection);
+  });
+  const readPage = vi.fn(async (url: string) => {
+    if (url === collection) return page;
+
+    return url === siblingCanonical ? siblingPage : jobPage;
+  });
+  const fixture = setup({ search, readPage }, inference, (config) => {
+    config.query.maxQueries = 1;
+    config.run.maxNewCandidates = 2;
+    configure(config);
+  });
+
+  return { ...fixture, search, readPage, siblingCanonical, siblingPage };
+}
+
+function pipelineCandidates(service: DiscoveryRunsService, runId: string) {
+  const candidates = service.candidates({ id: runId });
+
+  return {
+    first: candidates.find((candidate) => candidate.company === 'Acme')!,
+    second: candidates.find((candidate) => candidate.company === 'Beta')!,
+  };
+}
+
+it('overlaps serial resolution with ordered extraction and matches only persisted extractions', async () => {
+  const firstExtraction = deferred<void>();
+  const secondExtraction = deferred<void>();
+  const siblingRead = deferred<void>();
+  const { inference, generate } = model();
+  const generatePass = generate.getMockImplementation()!;
+  generate.mockImplementation(async () => {
+    if (generate.mock.calls.length === 1) await firstExtraction.promise;
+    if (generate.mock.calls.length === 8) await secondExtraction.promise;
+
+    return generatePass();
+  });
+  const { service, repo, run, readPage, siblingCanonical, siblingPage } =
+    candidatePipeline(inference, (config) => {
+      config.run.maxConcurrentWebOperations = 1;
+    });
+  const read = readPage.getMockImplementation()!;
+  readPage.mockImplementation(async (url) => {
+    if (url !== siblingCanonical) return read(url);
+
+    await siblingRead.promise;
+    return siblingPage;
+  });
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() => {
+    expect(generate).toHaveBeenCalledOnce();
+    expect(readPage).toHaveBeenCalledWith(siblingCanonical, expect.anything());
+  });
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.workflowState({ id: run.id }).activeSteps).toEqual(
+    expect.arrayContaining([
+      { sourceId: first.sourceId, step: 'extraction' },
+      { sourceId: second.sourceId, step: 'resolution' },
+    ]),
+  );
+  expect(repo.currentExtraction(run.id, first.sourceId)).toBeNull();
+  expect(service.matches({ id: run.id })).toEqual([]);
+
+  siblingRead.resolve();
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ sourceId: first.sourceId, step: 'extraction' }],
+    }),
+  );
+  expect(
+    service.extractions({ id: run.id, sourceId: second.sourceId }),
+  ).toEqual([]);
+  expect(generate).toHaveBeenCalledOnce();
+  expect(service.get({ id: run.id }).status).toBe('running');
+
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(generate).toHaveBeenCalledTimes(8));
+
+  const firstResult = repo.currentExtraction(run.id, first.sourceId)!;
+  expect(firstResult.status).toBe('extracted');
+  expect(service.matches({ id: run.id })).toMatchObject([
+    { opportunityId: first.id, extractionId: firstResult.id },
+  ]);
+  expect(repo.currentExtraction(run.id, second.sourceId)).toBeNull();
+  expect(service.workflowState({ id: run.id })).toMatchObject({
+    status: 'running',
+    workActive: true,
+    counts: { verified: 2, jdReady: 1, matched: 1 },
+    activeSteps: [{ sourceId: second.sourceId, step: 'extraction' }],
+  });
+
+  secondExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'completed',
+    stats: { newCandidates: 2, extractions: 2 },
+  });
+  expect(generate).toHaveBeenCalledTimes(14);
+  expect(service.matches({ id: run.id })).toHaveLength(2);
+
+  for (const match of service.matches({ id: run.id })) {
+    const candidate = service
+      .candidates({ id: run.id })
+      .find((item) => item.id === match.opportunityId)!;
+
+    expect(match.extractionId).toBe(
+      repo.currentExtraction(run.id, candidate.sourceId)!.id,
+    );
+  }
+});
+
+it('continues queued extraction after a failed sibling without matching the failure', async () => {
+  const firstExtraction = deferred<void>();
+  const { inference, generate } = model();
+  generate.mockImplementationOnce(async () => {
+    await firstExtraction.promise;
+    throw new Error('Fixture model outage');
+  });
+  const { service, run } = candidatePipeline(inference);
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ step: 'extraction' }],
+    }),
+  );
+  expect(generate).toHaveBeenCalledOnce();
+
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'partial',
+    stats: { newCandidates: 2, extractions: 2 },
+  });
+  expect(
+    service.extractions({ id: run.id, sourceId: first.sourceId }),
+  ).toMatchObject([{ status: 'failed', errorCode: 'MODEL_FAILED' }]);
+  expect(service.matches({ id: run.id })).toMatchObject([
+    { opportunityId: second.id },
+  ]);
+  expect(generate).toHaveBeenCalledTimes(8);
+});
+
+it('cancels active extraction and skips queued extraction without spending its attempt', async () => {
+  const firstExtraction = deferred<void>();
+  const { inference, generate } = model();
+  const generatePass = generate.getMockImplementation()!;
+  generate.mockImplementationOnce(async () => {
+    await firstExtraction.promise;
+    return generatePass();
+  });
+  const { service, run } = candidatePipeline(inference);
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ step: 'extraction' }],
+    }),
+  );
+  expect(generate).toHaveBeenCalledOnce();
+
+  service.cancel({ id: run.id });
+  expect(service.isActive()).toBe(true);
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'cancelled',
+    stats: { extractions: 0, remainingEligibleBacklog: 2 },
+  });
+  expect(
+    service.extractions({ id: run.id, sourceId: first.sourceId }),
+  ).toMatchObject([{ status: 'failed', errorCode: 'CANCELLED' }]);
+  expect(
+    service.extractions({ id: run.id, sourceId: second.sourceId }),
+  ).toEqual([]);
+  expect(service.workflowState({ id: run.id }).counts.verified).toBe(2);
+  expect(service.matches({ id: run.id })).toEqual([]);
+  expect(generate).toHaveBeenCalledOnce();
+});
+
+it('keeps the original deadline while draining extraction and skips expired queued work', async () => {
+  vi.useFakeTimers();
+
+  const firstExtraction = deferred<void>();
+  const { inference, generate } = model();
+  const generatePass = generate.getMockImplementation()!;
+  generate.mockImplementationOnce(async () => {
+    await firstExtraction.promise;
+    return generatePass();
+  });
+  const { service, run } = candidatePipeline(inference);
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.workflowState({ id: run.id })).toMatchObject({
+      counts: { verified: 2 },
+      activeSteps: [{ step: 'extraction' }],
+    }),
+  );
+  expect(generate).toHaveBeenCalledOnce();
+
+  await vi.advanceTimersByTimeAsync(run.configSnapshot.run.deadlineMs);
+  firstExtraction.resolve();
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+  const { first, second } = pipelineCandidates(service, run.id);
+  expect(service.get({ id: run.id })).toMatchObject({
+    status: 'partial',
+    stats: { extractions: 1, remainingEligibleBacklog: 2 },
+    diagnostics: expect.arrayContaining([
+      { code: 'DEADLINE_REACHED', at: expect.any(String) },
+    ]),
+  });
+  expect(
+    service.extractions({ id: run.id, sourceId: first.sourceId }),
+  ).toMatchObject([{ status: 'failed', errorCode: 'CANCELLED' }]);
+  expect(
+    service.extractions({ id: run.id, sourceId: second.sourceId }),
+  ).toEqual([]);
+  expect(service.matches({ id: run.id })).toEqual([]);
+  expect(generate).toHaveBeenCalledOnce();
+});
+
+it('acknowledges once, completes collection, then verifies, extracts and matches backlog', async () => {
   const later = deferred<WebSearchOutput>();
   const searchCalls: string[] = [];
   const reads: string[] = [];
@@ -301,7 +571,9 @@ it('acknowledges once and reaches verified JD and an honest unscored match befor
           if (query.includes('Acme')) return result(canonical);
           if (query.includes('Developer Intern')) {
             laterWaiting = true;
-            return await later.promise;
+            const output = await later.promise;
+            laterWaiting = false;
+            return output;
           }
           return result(collection);
         } finally {
@@ -336,6 +608,11 @@ it('acknowledges once and reaches verified JD and an honest unscored match befor
   await vi.waitFor(() =>
     expect(searchCalls.some((q) => q.includes('Developer Intern'))).toBe(true),
   );
+  expect(service.candidates({ id: run.id })).toEqual([]);
+  expect(service.matches({ id: run.id })).toEqual([]);
+  expect(generate).not.toHaveBeenCalled();
+  later.resolve(result());
+
   await vi.waitFor(() =>
     expect(service.matches({ id: run.id })[0]).toMatchObject({
       status: 'unscored',
@@ -343,26 +620,24 @@ it('acknowledges once and reaches verified JD and an honest unscored match befor
       coverage: null,
     }),
   );
-  expect(service.get({ id: run.id }).status).toBe('running');
   const candidate = service.candidates({ id: run.id })[0];
   expect(candidate.canonicalUrl).toBe(canonical);
   expect(
     service.extractions({ id: run.id, sourceId: candidate.sourceId })[0].status,
   ).toBe('extracted');
-  expect(reads).toContain(canonical); // A page read progressed while broad search was pending.
-  expect(readDuringWait).toBe(true);
+  expect(reads).toContain(canonical);
+  expect(readDuringWait).toBe(false);
   expect(peak).toBeLessThanOrEqual(
     run.configSnapshot.run.maxConcurrentWebOperations,
   );
   expect(
     searchCalls.indexOf(searchCalls.find((q) => q.includes('Acme'))!),
-  ).toBeLessThan(
+  ).toBeGreaterThan(
     searchCalls.indexOf(
       searchCalls.find((q) => q.includes('Developer Intern'))!,
     ),
   );
   expect(generate).toHaveBeenCalledTimes(7);
-  later.resolve(result());
   await vi.waitFor(() =>
     expect(service.get({ id: run.id }).status).toBe('completed'),
   );
@@ -371,6 +646,306 @@ it('acknowledges once and reaches verified JD and an honest unscored match befor
     targetedPagesRead: 1,
     extractions: 1,
   });
+});
+
+it('processes the highest-ranked candidate and retains lower-ranked observations', async () => {
+  const many = structuredClone(collectionPage);
+  many.structured!.content.blocks = [
+    {
+      type: 'list',
+      ordered: false,
+      items: Array.from({ length: 30 }, (_, index) => {
+        const title = index === 29 ? 'Software Intern' : 'Retail Assistant';
+
+        return {
+          text: `${title} Acme London 1 day ago`,
+          links: [
+            {
+              text: title,
+              href: `https://uk.linkedin.com/jobs/view/${1234567 + index}`,
+            },
+            { text: 'Acme', href: 'https://www.linkedin.com/company/acme' },
+          ],
+        };
+      }),
+    },
+  ];
+  const { inference, generate } = model();
+  const { service, run } = setup(
+    {
+      search: async (query) =>
+        result(query.includes('Acme') ? canonical : collection),
+      readPage: async (url) => (url === collection ? many : jobPage),
+    },
+    inference,
+    (config) => {
+      config.query.maxQueries = 1;
+      config.run.maxNewCandidates = 1;
+    },
+  );
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() =>
+    expect(service.get({ id: run.id }).status).toBe('completed'),
+  );
+
+  expect(service.get({ id: run.id }).stats).toMatchObject({
+    inspectedCandidates: 30,
+    newCandidates: 1,
+    targetedSearches: 2,
+    targetedPagesRead: 1,
+    extractions: 1,
+  });
+  expect(generate).toHaveBeenCalledTimes(7);
+  expect(service.candidates({ id: run.id })).toMatchObject([
+    { title: 'Software Intern', sourceKey: String(1234567 + 29) },
+  ]);
+  expect(service.matches({ id: run.id })).toMatchObject([
+    { status: 'unscored' },
+  ]);
+  expect(service.workflowState({ id: run.id }).candidates).toHaveLength(1);
+  expect(
+    storage.db
+      .prepare(`SELECT o.id FROM job_opportunities o
+    JOIN job_opportunity_sources s ON s.opportunity_id=o.id
+    JOIN job_discovery_run_items i ON i.source_id=s.id
+    WHERE i.run_id=? AND i.admitted=0 AND i.outcome='skipped'
+      AND o.resolution_status='discovered' AND o.resolution_attempts=0`)
+      .all(run.id),
+  ).toHaveLength(29);
+  expect(
+    storage.db.prepare('SELECT id FROM job_jd_extractions').all(),
+  ).toHaveLength(1);
+});
+
+it('drains thirty persisted candidates over three runs before collecting again', async () => {
+  const many = structuredClone(collectionPage);
+  many.structured!.content.blocks = [
+    {
+      type: 'list',
+      ordered: false,
+      items: Array.from({ length: 30 }, (_, index) => ({
+        text: `Software Intern ${index} Acme London 1 day ago`,
+        links: [
+          {
+            text: `Software Intern ${index}`,
+            href: `https://uk.linkedin.com/jobs/view/${1234567 + index}`,
+          },
+          { text: 'Acme', href: 'https://www.linkedin.com/company/acme' },
+        ],
+      })),
+    },
+  ];
+
+  let broadSearches = 0;
+  const { inference, generate } = model();
+  const { service, repo, saved, run } = setup(
+    {
+      search: async (query) => {
+        if (!query.includes('Acme')) {
+          broadSearches++;
+          return broadSearches === 1 ? result(collection) : result();
+        }
+
+        const index = query.match(/Software Intern (\d+)/)![1];
+        return result(
+          `https://boards.greenhouse.io/acme/jobs/${3456789 + Number(index)}`,
+        );
+      },
+      readPage: async (url) => {
+        if (url === collection) return many;
+
+        const index = Number(url.split('/').at(-1)) - 3456789;
+        const title = `Software Intern ${index}`;
+        return {
+          ...jobPage,
+          requestedUrl: url,
+          url,
+          title: `${title} - Acme`,
+          html: jobPage.html.replaceAll('Software Intern', title),
+          text: jobPage.text.replaceAll('Software Intern', title),
+        };
+      },
+    },
+    inference,
+    (config) => {
+      config.query.maxQueries = 1;
+      config.run.maxNewCandidates = 10;
+    },
+  );
+
+  const processed = new Set<string>();
+  let historical: unknown[] = [];
+
+  for (let index = 0; index < 4; index++) {
+    const current =
+      index === 0 ? run : service.start({ savedSearchId: saved.id });
+    service.executeWorkflow({ id: current.id });
+    await vi.waitFor(() => expect(service.isActive()).toBe(false));
+
+    const expectedAdmissions = index < 3 ? 10 : 0;
+    expect(repo.get(current.id)).toMatchObject({
+      status: 'completed',
+      stats: {
+        eligibleBacklogAtStart: [0, 20, 10, 0][index],
+        broadCollectionExecuted: index === 0 || index === 3,
+        inspectedCandidates: index === 0 ? 30 : 0,
+        collectedCandidates: index === 0 ? 30 : 0,
+        newCandidates: expectedAdmissions,
+        admittedFromPreviousBacklog: index === 1 || index === 2 ? 10 : 0,
+        admittedFromNewBacklog: index === 0 ? 10 : 0,
+        remainingEligibleBacklog: [20, 10, 0, 0][index],
+        extractions: expectedAdmissions,
+      },
+    });
+    expect(broadSearches).toBe(index < 3 ? 1 : 2);
+
+    const candidates = service.candidates({ id: current.id });
+    expect(candidates).toHaveLength(expectedAdmissions);
+    expect(service.matches({ id: current.id })).toHaveLength(
+      expectedAdmissions,
+    );
+    for (const candidate of candidates) {
+      expect(processed.has(candidate.id)).toBe(false);
+      expect(
+        repo.currentExtraction(current.id, candidate.sourceId)?.status,
+      ).toBe('extracted');
+      processed.add(candidate.id);
+    }
+
+    const originalItems = storage.db
+      .prepare(
+        'SELECT * FROM job_discovery_run_items WHERE run_id=? ORDER BY id',
+      )
+      .all(run.id);
+    if (index === 0) historical = originalItems;
+    else expect(originalItems).toEqual(historical);
+  }
+
+  expect(processed.size).toBe(30);
+  expect(generate).toHaveBeenCalledTimes(30 * 7);
+  expect(storage.db.pragma('foreign_key_check')).toEqual([]);
+});
+
+it('spends slots on failed processing and never automatically retries exhausted backlog', async () => {
+  const many = structuredClone(collectionPage);
+  many.structured!.content.blocks = [
+    {
+      type: 'list',
+      ordered: false,
+      items: [0, 1, 2].map((index) => ({
+        text: 'Software Intern Acme London 1 day ago',
+        links: [
+          {
+            text: 'Software Intern',
+            href: `https://uk.linkedin.com/jobs/view/${1234567 + index}`,
+          },
+          { text: 'Acme', href: 'https://www.linkedin.com/company/acme' },
+        ],
+      })),
+    },
+  ];
+  const { service, repo, saved, run } = setup(
+    {
+      search: async (query) =>
+        result(query.includes('Acme') ? undefined : collection),
+      readPage: async () => many,
+    },
+    undefined,
+    (config) => {
+      config.query.maxQueries = 1;
+      config.run.maxNewCandidates = 2;
+      config.run.maxTransientRetries = 0;
+    },
+  );
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+  expect(repo.get(run.id)).toMatchObject({
+    status: 'partial',
+    stats: { newCandidates: 2, remainingEligibleBacklog: 1 },
+  });
+  expect(
+    service
+      .candidates({ id: run.id })
+      .map((candidate) => candidate.resolutionAttempts),
+  ).toEqual([1, 1]);
+
+  const next = service.start({ savedSearchId: saved.id });
+  service.executeWorkflow({ id: next.id });
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+  expect(repo.get(next.id)).toMatchObject({
+    status: 'partial',
+    stats: {
+      eligibleBacklogAtStart: 1,
+      newCandidates: 1,
+      admittedFromPreviousBacklog: 1,
+      admittedFromNewBacklog: 0,
+      remainingEligibleBacklog: 0,
+    },
+  });
+  expect(
+    storage.db
+      .prepare('SELECT resolution_attempts FROM job_opportunities')
+      .all(),
+  ).toEqual([
+    { resolution_attempts: 1 },
+    { resolution_attempts: 1 },
+    { resolution_attempts: 1 },
+  ]);
+});
+
+it('retries extraction from the persisted capture without resetting its attempt ceiling', async () => {
+  const { inference, generate } = model();
+  generate.mockRejectedValue(new Error('Fixture model outage'));
+  const search = vi.fn(async (query: string) =>
+    result(query.includes('Acme') ? canonical : collection),
+  );
+  const readPage = vi.fn(async (url: string) =>
+    url === collection ? collectionPage : jobPage,
+  );
+  const { service, repo, saved, run } = setup(
+    { search, readPage },
+    inference,
+    (config) => {
+      config.query.maxQueries = 1;
+      config.run.maxNewCandidates = 1;
+    },
+  );
+
+  service.executeWorkflow({ id: run.id });
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+  expect(repo.get(run.id)).toMatchObject({
+    status: 'partial',
+    stats: { extractions: 1, remainingEligibleBacklog: 1 },
+  });
+  const searchCount = search.mock.calls.length;
+  const readCount = readPage.mock.calls.length;
+
+  const second = service.start({ savedSearchId: saved.id });
+  service.executeWorkflow({ id: second.id });
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+  expect(repo.get(second.id)).toMatchObject({
+    status: 'failed',
+    stats: {
+      broadCollectionExecuted: false,
+      admittedFromPreviousBacklog: 1,
+      extractions: 1,
+      remainingEligibleBacklog: 0,
+    },
+  });
+  expect(search).toHaveBeenCalledTimes(searchCount);
+  expect(readPage).toHaveBeenCalledTimes(readCount);
+  expect(generate).toHaveBeenCalledTimes(2);
+
+  const third = service.start({ savedSearchId: saved.id });
+  service.executeWorkflow({ id: third.id });
+  await vi.waitFor(() => expect(service.isActive()).toBe(false));
+  expect(repo.get(third.id)!.stats.newCandidates).toBe(0);
+  expect(generate).toHaveBeenCalledTimes(2);
+  expect(
+    storage.db.prepare('SELECT id FROM job_opportunity_captures').all(),
+  ).toHaveLength(1);
 });
 
 it('finishes with a deadline failure when a late search cannot supply evidence', async () => {
@@ -564,12 +1139,26 @@ it('polls validated state without starting any work and distinguishes queued sea
   expect(service.matches({ id: run.id })).toEqual([]);
   service.executeWorkflow({ id: run.id });
   await vi.waitFor(() =>
+    expect(
+      web.search.mock.calls.some(([query]) =>
+        query.includes('Developer Intern'),
+      ),
+    ).toBe(true),
+  );
+  expect(service.workflowState({ id: run.id })).toMatchObject({
+    status: 'running',
+    counts: { admitted: 0, jdReady: 0 },
+    discovery: { search: { state: 'waiting' } },
+  });
+  later.resolve(result());
+
+  await vi.waitFor(() =>
     expect(service.workflowState({ id: run.id }).counts.jdReady).toBe(1),
   );
   const snapshot = service.workflowState({ id: run.id });
   expect(snapshot).toMatchObject({
-    status: 'running',
-    workActive: true,
+    status: 'completed',
+    workActive: false,
     counts: { admitted: 1, verified: 1, jdReady: 1, matched: 1, failed: 0 },
     discovery: { search: { state: 'waiting', position: null } },
     candidates: [
@@ -595,7 +1184,6 @@ it('polls validated state without starting any work and distinguishes queued sea
     web.readPage.mock.calls.length,
     generate.mock.calls.length,
   ]).toEqual(before);
-  later.resolve(result());
   await vi.waitFor(() => expect(service.isActive()).toBe(false));
   expect(service.workflowState({ id: run.id }).discovery.submitted).toBeNull();
 });
@@ -609,7 +1197,8 @@ it('reconciles a claimed resolution without calling it no_match, retaining the e
     config.run.maxTransientRetries = 0;
     config.query.maxQueries = 1;
   });
-  const observed = repo.observe(
+  const observed = observeAndAdmit(
+    repo,
     run.id,
     {
       provider: 'linkedin',
@@ -685,7 +1274,8 @@ it('reconciles a claimed attempt with a remaining retry through a new run', asyn
   const { repo, saved, run } = setup(web, model().inference, (config) => {
     config.query.maxQueries = 1;
   });
-  const observed = repo.observe(
+  const observed = observeAndAdmit(
+    repo,
     run.id,
     {
       provider: 'linkedin',
@@ -837,6 +1427,7 @@ it('fences a model result that arrives after cancellation without erasing the ve
   await vi.waitFor(() => expect(service.isActive()).toBe(false));
   expect(service.get({ id: run.id }).status).toBe('cancelled');
   expect(service.get({ id: run.id }).stats.extractions).toBe(0);
+  expect(service.get({ id: run.id }).stats.remainingEligibleBacklog).toBe(1);
   expect(service.candidates({ id: run.id })[0].canonicalUrl).toBe(canonical);
   expect(
     service.extractions({ id: run.id, sourceId: candidate.sourceId })[0],
@@ -912,7 +1503,8 @@ it('reuses a verified capture after a cancelled run without repeating resolution
       config.query.maxQueries = 1;
     },
   );
-  const observed = repo.observe(
+  const observed = observeAndAdmit(
+    repo,
     run.id,
     {
       provider: 'linkedin',
@@ -962,7 +1554,8 @@ it('records a new exact alias but never admits it twice in one run', () => {
     search: async () => result(),
     readPage: async () => jobPage,
   });
-  const original = repo.observe(
+  const original = observeAndAdmit(
+    repo,
     run.id,
     {
       provider: 'greenhouse',
@@ -976,7 +1569,8 @@ it('records a new exact alias but never admits it twice in one run', () => {
     },
     new Date().toISOString(),
   )!;
-  repo.observe(
+  observeAndAdmit(
+    repo,
     run.id,
     {
       provider: 'greenhouse',

@@ -42,12 +42,17 @@ async function openRun(page) {
 }
 
 async function planAndExecuteRun(page) {
+  const config = discoveryConfig();
+  config.intent.targetRoles = ['Software Intern'];
+  config.query.maxQueries = 1;
+  config.run.maxNewCandidates = 1;
+
   const { item: saved } = await call(
     page,
     'jobDiscovery',
     'savedSearches.create',
     {
-      config: discoveryConfig(),
+      config,
     },
   );
   const { item } = await call(page, 'jobDiscovery', 'runs.start', {
@@ -74,11 +79,12 @@ export async function discoverySmoke(harness) {
         page,
         id,
         (value) =>
+          !value.workActive &&
           value.counts.verified === 1 &&
           value.candidates[0]?.extraction.status === 'failed',
         'verified candidate despite unavailable model',
       );
-      assert.equal(state.status, 'running');
+      assert.equal(state.status, 'partial');
       assert.equal(state.candidates[0].extraction.reason, 'MODEL_UNAVAILABLE');
       const rejected = await request(
         page,
@@ -103,20 +109,8 @@ export async function discoverySmoke(harness) {
   );
 
   await harness.step(
-    'cancelled discovery retains evidence after restart',
+    'partial discovery retains evidence after restart',
     async () => {
-      await session.page
-        .getByRole('button', { name: 'Cancel run', exact: true })
-        .click();
-      await session.page
-        .getByRole('button', { name: 'Confirm cancel', exact: true })
-        .click();
-      await waitForRun(
-        session.page,
-        id,
-        (state) => state.status === 'cancelled',
-        'explicit cancellation',
-      );
       const { profile } = session;
       await harness.stop(session);
       session = await harness.launch({
@@ -124,8 +118,13 @@ export async function discoverySmoke(harness) {
         env: { CW_DISCOVERY_FIXTURE: '1' },
       });
       const durable = await readRun(session.page, id);
-      assert.equal(durable.status, 'cancelled');
+      assert.equal(durable.status, 'partial');
+      assert.equal(durable.workActive, false);
       assert.equal(durable.counts.verified, 1);
+      assert.equal(
+        durable.candidates[0].extraction.reason,
+        'MODEL_UNAVAILABLE',
+      );
       assert.equal(durable.discovery.submitted, null);
     },
   );

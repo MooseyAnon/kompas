@@ -1,0 +1,600 @@
+/* The companion's skill check-ins: a mini companion with a speech bubble
+   that pops up from the bottom right. Design pixels on the stage. */
+
+.taste-chat {
+  position: absolute;
+  z-index: 15;
+  right: 24px;
+  bottom: 30px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.taste-chat-buddy {
+  flex: none;
+  width: 120px;
+  animation: taste-find-bob 3s ease-in-out infinite;
+}
+
+/* Same voice as "Make it work for you": soft white, slate mono text, a
+   chunky offset shadow, and a tail pointing down at her. */
+.taste-chat-bubble {
+  --mono: 'Taste Space Mono', ui-monospace, monospace;
+  position: relative;
+  width: 350px;
+  margin-bottom: 132px;
+  padding: 16px 18px 16px;
+  border: 2px solid #ffffff;
+  border-radius: 16px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  font: 400 18px/1.35 var(--mono);
+  color: #33406a;
+}
+
+/* The tail points right, at her. */
+.taste-chat-bubble::after {
+  content: '';
+  position: absolute;
+  right: -14px;
+  bottom: 22px;
+  border: 12px solid transparent;
+  border-left: 14px solid #ffffffe6;
+  border-right: 0;
+}
+
+/* .taste-chat first: page styles (like the profile's) reset margins. */
+.taste-chat .taste-chat-bubble p {
+  margin: 0 30px 30px 0;
+  font-weight: 400;
+}
+
+.taste-chat .taste-chat-bubble q {
+  display: block;
+  margin: -14px 0 28px;
+  padding: 8px 12px;
+  border-left: 3px solid #0565f7;
+  border-radius: 4px 10px 10px 4px;
+  background: #eef4ff;
+  font: 400 15px/1.35 var(--mono);
+  color: #33406a;
+}
+
+.taste-chat-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #eef1f8;
+  color: #5a6485;
+  cursor: pointer;
+}
+
+.taste-chat-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+.taste-chat-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.taste-chat-stack {
+  flex-direction: column;
+}
+
+/* Answers: rounded chips, blue for the main one. */
+.taste-chat-choices button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #0565f7;
+  box-shadow: 3px 3px 0 #0565f72e;
+  font: 400 17px var(--mono);
+  color: white;
+  cursor: pointer;
+  transition:
+    translate 0.15s cubic-bezier(0.3, 1.6, 0.5, 1),
+    box-shadow 0.15s,
+    background 0.15s;
+}
+
+.taste-chat-choices button:hover:not(:disabled) {
+  translate: 0 -2px;
+  box-shadow: 4px 5px 0 #0565f73d;
+}
+
+.taste-chat-choices button:active:not(:disabled) {
+  translate: 0 1px;
+  box-shadow: 1px 1px 0 #0565f72e;
+}
+
+/* The gentler answer ("Nope", "Not really"): an outlined reply. */
+.taste-chat-choices button[data-soft] {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 2px #0565f7,
+    3px 3px 0 #0565f72e;
+  color: #0565f7;
+}
+
+.taste-chat-stack button {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+/* Several options to choose from read better on white. */
+.taste-chat-stack button {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 2px #c9d8f6,
+    3px 3px 0 #0565f71f;
+  color: #23366b;
+}
+
+.taste-chat-stack button:hover:not(:disabled) {
+  background: #eef4ff;
+  box-shadow:
+    inset 0 0 0 2px #0565f7,
+    4px 5px 0 #0565f72e;
+}
+
+.taste-chat-choices button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.taste-chat-choices svg {
+  width: 20px;
+  height: 20px;
+}
+
+.taste-chat-skip {
+  margin-top: 18px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid currentColor;
+  background: none;
+  font: 400 15px var(--mono);
+  color: #5a6485;
+  cursor: pointer;
+}
+
+.taste-chat-bubble textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 2px solid #c9d5f1;
+  border-radius: 12px;
+  background: white;
+  font: 500 18px/1.35 var(--taste-font);
+  resize: none;
+  outline: 0;
+}
+
+.taste-chat-bubble textarea:focus {
+  border-color: #f36fae;
+}
+
+.taste-chat-live span {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #f04438;
+  animation: taste-chat-pulse 1s ease-in-out infinite;
+}
+
+@keyframes taste-chat-pulse {
+  50% {
+    opacity: 0.3;
+    scale: 0.7;
+  }
+}
+
+.taste-chat button:focus-visible,
+.taste-chat textarea:focus-visible {
+  outline: 3px solid #f36fae;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chat,
+  .taste-chat-buddy,
+  .taste-chat-live span {
+    animation: none;
+  }
+}
+
+/* She's typing… while the local model writes her question. */
+.taste-chat-dots {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0 !important;
+}
+
+.taste-chat-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #8aa4d6;
+  animation: taste-chat-dot 1s ease-in-out infinite;
+}
+
+.taste-chat-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.taste-chat-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes taste-chat-dot {
+  50% {
+    translate: 0 -5px;
+    opacity: 0.5;
+  }
+}
+
+/* The question, kept in view (smaller) while they answer it. */
+.taste-chat .taste-chat-bubble .taste-chat-question {
+  margin-bottom: 10px;
+  font-weight: 500;
+  font-size: 0.9em;
+  color: #34507a;
+}
+
+/* Typing: back to the choice, to say it out loud instead. */
+.taste-chat-choices .taste-chat-back {
+  flex: none;
+  padding: 8px 12px;
+  gap: 2px;
+}
+
+.taste-chat-choices .taste-chat-back + button {
+  flex: 1;
+}
+
+.taste-chat-back svg:first-child {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- Leaving: shrink, hop, and drop into a hole that closes ---------- */
+.taste-chat-pit {
+  position: relative;
+  flex: none;
+  width: 120px;
+}
+
+.taste-chat-hole {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 112px;
+  height: 26px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 50% 40%,
+    #05060f 0 45%,
+    #141a38 70%,
+    #2a3466 100%
+  );
+  box-shadow:
+    inset 0 4px 8px #000a,
+    0 2px 0 #ffffff80;
+  transform: translateX(-50%) scale(0);
+  pointer-events: none;
+}
+
+.taste-chat[data-leaving] .taste-chat-bubble {
+  pointer-events: none;
+  animation: taste-chat-bubble-out 0.22s ease-in forwards;
+}
+
+.taste-chat[data-leaving] .taste-chat-buddy {
+  animation: none;
+}
+
+.taste-chat[data-leaving] .taste-chat-hole {
+  animation: taste-chat-hole 1.1s ease-in-out forwards;
+}
+
+.taste-chat[data-leaving] .taste-chat-diver {
+  transform-origin: 50% 100%;
+  animation: taste-chat-dive 1.1s cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+@keyframes taste-chat-bubble-out {
+  to {
+    opacity: 0;
+    scale: 0.85;
+    translate: 20px 20px;
+  }
+}
+
+@keyframes taste-chat-hole {
+  0% {
+    transform: translateX(-50%) scale(0);
+  }
+  22% {
+    transform: translateX(-50%) scale(1.08);
+  }
+  30%,
+  78% {
+    transform: translateX(-50%) scale(1);
+  }
+  100% {
+    transform: translateX(-50%) scale(0);
+  }
+}
+
+@keyframes taste-chat-dive {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  24% {
+    transform: translateY(4px) scale(0.68, 0.62);
+  }
+  44% {
+    transform: translateY(-58px) scale(0.66);
+  }
+  52% {
+    transform: translateY(-50px) scale(0.66);
+  }
+  78%,
+  100% {
+    transform: translateY(150px) scale(0.66);
+  }
+}
+
+/* The bottom of the clip is the hole's middle: below it, she's gone. */
+.taste-chat[data-leaving] .taste-chat-clip {
+  animation: taste-chat-clip 1.1s linear forwards;
+}
+
+@keyframes taste-chat-clip {
+  0%,
+  50% {
+    clip-path: inset(-400px -400px -400px -400px);
+  }
+  51%,
+  100% {
+    clip-path: inset(-400px -400px 5px -400px);
+  }
+}
+
+/* ---------- Arriving: a hole opens, she pops up, then her bubble ---------- */
+/* Keep the timings in step with ENTRANCE_MS (0.9s) in SkillChat.tsx. */
+.taste-chat:not([data-leaving]) .taste-chat-hole {
+  animation: taste-chat-hole-open 0.9s ease-out;
+}
+
+.taste-chat:not([data-leaving]) .taste-chat-diver {
+  transform-origin: 50% 100%;
+  animation: taste-chat-pop-up 0.9s cubic-bezier(0.3, 0, 0.4, 1) backwards;
+}
+
+.taste-chat:not([data-leaving]) .taste-chat-clip {
+  animation: taste-chat-clip-in 0.9s linear;
+}
+
+.taste-chat:not([data-reopened], [data-leaving]) .taste-chat-bubble {
+  animation: taste-chat-bubble-in 0.35s 0.75s cubic-bezier(0.2, 0.8, 0.3, 1.3)
+    backwards;
+}
+
+.taste-chat[data-reopened]:not([data-leaving]) .taste-chat-bubble {
+  animation: taste-chat-bubble-in 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.3);
+}
+
+@keyframes taste-chat-hole-open {
+  0% {
+    transform: translateX(-50%) scale(0);
+  }
+  20% {
+    transform: translateX(-50%) scale(1.08);
+  }
+  28%,
+  72% {
+    transform: translateX(-50%) scale(1);
+  }
+  100% {
+    transform: translateX(-50%) scale(0);
+  }
+}
+
+@keyframes taste-chat-pop-up {
+  0%,
+  18% {
+    transform: translateY(150px) scale(0.66);
+  }
+  55% {
+    transform: translateY(-30px) scale(0.95, 1.05);
+  }
+  70% {
+    transform: translateY(4px) scale(1.06, 0.92);
+  }
+  85% {
+    transform: translateY(-4px) scale(1);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Below the hole's middle she's hidden, until she's out of it. */
+@keyframes taste-chat-clip-in {
+  0%,
+  55% {
+    clip-path: inset(-400px -400px 5px -400px);
+  }
+  56%,
+  100% {
+    clip-path: inset(-400px -400px -400px -400px);
+  }
+}
+
+@keyframes taste-chat-bubble-in {
+  from {
+    opacity: 0;
+    scale: 0.85;
+    translate: 20px 20px;
+  }
+}
+
+/* Bubble closed: tap her to hear the question again. */
+.taste-chat-wake {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chat:not([data-leaving]) .taste-chat-hole,
+  .taste-chat:not([data-leaving]) .taste-chat-diver,
+  .taste-chat:not([data-leaving]) .taste-chat-clip {
+    animation: none;
+  }
+  .taste-chat:not([data-leaving]) .taste-chat-bubble,
+  .taste-chat[data-reopened]:not([data-leaving]) .taste-chat-bubble {
+    animation: taste-chat-fade-in 0.3s;
+  }
+}
+
+@keyframes taste-chat-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chat[data-leaving] {
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+  .taste-chat[data-leaving] .taste-chat-diver,
+  .taste-chat[data-leaving] .taste-chat-clip,
+  .taste-chat[data-leaving] .taste-chat-hole {
+    animation: none;
+  }
+}
+
+/* Why voice didn't work (or "here's what I heard"), above the box. */
+.taste-chat .taste-chat-bubble .taste-chat-note {
+  margin: -6px 0 10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff6d6;
+  font-size: 14px;
+  color: #6b4b00;
+}
+
+.taste-chat-bubble textarea {
+  font-family: var(--mono);
+}
+
+/* What the question is about, kept in view while they answer. */
+.taste-chat .taste-chat-bubble .taste-chat-about {
+  margin: -20px 0 22px;
+  font-size: 14px;
+}
+
+/* Under the kept question there's no big gap to tuck into. */
+.taste-chat .taste-chat-bubble .taste-chat-question + .taste-chat-about {
+  margin-top: 0;
+}
+
+.taste-chat-note button {
+  display: block;
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid currentColor;
+  background: none;
+  font: 600 14px var(--mono);
+  color: #0565f7;
+  cursor: pointer;
+}
+
+/* Kopi's line, typed in: the dots hold its place, and what follows (the
+   quote, the answers) fades in once it's said. */
+.taste-chat .taste-chat-bubble .taste-chat-said-dots {
+  margin: 4px 0 30px !important;
+}
+
+.taste-chat-after {
+  transition: opacity 0.25s ease;
+}
+
+.taste-chat-after:not([data-ready]) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.taste-chat-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-chat-after {
+    transition: none;
+  }
+}
+
+/* Which CV a follow-up question is for: a small tag above the line. */
+.taste-chat .taste-chat-bubble .taste-chat-label {
+  margin: 0 30px 10px 0;
+  font: 700 13px/1.3 var(--mono);
+  letter-spacing: 0.02em;
+  color: #0565f7;
+}
+
+/* On the job board the card leaves only a narrow strip on the right, so
+   the bubble sits above her there, not beside her over the listing. */
+.taste-chat.taste-chat-beside {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 14px;
+}
+
+.taste-chat-beside .taste-chat-bubble {
+  width: 300px;
+  margin-bottom: 0;
+  font-size: 16px;
+}
+
+.taste-chat-beside .taste-chat-bubble::after {
+  right: 44px;
+  bottom: -14px;
+  border: 12px solid transparent;
+  border-top: 14px solid #ffffffe6;
+  border-bottom: 0;
+}
+
+.taste-chat-beside .taste-chat-pit {
+  margin-right: 30px;
+}

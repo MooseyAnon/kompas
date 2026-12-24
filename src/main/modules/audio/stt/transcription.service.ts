@@ -17,7 +17,7 @@ import type {
 } from './transcription-provider';
 
 /** Default hard ceiling on a single transcription (CPU base model, short clip). */
-const DEFAULT_TIMEOUT_MS = 120_000;
+const DEFAULT_TIMEOUT_MS = 300_000;
 
 export interface TranscriptionServiceDeps {
   repository: TranscriptionRepository;

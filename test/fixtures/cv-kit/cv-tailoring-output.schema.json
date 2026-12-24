@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CV tailoring output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "cv_markdown",
+    "evidence",
+    "claim_map",
+    "coverage",
+    "questions",
+    "format"
+  ],
+  "properties": {
+    "status": {
+      "enum": ["ready", "needs_confirmation", "insufficient_input"]
+    },
+    "cv_markdown": {
+      "type": ["string", "null"],
+      "minLength": 1
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "source", "quote"],
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/evidenceId"
+          },
+          "source": {
+            "enum": ["candidate_cv", "verified_answers"]
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "claim_map": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cv_line", "evidence_ids"],
+        "properties": {
+          "cv_line": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidenceId"
+            },
+            "uniqueItems": true,
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "coverage": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "priority", "status", "evidence_ids"],
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "enum": ["required", "preferred", "unspecified"]
+          },
+          "status": {
+            "enum": ["direct", "transferable", "gap", "unverified"]
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidenceId"
+            },
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "maxItems": 3
+    },
+    "format": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["market", "page_size", "max_pages", "file_type", "layout"],
+      "properties": {
+        "market": {
+          "enum": ["UK", "US", "unspecified"]
+        },
+        "page_size": {
+          "enum": ["A4", "Letter", null]
+        },
+        "max_pages": {
+          "type": ["integer", "null"],
+          "minimum": 1
+        },
+        "file_type": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z0-9]+$"
+        },
+        "layout": {
+          "enum": ["single_column", "employer_template"]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "evidenceId": {
+      "type": "string",
+      "pattern": "^E[1-9][0-9]*$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "insufficient_input"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "cv_markdown": {
+            "type": "null"
+          },
+          "claim_map": {
+            "maxItems": 0
+          },
+          "questions": {
+            "minItems": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "cv_markdown": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  ]
+}

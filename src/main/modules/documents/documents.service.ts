@@ -28,6 +28,9 @@ import {
 /** Opens a native file picker; resolves to an absolute path or null (cancelled). */
 export type FilePicker = () => Promise<string | null>;
 
+/** Gives up the path of a file dropped on the window, once; null if unknown. */
+export type DropTaker = (token: string) => string | null;
+
 /** Opens a managed file by absolute path; resolves to '' on success or an error string. */
 export type PathOpener = (absolutePath: string) => Promise<string>;
 
@@ -36,6 +39,9 @@ export interface DocumentsServiceDeps {
   fileStore: FileStore;
   pickFile: FilePicker;
   openPath: PathOpener;
+  takeDroppedFile?: DropTaker;
+  /** Native "save as" dialog; returns the chosen path or null. */
+  chooseSavePath?: (suggestedName: string) => Promise<string | null>;
   telemetry?: TelemetryService;
 }
 
@@ -61,7 +67,9 @@ interface StoredFile {
 
 /**
  * In-process `documents` domain service. It owns the import lifecycle: a native
- * picker (owned by the main process — never a renderer-supplied path), file
+ * picker or a dropped file (both owned by the main process — never a
+ * renderer-supplied path; a drop arrives as a single-use token that the main
+ * process redeems, see core/dropped-files.ts), file
  * type/size validation (extension plus magic bytes), a safe streamed copy into
  * the managed store, checksum/metadata persistence, orphan cleanup on failure,
  * and opening/removing managed files by id. It also offers trusted in-process
@@ -75,22 +83,35 @@ export class DocumentsService {
   private readonly repository: DocumentsRepository;
   private readonly fileStore: FileStore;
   private readonly pickFile: FilePicker;
+  private readonly takeDroppedFile?: DropTaker;
   private readonly openPath: PathOpener;
+  private readonly chooseSavePath?: (
+    suggestedName: string,
+  ) => Promise<string | null>;
   private readonly telemetry?: TelemetryService;
 
   constructor(deps: DocumentsServiceDeps) {
     this.repository = deps.repository;
     this.fileStore = deps.fileStore;
     this.pickFile = deps.pickFile;
+    this.takeDroppedFile = deps.takeDroppedFile;
     this.openPath = deps.openPath;
+    this.chooseSavePath = deps.chooseSavePath;
     this.telemetry = deps.telemetry;
   }
 
-  /** Pick, validate, store and record a new document; cancellation is not an error. */
-  async import(category: DocumentCategory): Promise<DocumentsImportOutput> {
+  /**
+   * Pick (or take a dropped file), validate, store and record a new
+   * document; cancellation is not an error. A drop token is redeemed once,
+   * in the main process; the renderer never sees or sends a path.
+   */
+  async import(
+    category: DocumentCategory,
+    dropToken?: string,
+  ): Promise<DocumentsImportOutput> {
     const startedAt = new Date().toISOString();
 
-    const source = await this.pickFile();
+    const source = dropToken ? this.takeDrop(dropToken) : await this.pickFile();
     if (!source) {
       this.record('import', 'cancelled', startedAt, { category });
       return { cancelled: true };
@@ -120,6 +141,17 @@ export class DocumentsService {
     });
 
     return { cancelled: false, item: toPublicDocument(record) };
+  }
+
+  private takeDrop(token: string): string {
+    const source = this.takeDroppedFile?.(token);
+    if (!source)
+      throw new AppError(
+        'NOT_FOUND',
+        'That file couldn’t be read. Try dropping it again.',
+      );
+
+    return source;
   }
 
   list(): Document[] {
@@ -181,6 +213,55 @@ export class DocumentsService {
     }
 
     return { opened: true };
+  }
+
+  /**
+   * Store a file the app wrote itself (a tailored CV) as a document, so it
+   * shows with the person's files. Only main-process code calls this.
+   */
+  storeGenerated(input: {
+    bytes: Buffer;
+    name: string;
+    extension: 'pdf' | 'docx';
+    category: DocumentCategory;
+  }): Document {
+    const mediaType = SUPPORTED_DOCUMENT_TYPES.find(
+      (type) => type.extension === input.extension,
+    )!.mediaType;
+    const relativePath = this.fileStore.newRelativePath(input.extension);
+    const stored = this.fileStore.writeBytes(input.bytes, relativePath);
+    const record: DocumentRecord = {
+      id: globalThis.crypto.randomUUID(),
+      profileId: LOCAL_PROFILE_ID,
+      category: input.category,
+      originalName: input.name,
+      mediaType,
+      relativePath: stored.relativePath,
+      sha256: stored.sha256,
+      sizeBytes: stored.sizeBytes,
+      createdAt: new Date().toISOString(),
+    };
+    this.insertOrRemoveFile(record);
+    return toPublicDocument(record);
+  }
+
+  /**
+   * Save a copy of a document where the person chooses, through the native
+   * save dialog the main process owns. Cancelling isn't an error.
+   */
+  async export(id: string): Promise<{ saved: boolean }> {
+    const record = this.requireRecord(id);
+    if (!this.chooseSavePath) return { saved: false };
+
+    const target = await this.chooseSavePath(record.originalName);
+    if (!target) return { saved: false };
+
+    try {
+      fs.copyFileSync(this.fileStore.resolve(record.relativePath), target);
+    } catch {
+      throw new AppError('IO_ERROR', 'The file could not be saved there.');
+    }
+    return { saved: true };
   }
 
   remove(id: string): { removed: true } {

@@ -1,0 +1,204 @@
+/* Character select: a yellow pixel card, arrows either side, the looks
+   either side peeking in. Sized for the onboarding frame. */
+.taste-hoods {
+  position: relative;
+  width: 760px;
+  height: 420px;
+  margin: 0 auto;
+  outline: none;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.taste-hoods:focus-visible .taste-hoods-card {
+  outline: 3px solid var(--taste-blue, #0565f7);
+  outline-offset: 6px;
+}
+
+.taste-hoods-side {
+  position: absolute;
+  top: 70px;
+  width: 170px;
+  opacity: 0.45;
+  filter: saturate(0.6);
+}
+
+.taste-hoods-prev {
+  left: 0;
+}
+
+.taste-hoods-next {
+  right: 0;
+}
+
+.taste-hoods-card {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 290px;
+  height: 400px;
+  margin-left: -145px;
+  box-sizing: border-box;
+  border: 6px solid #f7c948;
+  background: #ffd21f;
+  box-shadow:
+    0 0 0 4px #b8860b,
+    inset 0 0 0 4px #fff3a6,
+    0 16px 30px #8a6a0040;
+  /* Chunky pixel corners. */
+  clip-path: polygon(
+    0 12px,
+    6px 12px,
+    6px 6px,
+    12px 6px,
+    12px 0,
+    calc(100% - 12px) 0,
+    calc(100% - 12px) 6px,
+    calc(100% - 6px) 6px,
+    calc(100% - 6px) 12px,
+    100% 12px,
+    100% calc(100% - 12px),
+    calc(100% - 6px) calc(100% - 12px),
+    calc(100% - 6px) calc(100% - 6px),
+    calc(100% - 12px) calc(100% - 6px),
+    calc(100% - 12px) 100%,
+    12px 100%,
+    12px calc(100% - 6px),
+    6px calc(100% - 6px),
+    6px calc(100% - 12px),
+    0 calc(100% - 12px)
+  );
+  animation: taste-hoods-in 0.35s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.taste-hoods-card[data-direction='left'] {
+  animation-name: taste-hoods-in-left;
+}
+
+@keyframes taste-hoods-in {
+  from {
+    translate: 40px 0;
+    scale: 0.94;
+  }
+}
+
+@keyframes taste-hoods-in-left {
+  from {
+    translate: -40px 0;
+    scale: 0.94;
+  }
+}
+
+.taste-hoods-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 14px;
+  margin: 0;
+  color: white;
+  font:
+    400 40px/1 'Taste Pixelify Sans',
+    var(--taste-font);
+  letter-spacing: 1px;
+  text-align: center;
+  text-transform: uppercase;
+  text-shadow:
+    3px 0 #b8860b,
+    -3px 0 #b8860b,
+    0 3px #b8860b,
+    0 -3px #b8860b,
+    3px 3px #8a6a00;
+}
+
+.taste-hoods-stage {
+  position: absolute;
+  left: 50%;
+  top: 58px;
+  width: 190px;
+  height: 309px;
+  margin-left: -95px;
+}
+
+.taste-hoods-look {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.taste-hoods-look[aria-label] {
+  opacity: 1;
+  animation: taste-hoods-pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+@keyframes taste-hoods-pop {
+  from {
+    scale: 0.9 1.08;
+  }
+}
+
+.taste-hoods-line {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 12px;
+  margin: 0;
+  color: #5a4200;
+  font:
+    400 15px 'Taste Pixelify Sans',
+    var(--taste-font);
+  text-align: center;
+}
+
+/* Pixel triangles, like an arcade cursor. */
+.taste-hoods-arrow {
+  position: absolute;
+  top: 178px;
+  width: 26px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: #b8860b;
+  cursor: pointer;
+  clip-path: polygon(
+    0 50%,
+    20% 50%,
+    20% 30%,
+    40% 30%,
+    40% 15%,
+    60% 15%,
+    60% 0,
+    100% 0,
+    100% 100%,
+    60% 100%,
+    60% 85%,
+    40% 85%,
+    40% 70%,
+    20% 70%,
+    20% 50%
+  );
+  transition: translate 0.15s ease;
+}
+
+.taste-hoods-arrow[data-side='left'] {
+  left: 196px;
+}
+
+.taste-hoods-arrow[data-side='right'] {
+  right: 196px;
+  rotate: 180deg;
+}
+
+.taste-hoods-arrow:hover {
+  translate: -4px 0;
+}
+
+.taste-hoods-arrow:focus-visible {
+  outline: 3px solid var(--taste-blue, #0565f7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-hoods-card,
+  .taste-hoods-look[aria-label] {
+    animation: none;
+  }
+}

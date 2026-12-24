@@ -9,6 +9,7 @@ import { SavedSearchesRepository } from '../src/main/modules/job-discovery/saved
 import { SavedSearchesService } from '../src/main/modules/job-discovery/saved-searches.service';
 import { DiscoveryRunsRepository } from '../src/main/modules/job-discovery/runs.repository';
 import { DiscoveryRunsService } from '../src/main/modules/job-discovery/runs.service';
+import { OpportunitiesRepository } from '../src/main/modules/job-discovery/opportunities.repository';
 import {
   classifyHit,
   extractCollection,
@@ -377,6 +378,7 @@ describe('recorded collection evidence', () => {
         async () => rendered,
       );
       const search = saved();
+      search.config.intent.targetRoles = ['Software Engineer', 'Data Analyst'];
       search.config.query.maxQueries = 1;
       search.config.run.maxCollectionPages = 1;
       searches.update({ id: search.id, config: search.config });
@@ -428,7 +430,7 @@ afterEach(() => {
 function saved(maxNewCandidates = 10) {
   const config = newJobDiscoveryConfiguration();
   config.name = 'Internships';
-  config.intent.targetRoles = ['Engineering Intern'];
+  config.intent.targetRoles = ['Engineer Intern'];
   config.run.maxNewCandidates = maxNewCandidates;
   return searches.create({ config });
 }
@@ -447,9 +449,161 @@ function fakeWeb(
   };
 }
 
+function collectionPage(provider: 'linkedin' | 'indeed', count: number) {
+  const collected = structuredClone(page(provider));
+  collected.structured!.content.blocks = [
+    {
+      type: 'list',
+      ordered: false,
+      items: Array.from({ length: count }, (_, index) => {
+        const key = (1000000 + index).toString(provider === 'indeed' ? 16 : 10);
+        const url =
+          provider === 'indeed'
+            ? `https://uk.indeed.com/viewjob?jk=${key.padStart(16, '0')}`
+            : `https://uk.linkedin.com/jobs/view/engineer-${key}`;
+
+        return {
+          text: `Engineer ${index} Acme London 2 days ago`,
+          links: [
+            { text: `Engineer ${index}`, href: url },
+            { text: 'Acme', href: 'https://www.linkedin.com/company/acme' },
+          ],
+        };
+      }),
+    },
+  ];
+
+  return collected;
+}
+
+// Keep retrieval internal: REL-14.2 can consume these relationships without
+// widening the admitted-only renderer contracts in this stage.
+function observations(savedSearchId: string) {
+  return storage.db
+    .prepare(`SELECT o.id, o.title, o.company, o.location, o.resolution_status,
+      s.id AS source_id, s.provider, s.source_key, s.discovered_url,
+      s.collection_url, s.listing_meta_json, s.first_seen_at, s.last_seen_at,
+      i.admitted, i.outcome, i.observed_at
+      FROM job_discovery_runs r
+      JOIN job_discovery_run_items i ON i.run_id=r.id
+      JOIN job_opportunity_sources s ON s.id=i.source_id
+      JOIN job_opportunities o ON o.id=s.opportunity_id
+      WHERE r.saved_search_id=? AND r.profile_id='local'
+      ORDER BY s.provider, s.source_key`)
+    .all(savedSearchId) as Array<{
+    id: string;
+    source_id: string;
+    provider: string;
+    source_key: string;
+    title: string;
+    company: string | null;
+    location: string | null;
+    resolution_status: string;
+    discovered_url: string;
+    collection_url: string | null;
+    listing_meta_json: string;
+    first_seen_at: string;
+    last_seen_at: string;
+    admitted: number;
+    outcome: string;
+    observed_at: string;
+  }>;
+}
+
 describe('one bounded discovery execution', () => {
+  it.each(['direct', 'collection'] as const)(
+    'persists all %s titles and ranks admission using the run snapshot',
+    async (route) => {
+      const config = newJobDiscoveryConfiguration();
+      config.name = 'Retail';
+      config.intent.targetRoles = ['Software Engineer'];
+      config.intent.keywords = ['Data'];
+      config.query.maxQueries = 1;
+      config.run.maxNewCandidates = 2;
+
+      const search = searches.create({ config });
+      const titles = [
+        'Retail Intern',
+        'Data Analyst',
+        'Software Engineer Intern',
+        'Software Engineer',
+      ];
+      const hits = titles.map((title, index) => ({
+        title,
+        url: `https://uk.linkedin.com/jobs/view/${1000000 + index}`,
+        rank: index + 1,
+      }));
+      const collected = page('linkedin');
+      collected.html = `<main>${hits
+        .map(
+          (item) => `
+        <div class="base-card base-search-card job-search-card">
+          <a class="base-card__full-link" href="${item.url}"></a>
+          <h3 class="base-search-card__title">${item.title}</h3>
+          <h4 class="base-search-card__subtitle">Acme</h4>
+          <span class="job-search-card__location">London</span>
+        </div>`,
+        )
+        .join('')}</main>`;
+
+      const web = fakeWeb(
+        async () =>
+          route === 'direct'
+            ? { providerId: 'test', results: hits }
+            : result(fixture.linkedin.url),
+        async () => collected,
+      );
+      const runs = new DiscoveryRunsService(repo, searches, undefined, web);
+      const run = runs.start({ savedSearchId: search.id });
+
+      searches.update({
+        id: search.id,
+        config: {
+          ...config,
+          intent: { ...config.intent, targetRoles: ['Retail'], keywords: [] },
+        },
+      });
+
+      const done = await runs.execute({ id: run.id });
+      expect(done.status).toBe('completed');
+      expect(done.stats).toMatchObject({
+        inspectedCandidates: 4,
+        collectedCandidates: 4,
+        newCandidates: 2,
+      });
+      expect(
+        runs
+          .candidates({ id: run.id })
+          .map((item) => item.title)
+          .sort(),
+      ).toEqual(titles.slice(2).sort());
+
+      const persisted = observations(search.id);
+      expect(persisted.map((item) => item.title)).toEqual(titles);
+      expect(persisted[0]).toMatchObject({
+        title: 'Retail Intern',
+        admitted: 0,
+        outcome: 'skipped',
+      });
+      expect(
+        storage.db.prepare('SELECT id FROM job_opportunities').all(),
+      ).toHaveLength(4);
+      expect(
+        storage.db.prepare('SELECT id FROM job_opportunity_sources').all(),
+      ).toHaveLength(4);
+
+      if (route === 'collection') {
+        expect(persisted[0]).toMatchObject({
+          company: 'Acme',
+          location: 'London',
+          collection_url: fixture.linkedin.url,
+        });
+      }
+    },
+  );
+
   it('admits exactly 10 of 60 entries, persists evidence before completion and survives restart', async () => {
-    const many = page('linkedin');
+    const many = structuredClone(page('linkedin'));
     many.structured!.content.blocks = [
       {
         type: 'list',
@@ -477,11 +631,16 @@ describe('one bounded discovery execution', () => {
       status: 'completed',
       stats: {
         newCandidates: 10,
-        inspectedCandidates: 10,
-        collectionPagesRead: 1,
+        inspectedCandidates: 100,
+        collectionPagesRead: 2,
       },
     });
     expect(runs.candidates({ id: run.id })).toHaveLength(10);
+    const persisted = observations(run.savedSearchId!);
+    expect(persisted).toHaveLength(60);
+    expect(new Set(persisted.map((item) => item.id)).size).toBe(60);
+    expect(new Set(persisted.map((item) => item.source_id)).size).toBe(60);
+    expect(persisted.filter((item) => item.admitted === 0)).toHaveLength(50);
     expect(runs.candidates({ id: run.id })[0]).toMatchObject({
       provider: 'linkedin',
       collectionUrl: fixture.linkedin.url,
@@ -491,9 +650,214 @@ describe('one bounded discovery execution', () => {
     expect(
       new DiscoveryRunsRepository(storage.db).candidates(run.id),
     ).toHaveLength(10);
+    expect(observations(run.savedSearchId!)).toEqual(persisted);
     expect(storage.db.pragma('foreign_key_check')).toEqual([]);
     expect(storage.db.pragma('integrity_check', { simple: true })).toBe('ok');
   });
+  it('persists 30 unique candidates across selected providers, admitting only 10', async () => {
+    const search = saved();
+    const calls: string[] = [];
+    const web = fakeWeb(
+      async () => ({
+        providerId: 'test',
+        results: [hit(fixture.linkedin.url), hit(fixture.indeed.url)],
+      }),
+      async (url) => {
+        calls.push(url);
+        return url === fixture.linkedin.url
+          ? collectionPage('linkedin', 20)
+          : collectionPage('indeed', 10);
+      },
+    );
+    const config = search.config;
+    config.query.maxQueries = 1;
+    searches.update({ id: search.id, config });
+
+    const runs = new DiscoveryRunsService(repo, searches, undefined, web);
+    const run = runs.start({ savedSearchId: search.id });
+    const done = await runs.execute({ id: run.id });
+
+    expect(calls).toEqual([fixture.linkedin.url, fixture.indeed.url]);
+    expect(done.stats).toMatchObject({
+      inspectedCandidates: 30,
+      newCandidates: 10,
+      collectionPagesRead: 2,
+    });
+
+    const persisted = observations(search.id);
+    expect(persisted).toHaveLength(30);
+    expect(persisted.filter((item) => item.admitted === 1)).toHaveLength(10);
+    const deferred = persisted.filter((item) => item.admitted === 0);
+    expect(deferred).toHaveLength(20);
+    expect(deferred.every((item) => item.outcome === 'skipped')).toBe(true);
+    expect(
+      persisted.every((item) => item.resolution_status === 'discovered'),
+    ).toBe(true);
+    expect(
+      persisted.find((item) => item.source_key === '1000019'),
+    ).toMatchObject({
+      title: 'Engineer 19',
+      company: 'Acme',
+      location: 'London',
+      discovered_url: 'https://uk.linkedin.com/jobs/view/engineer-1000019',
+      collection_url: fixture.linkedin.url,
+      first_seen_at: expect.any(String),
+      last_seen_at: expect.any(String),
+      observed_at: expect.any(String),
+    });
+    expect(JSON.parse(persisted[0].listing_meta_json).postingAge).toBeTruthy();
+    expect(observations(saved().id)).toEqual([]);
+
+    const visible = new OpportunitiesRepository(storage.db).list('all', 100);
+    expect(visible.items).toHaveLength(10);
+    expect(visible.items.map((item) => item.opportunityId).sort()).toEqual(
+      runs
+        .candidates({ id: run.id })
+        .map((item) => item.id)
+        .sort(),
+    );
+    const inbox = new OpportunitiesRepository(storage.db).list('new', 10);
+    expect(inbox.items).toHaveLength(10);
+    expect(inbox.hasMore).toBe(false);
+    expect(repo.handoffSource(deferred[0].id)).toBeNull();
+  });
+
+  it('finishes all collection queries and consumes sufficient backlog on the next run', async () => {
+    const search = saved(1);
+    const queries: string[] = [];
+    const web = fakeWeb(
+      async (query) => {
+        queries.push(query);
+        return queries.length === 1
+          ? result(fixture.linkedin.url)
+          : result(fixture.indeed.url);
+      },
+      async (url) =>
+        collectionPage(url === fixture.linkedin.url ? 'linkedin' : 'indeed', 2),
+    );
+    const runs = new DiscoveryRunsService(repo, searches, undefined, web);
+    const run = runs.start({ savedSearchId: search.id });
+    const done = await runs.execute({ id: run.id });
+
+    expect(queries).toEqual(run.queryPlan);
+    expect(queries.length).toBeGreaterThan(1);
+    expect(done.stats.newCandidates).toBe(1);
+    expect(observations(search.id)).toHaveLength(4);
+
+    const empty = new DiscoveryRunsService(
+      repo,
+      searches,
+      undefined,
+      fakeWeb(
+        async () => ({ providerId: 'test', results: [] }),
+        async () => page('linkedin'),
+      ),
+    );
+    const next = empty.start({ savedSearchId: search.id });
+    expect((await empty.execute({ id: next.id })).stats).toMatchObject({
+      newCandidates: 1,
+      inspectedCandidates: 0,
+      broadCollectionExecuted: false,
+      admittedFromPreviousBacklog: 1,
+    });
+    expect(empty.candidates({ id: next.id })).toHaveLength(1);
+    expect(observations(search.id)).toHaveLength(5);
+  });
+
+  it('keeps persisted-only candidates on cancellation and fences late results', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const search = saved(1);
+    let reads = 0;
+    const web = fakeWeb(
+      async () => ({
+        providerId: 'test',
+        results: [hit(fixture.linkedin.url), hit(fixture.indeed.url)],
+      }),
+      async (url) => {
+        reads++;
+        if (url === fixture.indeed.url) await hold;
+        return collectionPage(
+          url === fixture.linkedin.url ? 'linkedin' : 'indeed',
+          20,
+        );
+      },
+    );
+    const runs = new DiscoveryRunsService(repo, searches, undefined, web);
+    const run = runs.start({ savedSearchId: search.id });
+    const work = runs.execute({ id: run.id });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const persisted = observations(search.id);
+    expect(persisted).toHaveLength(20);
+    expect(persisted.filter((item) => item.admitted === 0)).toHaveLength(20);
+    runs.cancel({ id: run.id });
+    release();
+
+    expect((await work).status).toBe('cancelled');
+    expect(reads).toBe(2);
+    expect(observations(search.id)).toEqual(persisted);
+    storage.close();
+    storage = openStorage(dir);
+    expect(observations(search.id)).toEqual(persisted);
+  });
+
+  it('preserves admitted and deferred observations when startup interrupts a run', () => {
+    const search = saved(1);
+    const runs = new DiscoveryRunsService(repo, searches);
+    const run = runs.start({ savedSearchId: search.id });
+    const at = '2026-12-08T00:00:00.000Z';
+    for (const candidate of extractCollection(collectionPage('linkedin', 30), [
+      'linkedin',
+    ])) {
+      repo.observe(run.id, candidate, at);
+    }
+
+    repo.admit(run.id, repo.eligibleBacklog(run)[0].sourceId, at);
+
+    const persisted = observations(search.id);
+    expect(persisted).toHaveLength(30);
+    expect(persisted.filter((item) => item.admitted === 0)).toHaveLength(29);
+    storage.close();
+    storage = openStorage(dir);
+
+    const reopened = new DiscoveryRunsRepository(storage.db);
+    expect(reopened.get(run.id)?.status).toBe('interrupted');
+    expect(reopened.candidates(run.id)).toHaveLength(1);
+    expect(observations(search.id)).toEqual(persisted);
+  });
+
+  it('enforces stricter inspection and page limits after admission fills', async () => {
+    const search = saved(1);
+    const config = search.config;
+    config.run.maxInspectedCandidates = 15;
+    config.run.maxCollectionPages = 1;
+    searches.update({ id: search.id, config });
+    let reads = 0;
+    const web = fakeWeb(
+      async () => ({
+        providerId: 'test',
+        results: [hit(fixture.linkedin.url), hit(fixture.indeed.url)],
+      }),
+      async () => {
+        reads++;
+        return collectionPage('linkedin', 30);
+      },
+    );
+    const runs = new DiscoveryRunsService(repo, searches, undefined, web);
+    const run = runs.start({ savedSearchId: search.id });
+
+    expect((await runs.execute({ id: run.id })).stats).toMatchObject({
+      inspectedCandidates: 15,
+      newCandidates: 1,
+      collectionPagesRead: 1,
+    });
+    expect(reads).toBe(1);
+    expect(observations(search.id)).toHaveLength(15);
+  });
+
   it('counts 100 already-known observations including repeated keys and stops at the inspection cap', async () => {
     const old = new DiscoveryRunsService(repo, searches);
     const search = saved();
@@ -590,7 +954,7 @@ describe('one bounded discovery execution', () => {
     expect((await work).status).toBe('cancelled');
     expect(next.candidates({ id: pending.id })).toEqual([]);
   });
-  it('preserves the first candidate on cancellation and never starts another web operation', async () => {
+  it('preserves the first observation on cancellation and never starts another web operation', async () => {
     let release!: () => void;
     const hold = new Promise<void>((resolve) => {
       release = resolve;
@@ -618,10 +982,12 @@ describe('one bounded discovery execution', () => {
     runs.cancel({ id: run.id });
     release();
     expect((await work).stats).toMatchObject({
-      newCandidates: 1,
+      newCandidates: 0,
       inspectedCandidates: 1,
+      remainingEligibleBacklog: 1,
     });
-    expect(runs.candidates({ id: run.id })).toHaveLength(1);
+    expect(runs.candidates({ id: run.id })).toHaveLength(0);
+    expect(observations(search.id)).toHaveLength(1);
     expect(calls).toBe(2);
   });
   it('honours a stricter frozen deadline even when a web fake resolves after it', async () => {

@@ -1,0 +1,1455 @@
+/* Job discovery in the Taste theme. Positions are in design pixels on the
+   1728 × 1117 stage (see Stage.tsx), taken from the Figma frames. */
+
+.taste-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.taste-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 16px;
+  font: 600 36px var(--taste-font);
+  color: var(--taste-ink-soft);
+  text-align: center;
+}
+
+.taste-status button,
+.taste-check-again {
+  justify-self: center;
+}
+
+/* Everything except the sky and floating objects sits 15% smaller than
+   the Figma frame, leaving more sky around it. */
+.taste-content {
+  position: absolute;
+  inset: 0;
+  transform: scale(0.85);
+  transform-origin: 50% 46%;
+  /* The cover flow turns cards away in depth around the middle one. */
+  perspective: 2000px;
+  perspective-origin: 50% 46%;
+}
+
+/* ---------- Header: company and role title ---------- */
+
+.taste-role-header {
+  position: absolute;
+  /* Above the card, so "Got it" can be pressed. */
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: 128px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.taste-company {
+  display: flex;
+  align-items: center;
+  gap: 19px;
+}
+
+.taste-company-mark {
+  display: grid;
+  place-content: center;
+  width: 66px;
+  height: 54px;
+  border-radius: 12px;
+  background: linear-gradient(#e0bafa, #d5adf2);
+  color: #1c1385;
+  font: 900 34px var(--taste-font);
+}
+
+.taste-company-name {
+  font: 800 25px var(--taste-font);
+  letter-spacing: -1px;
+  color: #090a0c;
+}
+
+.taste-role-title {
+  max-width: 1500px;
+  margin: -4px 0 0;
+  font: 800 64px/1.05 var(--taste-font);
+  letter-spacing: -1.8px;
+  color: #09090b;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* ---------- Cards waiting behind ---------- */
+
+/* Cards waiting behind (and, on the reveal, stacked to the left): the
+   same frosted glass as the main card, each one an even step further back,
+   all as tall as the card in front. */
+.taste-waiting-card,
+.taste-stack-card {
+  position: absolute;
+  left: 284px;
+  top: 295px;
+  width: 1199px;
+  height: 925px;
+  box-sizing: border-box;
+  border: 3px solid #fbffff;
+  border-radius: 63px;
+  background: linear-gradient(160deg, #eef3fd, #d9e5f8 45%, #e8eefb);
+  box-shadow:
+    0 10px 20px #4768872e,
+    inset 0 0 12px #ffffffd9;
+  rotate: -1.16deg;
+  pointer-events: none;
+}
+
+/* ---------- The role card ---------- */
+
+/* Every card in the row shares the same box; where it sits (and how far
+   it turns away) is its transform. Ends at the bottom of the window, so a
+   long listing scrolls inside the card rather than running off screen. */
+.taste-flow-card {
+  position: absolute;
+  left: 284px;
+  top: 295px;
+  width: 1199px;
+  height: 925px;
+  transform-style: preserve-3d;
+  /* Each card is its own layer, so sliding the row moves layers rather
+     than repainting cards and their big shadows every frame. */
+  will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.taste-card-slot {
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+/* A role arriving at the far end of the row fades in. */
+.taste-flow-card[data-place] {
+  animation: taste-peek-in 0.5s ease-out;
+}
+
+@keyframes taste-peek-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.taste-card-slot:active {
+  cursor: grabbing;
+}
+
+.taste-role-card {
+  position: absolute;
+  inset: 0;
+  border: 4px solid #fbffff;
+  border-radius: 63px;
+  background: linear-gradient(
+    148deg,
+    #f5f9ff 0%,
+    #d0def8 8.5%,
+    #f3f1ff 22.7%,
+    #e0e9fb 37.6%,
+    #f1f5ff 58.2%,
+    #ccdff0 70.9%
+  );
+  box-shadow:
+    inset 0 -4px 27px #a4bfeead,
+    inset 0 0 12px #ffffffd9,
+    0 12px 24px #47688745;
+  /* No filter here: a filtered layer is drawn as a bitmap and its text
+     turns fuzzy once the stage is scaled. */
+  user-select: none;
+}
+
+/* The listing's words can be selected and copied; dragging starts on the
+   glass around them. */
+.taste-role-card p,
+.taste-role-card li,
+.taste-role-card h3,
+.taste-tag {
+  user-select: text;
+  cursor: text;
+}
+
+.taste-role-glass {
+  position: absolute;
+  inset: 14px;
+  border: 2.5px solid white;
+  border-radius: 51px;
+  background: linear-gradient(
+    146deg,
+    #f4f3fd 0%,
+    #e4e9fb 11.3%,
+    #f5f4fb 35.5%,
+    #f0f0fb 61.7%,
+    #e2e8fb 70.9%
+  );
+  box-shadow:
+    inset 0 -3px 24px #c9d5f1a1,
+    inset 0 0 17px #ffffffd9;
+  pointer-events: none;
+}
+
+.taste-role-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 240px;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+.taste-role-loading p {
+  position: relative;
+  margin: 0;
+  font: 600 32px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+.taste-role-loading small {
+  position: relative;
+  max-width: 800px;
+  font: 400 20px var(--taste-font);
+  color: var(--taste-ink-soft);
+  text-align: center;
+}
+
+.taste-role-loading-actions {
+  position: relative;
+  display: flex;
+  gap: 12px;
+}
+
+.taste-role-loading-actions button {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 24px;
+  background: var(--taste-blue);
+  color: white;
+  font: 600 22px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-role-loading-actions button + button {
+  background: white;
+  color: var(--taste-ink);
+}
+
+.taste-match {
+  position: absolute;
+  left: 806px;
+  top: -32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3em;
+  min-width: 196px;
+  height: 55px;
+  box-sizing: border-box;
+  padding: 0 20px;
+  margin: 0;
+  border: 1.5px solid #f6fffcad;
+  border-radius: 27.5px;
+  background: linear-gradient(#91bcff, #2e7aef 52%, #0565f7);
+  box-shadow: inset 0 1px 6px #ffffffb8;
+  filter: drop-shadow(0 5px 3.5px #3047543d);
+  color: white;
+  font: 700 24px var(--taste-font);
+  letter-spacing: -0.85px;
+  white-space: nowrap;
+}
+
+.taste-match[data-low='true'] {
+  background: linear-gradient(#ffc27a, #ff9a3d 52%, #f57a12);
+}
+
+.taste-charm {
+  position: absolute;
+  left: 1040px;
+  top: -25px;
+  width: 125px;
+  height: 174px;
+  transform-origin: 20% 10%;
+  pointer-events: none;
+  animation: taste-charm-swing 4s ease-in-out infinite alternate;
+}
+
+@keyframes taste-charm-swing {
+  from {
+    rotate: -4deg;
+  }
+
+  to {
+    rotate: 4deg;
+  }
+}
+
+/* The card's contents flow top to bottom: facts and summary, then two
+   columns. Nothing is cut short; a very long listing scrolls inside the
+   card, above the action bar. */
+.taste-role-body {
+  position: absolute;
+  inset: 73px 64px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  /* Room to scroll the last lines clear of the action bar. */
+  padding-bottom: 170px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.taste-role-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-right: 120px;
+}
+
+.taste-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-tag {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 12px;
+  font:
+    600 24px/1.2 'Taste Handjet',
+    var(--taste-font);
+}
+
+.taste-tag-salary {
+  border-radius: 20px;
+  background: #008ae4;
+  color: #ffa7e1;
+}
+
+.taste-tag-location {
+  border-radius: 31px;
+  background: white;
+  color: #5bc8ed;
+  letter-spacing: 6.8px;
+  text-transform: uppercase;
+}
+
+.taste-tag-arrangement {
+  border-radius: 20px;
+  background: #191919;
+  color: #ffa7e1;
+  letter-spacing: 4px;
+  text-transform: uppercase;
+}
+
+.taste-tag-employment {
+  background: #ff0;
+  color: black;
+  font-family: 'Taste DynaPuff', var(--taste-font);
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.taste-role-summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  font: 400 20px var(--taste-font);
+  letter-spacing: -1.02px;
+  color: var(--taste-ink);
+}
+
+/* Who the company is, in two sentences, looked up on the web. */
+.taste-role-company {
+  margin: 10px 0 0;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: #ffffffa6;
+  font: 400 18px/1.4 var(--taste-font);
+  letter-spacing: -0.6px;
+  color: var(--taste-ink-soft);
+  animation: taste-fade-in 0.4s ease-out;
+}
+
+.taste-role-company strong {
+  margin-right: 4px;
+  color: var(--taste-ink);
+}
+
+.taste-full-role-company {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #eef4ff;
+  line-height: 1.45;
+}
+
+.taste-role-columns {
+  display: grid;
+  grid-template-columns: 450px 1fr;
+  gap: 42px;
+  align-items: start;
+}
+
+.taste-role-right {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.taste-role-section h3 {
+  margin: 0 0 9px;
+  font: italic 700 28px var(--taste-font);
+  letter-spacing: -1.02px;
+  color: var(--taste-ink);
+}
+
+/* A cream note card with a grey "thickness" showing underneath. */
+.taste-role-note {
+  border-radius: 27px;
+  padding: 17px 16px;
+  background: var(--taste-cream);
+  box-shadow: 0 14px 0 #ececea;
+}
+
+.taste-role-note ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-role-note li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+}
+
+.taste-role-note li img {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+}
+
+.taste-role-note li p {
+  margin: 0;
+  font: 400 21px/28px var(--taste-font);
+  letter-spacing: -0.61px;
+  color: #111014;
+}
+
+.taste-role-note li strong {
+  font-weight: 700;
+}
+
+.taste-role-empty {
+  margin: 0;
+  font: 400 20px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+/* ---------- "What they're looking for" stickers ---------- */
+
+/* Requirement stickers: mixed shapes, each at its own angle, overlapping a
+   little like stickers slapped on in a pile. */
+.taste-stickers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 14px 18px 6px;
+  list-style: none;
+}
+
+.taste-sticker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  /* Neighbours only ever overlap padding, never words. */
+  margin: -6px -6px 0 0;
+  padding: 14px 24px;
+  font: 700 21px/1.2 var(--taste-font);
+  letter-spacing: -0.6px;
+}
+
+.taste-sticker-pink,
+.taste-sticker-blue {
+  box-shadow: 0 3px 4px #0000001f;
+}
+
+/* Gentle tilts, and each sticker tucks under the one before it, so an
+   earlier sticker is never covered. */
+.taste-sticker:nth-child(4n + 1) {
+  rotate: -3deg;
+}
+
+.taste-sticker:nth-child(4n + 2) {
+  rotate: 2deg;
+}
+
+.taste-sticker:nth-child(4n + 3) {
+  rotate: -1.5deg;
+}
+
+.taste-sticker:nth-child(4n + 4) {
+  rotate: 3deg;
+}
+
+/* A starburst: only for short requirements, whose words fit inside. */
+.taste-sticker-burst {
+  padding: 36px 40px;
+  background: #c9b6ff;
+  color: #1b1f5a;
+  text-align: center;
+  clip-path: polygon(
+    50% 0%,
+    60% 14%,
+    76% 6%,
+    78% 23%,
+    95% 22%,
+    88% 38%,
+    100% 50%,
+    88% 62%,
+    95% 78%,
+    78% 77%,
+    76% 94%,
+    60% 86%,
+    50% 100%,
+    40% 86%,
+    24% 94%,
+    22% 77%,
+    5% 78%,
+    12% 62%,
+    0% 50%,
+    12% 38%,
+    5% 22%,
+    22% 23%,
+    24% 6%,
+    40% 14%
+  );
+}
+
+/* A pink pill with a cursor. */
+.taste-sticker-pink {
+  border-radius: 999px;
+  background: linear-gradient(#ffe2ef, #ffcde3);
+  color: #e2368f;
+  box-shadow: inset 0 2px 4px #ffffffb0;
+}
+
+.taste-sticker-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+/* A blue tag with a dot. */
+.taste-sticker-blue {
+  border-radius: 10px;
+  background: linear-gradient(#3d6bff, #2147e6);
+  color: white;
+}
+
+.taste-sticker-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: white;
+}
+
+/* A yellow cloud: scalloped top and bottom edges. */
+.taste-sticker-cloud {
+  padding: 18px 28px;
+  border-radius: 40px;
+  background: #fff3a6;
+  color: #1b2a5a;
+  -webkit-mask:
+    radial-gradient(14px at 50% 14px, #000 98%, #0000) 0 0 / 28px 100% repeat-x,
+    radial-gradient(14px at 50% calc(100% - 14px), #000 98%, #0000) 0 0 / 28px
+      100% repeat-x,
+    linear-gradient(#000 0 0) 0 12px / 100% calc(100% - 24px) no-repeat;
+}
+
+/* ---------- Action rail: Generate CV and save ---------- */
+
+.taste-action-rail {
+  position: relative;
+  width: 610px;
+  height: 92px;
+  box-sizing: border-box;
+  border: 1.3px solid #56667dd1;
+  border-radius: 1000px;
+  background: linear-gradient(
+    #9eadbf 0%,
+    white 11%,
+    #c4cde0 33%,
+    #7d8ca6 62%,
+    #f5f5fb 85%,
+    #8494ac 97%,
+    #f9fcff 100%
+  );
+  box-shadow: 0 8px 11px #314c8f7d;
+}
+
+.taste-action-rail::before {
+  content: '';
+  position: absolute;
+  inset: 6px 4px;
+  border-radius: 100px;
+  background: linear-gradient(#f6f8fe 0%, #e3eaf9 22%, #cfdcf2 68%, #f4f6fc);
+  box-shadow:
+    inset 0 -5px 10px #5e75b638,
+    inset 0 2px 5px #fffffff2;
+}
+
+.taste-generate,
+.taste-save {
+  position: absolute;
+  top: 14px;
+  height: 62px;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+.taste-generate {
+  left: 88px;
+  width: 400px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid #85ccffc7;
+  border-radius: 1000px;
+  background: linear-gradient(#1a9bfd 0%, #0087f6 24%, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -3px 8px #0562da75,
+    inset 0 3px 9px #b7e5ffdb;
+  color: white;
+  font: 600 28px var(--taste-font);
+  letter-spacing: -0.9px;
+}
+
+.taste-generate img {
+  width: 26px;
+  height: 26px;
+}
+
+.taste-generate:disabled {
+  cursor: default;
+}
+
+.taste-save {
+  left: 496px;
+  width: 96px;
+  display: grid;
+  place-content: center;
+  border: 2px solid #ffffffcc;
+  border-radius: 40px;
+  background: linear-gradient(#fffbf1, #fcf0e3 60%, #f5e8d8);
+  box-shadow:
+    inset 0 -2px 5px #d6caba5e,
+    inset 0 3px 9px #ffffffe6;
+}
+
+.taste-view-role {
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  width: 62px;
+  height: 62px;
+  display: grid;
+  place-content: center;
+  box-sizing: border-box;
+  border: 2px solid #ffffffcc;
+  border-radius: 50%;
+  background: linear-gradient(#fffbf1, #fcf0e3 60%, #f5e8d8);
+  box-shadow:
+    inset 0 -2px 5px #d6caba5e,
+    inset 0 3px 9px #ffffffe6;
+  color: var(--taste-ink);
+  cursor: pointer;
+}
+
+.taste-view-role svg {
+  width: 28px;
+  height: 28px;
+}
+
+.taste-view-role:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.taste-save img {
+  width: 30px;
+  height: 30px;
+}
+
+.taste-save:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.taste-notice {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 925px;
+  margin: 0;
+  text-align: center;
+  font: 600 22px var(--taste-font);
+  color: #b42318;
+}
+
+/* ---------- Full listing ---------- */
+
+.taste-full-role-backdrop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0a1a3a40;
+  backdrop-filter: blur(6px);
+}
+
+.taste-full-role {
+  display: flex;
+  flex-direction: column;
+  width: 1100px;
+  height: 900px;
+  border: 4px solid #fbffff;
+  border-radius: 48px;
+  background: linear-gradient(148deg, #f5f9ff, #e0e9fb 60%, #f1f5ff);
+  box-shadow: 0 20px 40px #47688755;
+}
+
+.taste-full-role header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  padding: 40px 48px 16px;
+}
+
+.taste-full-role h2 {
+  margin: 0;
+  font: 800 44px var(--taste-font);
+  letter-spacing: -1.2px;
+}
+
+.taste-full-role header p {
+  margin: 4px 0 0;
+  font: 600 24px var(--taste-font);
+  color: var(--taste-ink-soft);
+}
+
+.taste-full-role header button {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 24px;
+  background: white;
+  font: 600 20px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-full-role-text {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 48px 48px;
+  font: 400 21px/1.5 var(--taste-font);
+  white-space: pre-wrap;
+}
+
+/* ---------- Reveal ---------- */
+
+.taste-reveal-title {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 156px;
+  margin: 0;
+  text-align: center;
+  font: 700 58px var(--taste-font);
+  letter-spacing: -1.8px;
+  color: #09090b;
+}
+
+.taste-reveal-title span {
+  color: #0065ff;
+}
+
+.taste-reveal-card {
+  position: absolute;
+  left: 284px;
+  top: 295px;
+  width: 1199px;
+  height: 925px;
+  box-sizing: border-box;
+  border: 4px solid #fbffff;
+  border-radius: 63px;
+  background: linear-gradient(
+    148deg,
+    #f5f9ff 0%,
+    #d0def8 8.5%,
+    #f3f1ff 22.7%,
+    #e0e9fb 37.6%,
+    #f1f5ff 58.2%,
+    #ccdff0 70.9%
+  );
+  box-shadow:
+    inset 0 -4px 27px #a4bfeead,
+    inset 0 0 12px #ffffffd9;
+  filter: drop-shadow(0 12px 12px #47688745);
+}
+
+.taste-reveal-button {
+  position: absolute;
+  left: 596px;
+  top: 484px;
+  width: 558px;
+  height: 470px;
+  border: 0;
+  border-radius: 59px;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.25s;
+}
+
+.taste-reveal-button:hover {
+  transform: translateY(-6px) scale(1.01);
+}
+
+.taste-reveal-panel {
+  position: absolute;
+  left: -11px;
+  top: -3px;
+  width: 580px;
+  height: 492px;
+}
+
+.taste-reveal-fan {
+  position: absolute;
+  left: 109px;
+  top: 49px;
+  width: 340px;
+  height: 311px;
+  object-fit: cover;
+}
+
+.taste-reveal-button span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 341px;
+  text-align: center;
+  font: 600 40px var(--taste-font);
+  letter-spacing: -1.05px;
+  color: #023584;
+}
+
+/* ---------- All caught up ---------- */
+
+.taste-caught-up-title {
+  margin: 0;
+}
+
+/* Everything on the caught-up card sits in a centred column. */
+.taste-caught-inner {
+  position: absolute;
+  inset: 40px 60px 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+}
+
+.taste-caught-buddy {
+  width: 230px;
+  animation: taste-find-bob 3.2s ease-in-out infinite;
+}
+
+/* The chrome "All caught up." letters (1060 × 497 as designed), shrunk. */
+.taste-caught-letters {
+  position: relative;
+  display: block;
+  width: 1060px;
+  height: 497px;
+  margin: -95px -201px;
+  transform: scale(0.62);
+  pointer-events: none;
+}
+
+.taste-caught-letters img {
+  position: absolute;
+}
+
+/* The caught-up card sits where a role card would. */
+.taste-caught-card {
+  inset: 295px auto auto 284px;
+  width: 1199px;
+  height: 925px;
+  rotate: -1.16deg;
+  animation: taste-card-enter 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.1);
+}
+
+.taste-caught-up-line {
+  margin: 0;
+  font: 500 38px var(--taste-font);
+  letter-spacing: -1.4px;
+  color: var(--taste-ink-soft);
+}
+
+.taste-caught-up-problem {
+  margin: 0;
+  font: 600 22px var(--taste-font);
+  color: #b42318;
+}
+
+/* Under the caught-up card, the action bar holds its two choices. */
+.taste-caught-rail > div {
+  position: absolute;
+  inset: 14px;
+  display: flex;
+  gap: 10px;
+}
+
+.taste-caught-rail button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 1000px;
+  font: 600 22px var(--taste-font);
+  letter-spacing: -0.6px;
+  cursor: pointer;
+}
+
+.taste-rail-quiet {
+  border: 2px solid #ffffff;
+  background: linear-gradient(#ffffff, #e6eefc);
+  box-shadow: inset 0 -3px 6px #5e75b62e;
+  color: #023584;
+}
+
+.taste-rail-quiet svg {
+  width: 22px;
+  height: 22px;
+}
+
+.taste-rail-main {
+  border: 2px solid #85ccffc7;
+  background: linear-gradient(#1a9bfd 0%, #0087f6 24%, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -3px 8px #0562da75,
+    inset 0 3px 9px #b7e5ffdb;
+  color: white;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-charm {
+    animation: none;
+  }
+
+  .taste-card-slot,
+  .taste-reveal-button {
+    transition: none !important;
+  }
+}
+
+/* ---------- Searching ---------- */
+
+/* Three balloon cards fanned out; each in turn swings round from the left,
+   rises to the front in the middle, drops back on the right and slips
+   behind to the left again, like a hand of cards being sorted. */
+.taste-shuffle {
+  position: absolute;
+  left: 744px;
+  top: 350px;
+  width: 240px;
+  height: 236px;
+}
+
+.taste-shuffle-card {
+  position: absolute;
+  inset: 0;
+  width: 240px;
+  height: 236px;
+  object-fit: contain;
+  transform-origin: 50% 110%;
+  animation: taste-deal 3.6s ease-in-out infinite;
+}
+
+@keyframes taste-deal {
+  0%,
+  100% {
+    translate: -110px 18px;
+    rotate: -20deg;
+    z-index: 1;
+  }
+
+  33% {
+    translate: 0 -14px;
+    rotate: 0deg;
+    z-index: 3;
+  }
+
+  66% {
+    translate: 110px 18px;
+    rotate: 20deg;
+    z-index: 2;
+  }
+
+  83% {
+    translate: 0 30px;
+    rotate: 0deg;
+    z-index: 0;
+  }
+}
+
+.taste-show-ready {
+  position: absolute;
+  left: 50%;
+  top: 800px;
+  translate: -50% 0;
+  border: 2px solid #85ccffc7;
+  border-radius: 999px;
+  padding: 16px 32px;
+  background: linear-gradient(#1a9bfd, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -3px 8px #0562da75,
+    inset 0 3px 9px #b7e5ffdb;
+  color: white;
+  font: 600 26px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-searching-text {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 720px;
+  margin: 0;
+  text-align: center;
+  font: 500 34px var(--taste-font);
+  letter-spacing: -1px;
+  color: var(--taste-ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-shuffle-card {
+    animation: none;
+  }
+}
+
+/* ---------- First-time swipe hint ---------- */
+
+/* The real card rocks left and right while the hand drags it. */
+.taste-card-slot[data-demo='swipe'] {
+  animation: taste-demo-card 3.2s ease-in-out 0.6s infinite;
+}
+
+@keyframes taste-demo-card {
+  0%,
+  12%,
+  50%,
+  62%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+
+  31% {
+    translate: -150px 0;
+    rotate: -3deg;
+  }
+
+  81% {
+    translate: 150px 0;
+    rotate: 3deg;
+  }
+}
+
+.taste-swipe-hint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.taste-swipe-hint-hand {
+  position: absolute;
+  left: 840px;
+  top: 640px;
+  width: 92px;
+  height: 92px;
+  color: var(--taste-ink);
+  fill: white;
+  stroke-width: 1.4;
+  filter: drop-shadow(0 6px 8px #0000004d);
+  animation: taste-demo-hand 3.2s ease-in-out 0.6s infinite;
+}
+
+@keyframes taste-demo-hand {
+  0%,
+  12%,
+  50%,
+  62%,
+  100% {
+    translate: 0 0;
+    scale: 1;
+  }
+
+  6%,
+  56% {
+    scale: 0.9;
+  }
+
+  31% {
+    translate: -150px 0;
+  }
+
+  81% {
+    translate: 150px 0;
+  }
+}
+
+/* ---------- Generate CV ---------- */
+
+.taste-sparkles {
+  width: 28px;
+  height: 28px;
+  fill: white;
+  overflow: visible;
+}
+
+.taste-sparkles path {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.taste-generate[data-state='generating'] .taste-sparkle-big,
+.taste-generate[data-state='filing'] .taste-sparkle-big {
+  animation: taste-twinkle 0.9s ease-in-out infinite alternate;
+}
+
+.taste-generate[data-state='generating'] .taste-sparkle-small,
+.taste-generate[data-state='filing'] .taste-sparkle-small {
+  animation: taste-twinkle 0.9s ease-in-out 0.45s infinite alternate;
+}
+
+@keyframes taste-twinkle {
+  from {
+    scale: 0.55;
+    opacity: 0.6;
+  }
+
+  to {
+    scale: 1.2;
+    opacity: 1;
+  }
+}
+
+/* Generate CV: the card pours into the folder bottom left, pinching
+   towards it like the macOS genie effect. --genie-x/y is the folder's
+   centre relative to the card, measured when filing starts. Only
+   transform and opacity move (no clip-path), so the card's layer is
+   moved and squeezed by the GPU rather than repainted every frame. */
+.taste-card-slot[data-cv='filing'] {
+  animation: taste-genie 0.8s cubic-bezier(0.55, 0, 0.6, 1) forwards;
+  transform-origin: 30% 100%;
+  pointer-events: none;
+}
+
+.taste-card-slot[data-cv='filing'] .taste-role-body,
+.taste-card-slot[data-cv='filing'] .taste-swipe-stamp {
+  opacity: 0;
+  transition: opacity 0.18s ease-out;
+}
+
+@keyframes taste-genie {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) skewX(0deg);
+  }
+
+  35% {
+    transform: translate3d(
+        calc(var(--genie-x, -700px) * 0.12),
+        calc(var(--genie-y, 600px) * 0.2),
+        0
+      )
+      scale(0.9, 0.8) skewX(-7deg);
+  }
+
+  70% {
+    transform: translate3d(
+        calc(var(--genie-x, -700px) * 0.65),
+        calc(var(--genie-y, 600px) * 0.72),
+        0
+      )
+      scale(0.34, 0.28) skewX(-15deg);
+    opacity: 0.85;
+  }
+
+  100% {
+    transform: translate3d(var(--genie-x, -700px), var(--genie-y, 600px), 0)
+      scale(0.04) skewX(-18deg);
+    opacity: 0.2;
+  }
+}
+
+/* Bottom left of the window: the search icon over the CV folder. */
+.taste-deck-corner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* The CV folder, its name written across the front; opens the CVs. */
+.taste-folder {
+  position: relative;
+  width: 150px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: translate 0.15s;
+}
+
+.taste-folder:hover {
+  translate: 0 -3px;
+}
+
+/* While a CV is being written, a little hand writes on the folder. */
+.taste-folder-writing {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  font-size: 34px;
+  font-style: normal;
+  animation: taste-folder-write 0.6s ease-in-out infinite alternate;
+}
+
+@keyframes taste-folder-write {
+  from {
+    rotate: -12deg;
+    translate: -4px 0;
+  }
+  to {
+    rotate: 8deg;
+    translate: 4px 2px;
+  }
+}
+
+.taste-folder img {
+  display: block;
+  width: 150px;
+  height: auto;
+  filter: drop-shadow(0 10px 14px #1f5fd455);
+}
+
+.taste-folder span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 18%;
+  font: 700 16px var(--taste-font);
+  letter-spacing: -0.4px;
+  color: white;
+  text-align: center;
+  text-shadow: 0 1px 2px #0d4fb399;
+}
+
+.taste-folder[data-filing='true'] img {
+  animation: taste-folder-catch 0.5s ease-in-out 0.6s;
+}
+
+@keyframes taste-folder-catch {
+  50% {
+    scale: 1.12 0.94;
+  }
+}
+
+/* ...and once it's there, its words drop in, a beat apart. */
+.taste-role-body > * {
+  animation: taste-content-in 0.45s ease-out both;
+}
+
+.taste-role-body > :nth-child(1) {
+  animation-delay: 0.22s;
+}
+
+.taste-role-body > :nth-child(2) {
+  animation-delay: 0.3s;
+}
+
+.taste-role-body > :nth-child(3) {
+  animation-delay: 0.38s;
+}
+
+@keyframes taste-content-in {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+/* From "Click to reveal": the cover card swipes away, the stack deals in
+   behind, then the first role rises to the front. */
+.taste-cover {
+  position: absolute;
+  z-index: 5;
+  left: 596px;
+  top: 484px;
+  width: 558px;
+  height: 470px;
+  animation: taste-cover-away 0.6s cubic-bezier(0.5, 0, 0.75, 0.3) 0.15s both;
+  pointer-events: none;
+}
+
+.taste-cover span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 341px;
+  text-align: center;
+  font: 600 40px var(--taste-font);
+  letter-spacing: -1.05px;
+  color: #023584;
+}
+
+@keyframes taste-cover-away {
+  to {
+    translate: 1500px -380px;
+    rotate: 28deg;
+  }
+}
+
+[data-revealing] .taste-flow-card[data-place] {
+  animation: taste-deal-in 0.45s cubic-bezier(0.2, 0.8, 0.3, 1.2) both;
+}
+
+@keyframes taste-deal-in {
+  from {
+    opacity: 0;
+    translate: -180px 60px;
+    rotate: -8deg;
+  }
+}
+
+[data-revealing] .taste-card-slot {
+  animation: taste-card-enter 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.7s both;
+}
+
+/* The first card (and the caught-up card) rise up into place. Uses the
+   separate translate/scale properties, so a card's own transform (its
+   place in the row) is untouched. */
+@keyframes taste-card-enter {
+  from {
+    translate: 52px 28px;
+    scale: 0.94;
+  }
+}
+
+[data-revealing] .taste-card-slot .taste-role-body > * {
+  animation-delay: 1.1s;
+}
+
+[data-revealing] .taste-role-header {
+  animation-delay: 0.9s;
+  animation-fill-mode: both;
+}
+
+.taste-role-header {
+  animation: taste-fade-in 0.45s ease-out;
+}
+
+@keyframes taste-fade-in {
+  from {
+    opacity: 0;
+    translate: 0 -8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-card-slot,
+  .taste-card-slot[data-demo='swipe'],
+  .taste-swipe-hint-hand,
+  .taste-role-header,
+  .taste-sparkles path {
+    animation: none !important;
+  }
+}
+
+/* Dragging a card stamps it with what letting go will do. */
+.taste-swipe-stamp {
+  position: absolute;
+  z-index: 3;
+  top: 120px;
+  padding: 10px 24px;
+  border: 6px solid;
+  border-radius: 18px;
+  background: #ffffffe6;
+  font:
+    400 56px 'Taste Pixelify Sans',
+    var(--taste-font);
+  pointer-events: none;
+}
+
+.taste-swipe-stamp[data-kind='back'] {
+  left: 90px;
+  rotate: -12deg;
+  color: #f36fae;
+}
+
+.taste-swipe-stamp[data-kind='next'] {
+  right: 90px;
+  rotate: 12deg;
+  color: #0565f7;
+}
+
+/* The whole card can be dragged, so its words aren't selectable here
+   (the full listing is). */
+.taste-role-card,
+.taste-role-card p,
+.taste-role-card li,
+.taste-role-card h3,
+.taste-role-card .taste-tag {
+  user-select: none;
+  cursor: inherit;
+}
+
+/* Each card carries its title face and (in the middle) its description;
+   sliding crossfades between them, so nothing pops when a card arrives. */
+.taste-flow-face,
+.taste-flow-body {
+  position: absolute;
+  inset: 0;
+  will-change: opacity;
+}

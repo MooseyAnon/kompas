@@ -48,6 +48,7 @@ import { TelemetryService } from './modules/telemetry/telemetry.service';
 import { createDefaultWebService } from './modules/web/composition';
 import { createDiscoveryDependencies } from './discovery-dependencies';
 import { windowChromeFor } from './window-chrome';
+import { DroppedFiles } from './core/dropped-files';
 import {
   buildFailure,
   coerceCorrelationId,
@@ -70,6 +71,11 @@ if (started) {
 }
 
 const REQUEST_CHANNEL = 'career:request';
+const DROP_CHANNEL = 'career:drop';
+
+/** Files dropped on the window, by single-use token (see DroppedFiles). */
+const droppedFiles = new DroppedFiles();
+const takeDroppedFile = (token: string) => droppedFiles.take(token);
 const RESET_DRAIN_TIMEOUT_MS = 15_000;
 const RESET_DRAIN_POLL_INTERVAL_MS = 100;
 const RESET_RESTART_DELAY_MS = 150;
@@ -272,10 +278,11 @@ function hardenWebContents(contents: Electron.WebContents): void {
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     ...windowChromeFor(process.platform),
-    width: 1100,
-    height: 760,
-    minWidth: 820,
-    minHeight: 560,
+    width: 1280,
+    height: 828,
+    // Below this the scaled Taste screens get too small to read.
+    minWidth: 960,
+    minHeight: 640,
     show: false,
     title: 'Kompas',
     webPreferences: {
@@ -298,15 +305,42 @@ function createWindow(): void {
   });
 
   if (DEV_SERVER_URL) {
-    mainWindow.loadURL(DEV_SERVER_URL);
+    // Dev only: `npm run start:onboarding` opens straight onto Taste
+    // onboarding (the renderer reads the flag once at start-up).
+    mainWindow.loadURL(
+      process.env.KOMPAS_START === 'onboarding'
+        ? `${DEV_SERVER_URL}?start=onboarding`
+        : DEV_SERVER_URL,
+    );
   } else {
+    // Release builds use the Taste look only; packaged smoke runs check
+    // the classic screens, so they open on those.
     mainWindow.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`),
+      process.env.CAREER_SMOKE === '1' ? { query: { theme: 'classic' } } : {},
     );
   }
 }
 
 function registerIpc(): void {
+  // The preload sends a dropped file's path; keep it here, hand back a token.
+  ipcMain.handle(DROP_CHANNEL, (event, raw) => {
+    const expectedId = mainWindow?.webContents.id;
+    const authorised =
+      expectedId !== undefined &&
+      isAuthorisedSender(
+        senderInfoFromEvent(
+          event,
+          mainWindow?.webContents.mainFrame.frameTreeNodeId,
+        ),
+        {
+          expectedWebContentsId: expectedId,
+          allowedUrlPrefixes: allowedUrlPrefixes(),
+        },
+      );
+    return authorised ? droppedFiles.offer(raw) : null;
+  });
+
   ipcMain.handle(REQUEST_CHANNEL, async (event, raw) => {
     const expectedId = mainWindow?.webContents.id;
     const expectedMainFrameId =
@@ -457,6 +491,8 @@ function createDocumentsPlatform(): DocumentsPlatform {
   }
 
   return {
+    takeDroppedFile,
+
     async pickFile(): Promise<string | null> {
       if (!mainWindow) {
         return null;
@@ -478,7 +514,55 @@ function createDocumentsPlatform(): DocumentsPlatform {
     openPath(absolutePath: string): Promise<string> {
       return shell.openPath(absolutePath);
     },
+
+    async chooseSavePath(suggestedName: string): Promise<string | null> {
+      if (!mainWindow) return null;
+      const extension = path.extname(suggestedName).slice(1);
+      const result = await dialog.showSaveDialog(mainWindow, {
+        title: 'Save a copy',
+        defaultPath: path.join(app.getPath('downloads'), suggestedName),
+        filters: extension
+          ? [{ name: extension.toUpperCase(), extensions: [extension] }]
+          : [],
+      });
+      return result.canceled || !result.filePath ? null : result.filePath;
+    },
+
+    renderPdf,
   };
+}
+
+/**
+ * Prints a generated CV (self-contained HTML, no scripts or remote content)
+ * to an A4 PDF in a hidden, sandboxed window with JavaScript off and its
+ * own in-memory session. The window never shows and is destroyed after.
+ */
+async function renderPdf(html: string): Promise<Buffer> {
+  const window = new BrowserWindow({
+    show: false,
+    width: 794,
+    height: 1123,
+    webPreferences: {
+      javascript: false,
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false,
+      partition: 'cv-render',
+    },
+  });
+  try {
+    await window.loadURL(
+      `data:text/html;charset=utf-8,${encodeURIComponent(html)}`,
+    );
+    return await window.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      preferCSSPageSize: true,
+    });
+  } finally {
+    window.destroy();
+  }
 }
 
 function createInferenceProviders(devActions: boolean): ProviderManager {

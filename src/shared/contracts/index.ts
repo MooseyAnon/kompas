@@ -10,6 +10,8 @@ export * from './documents';
 export * from './applications';
 export * from './job-discovery';
 export * from './cv-imports';
+export * from './cvs';
+export * from './cv-evidence';
 export * from './interviews';
 export * from './interview-insights';
 export * from './inference';
@@ -24,6 +26,12 @@ export * from './storage-maintenance';
  */
 export interface CareerBridge {
   request<T = unknown>(input: RequestInput): Promise<ResponseEnvelope<T>>;
+  /**
+   * Hands a file the person dropped on the window to the main process and
+   * returns a single-use token for `documents.import`. The path itself
+   * never reaches the renderer. Null when the drop isn't a file on disk.
+   */
+  dropFile(file: File): Promise<string | null>;
 }
 
 declare global {

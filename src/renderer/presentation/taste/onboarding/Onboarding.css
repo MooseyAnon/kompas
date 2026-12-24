@@ -1,0 +1,1014 @@
+/* Taste onboarding, laid out in the Figma frames' 1248 × 766 coordinates. */
+.taste-onboarding {
+  --ob-ink: #0c1015;
+  --ob-text: #19283e;
+  --ob-soft: #46576b;
+  --ob-eyebrow: #2d537b;
+}
+
+.taste-ob-page {
+  position: absolute;
+  inset: 0;
+}
+
+.taste-ob-page p,
+.taste-ob-page h1,
+.taste-ob-page h2,
+.taste-ob-page ol {
+  margin: 0;
+}
+
+/* Steps arrive and leave as set in Setup.css. */
+.taste-ob-step {
+  position: absolute;
+  inset: 0;
+}
+
+.taste-ob-wordmark,
+.taste-ob-intro-wordmark {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 22px;
+  width: 116px;
+  height: 50px;
+  object-fit: contain;
+  translate: -50% 0;
+}
+
+/* ---------- Shared pieces ---------- */
+.taste-ob-heading {
+  position: absolute;
+  left: 66px;
+  right: 66px;
+  top: 150px;
+  text-align: center;
+}
+
+.taste-ob-eyebrow {
+  color: var(--ob-eyebrow);
+  font: 700 8.9px/11.3px var(--taste-font);
+  letter-spacing: 2.1px;
+  text-transform: uppercase;
+}
+
+.taste-ob-heading h1 {
+  margin-top: 32px;
+  color: var(--ob-ink);
+  font: 800 50px/50px var(--taste-font);
+  letter-spacing: -2.8px;
+}
+
+/* Kopi's speech bubbles share one voice with "Make it work for you":
+   soft white, slate mono text, a chunky offset shadow. */
+.taste-ob-bubble {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 2px solid #ffffff;
+  border-radius: 16px 16px 16px 6px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  color: #33406a;
+  font:
+    400 15px/20px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  animation: taste-ob-bubble-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.3s both;
+}
+
+.taste-ob-bubble[data-tail='right'] {
+  border-radius: 16px 16px 6px 16px;
+}
+
+/* The tail, so each bubble comes from Kopi: down-left, down-right, or
+   out of the left side when Kopi stands beside it. */
+.taste-ob-bubble::after {
+  content: '';
+  position: absolute;
+  left: 22px;
+  bottom: -17px;
+  width: 30px;
+  height: 20px;
+  background: #ffffffe6;
+  clip-path: polygon(0 0, 100% 0, 8% 100%);
+}
+
+.taste-ob-bubble[data-tail='right']::after {
+  left: auto;
+  right: 22px;
+  clip-path: polygon(0 0, 100% 0, 92% 100%);
+}
+
+.taste-ob-bubble[data-tail='side'] {
+  border-radius: 6px 16px 16px 16px;
+}
+
+.taste-ob-bubble[data-tail='side']::after {
+  left: -17px;
+  top: 14px;
+  bottom: auto;
+  width: 20px;
+  height: 28px;
+  clip-path: polygon(100% 0, 100% 100%, 0 20%);
+}
+
+@keyframes taste-ob-bubble-pop {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+.taste-ob-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ob-soft);
+  font: 400 12px/15px var(--taste-font);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.taste-ob-actions {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  /* The same spot on every step, so the button never jumps around. */
+  top: 676px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.taste-ob-actions > * {
+  pointer-events: auto;
+}
+
+/* Holds its place when empty, so the link under it stays put too. */
+.taste-ob-primary {
+  display: flex;
+  justify-content: center;
+  min-height: 52px;
+}
+
+.taste-ob-primary > * {
+  animation: taste-ob-bubble-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+.taste-ob-secondary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-height: 15px;
+}
+
+.taste-ob-problem {
+  color: #b3261e;
+  font: 600 13px var(--taste-font);
+}
+
+@keyframes taste-ob-bob {
+  50% {
+    translate: 0 -10px;
+    rotate: 3deg;
+  }
+}
+
+.taste-onboarding .taste-nav-back:disabled {
+  visibility: hidden;
+}
+
+/* ---------- Hello, at the end of an intro ----------
+   The hello shows itself from --hello on. */
+.taste-ob-intro {
+  --hello: 6s;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: default;
+}
+
+.taste-ob-intro-wordmark {
+  animation: taste-ob-fade 0.6s ease calc(var(--hello) + 0.2s) both;
+}
+
+.taste-ob-intro-pointing {
+  position: absolute;
+  left: 529px;
+  top: 236px;
+  width: 190px;
+  height: 309px;
+  animation:
+    taste-ob-pop 0.55s cubic-bezier(0.3, 1.5, 0.5, 1) var(--hello) both,
+    taste-ob-bob 4s ease-in-out calc(var(--hello) + 0.6s) infinite;
+}
+
+@keyframes taste-ob-pop {
+  from {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+
+/* Props burst out from behind Kopi, overshoot, then drift. */
+.taste-ob-burst {
+  position: absolute;
+  object-fit: contain;
+  animation:
+    taste-ob-burst 0.7s cubic-bezier(0.25, 1.6, 0.45, 1)
+      calc(var(--hello) + 0.1s + var(--burst) * 0.07s) both,
+    taste-ob-bob 4.5s ease-in-out calc(var(--hello) + 1s + var(--burst) * 0.3s)
+      infinite;
+}
+
+@keyframes taste-ob-burst {
+  from {
+    opacity: 0;
+    translate: var(--from-x) var(--from-y);
+    scale: 0.2;
+    rotate: -30deg;
+  }
+}
+
+.taste-ob-intro-title {
+  position: absolute;
+  left: 66px;
+  right: 66px;
+  top: 112px;
+  margin: 0;
+  color: var(--ob-ink);
+  font: 800 53.4px/58px var(--taste-font);
+  letter-spacing: -3px;
+  text-align: center;
+}
+
+.taste-ob-intro-title span {
+  display: inline-block;
+  margin: 0 7px;
+  animation: taste-ob-word 0.55s cubic-bezier(0.3, 1.5, 0.5, 1)
+    calc(var(--hello) + 0.4s + var(--word) * 0.12s) both;
+}
+
+@keyframes taste-ob-word {
+  from {
+    opacity: 0;
+    translate: 0 34px;
+    rotate: -6deg;
+    scale: 1.6;
+  }
+}
+
+.taste-ob-intro-sub {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 186px;
+  color: var(--ob-soft);
+  font: 400 13.2px/16.8px var(--taste-font);
+  text-align: center;
+  animation: taste-ob-fade 0.6s ease calc(var(--hello) + 1.1s) both;
+}
+
+@keyframes taste-ob-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.taste-ob-intro-go {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 578px;
+  display: flex;
+  justify-content: center;
+  rotate: -1.43deg;
+  animation: taste-ob-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1)
+    calc(var(--hello) + 1.4s) both;
+}
+
+.taste-ob-intro-go .taste-jelly-face {
+  font-size: 19px;
+  letter-spacing: -0.6px;
+}
+
+.taste-ob-intro-go img {
+  width: 24px;
+  height: 24px;
+}
+
+/* Skipped: jump to the end of every animation and stop the drifting. */
+.taste-ob-intro[data-skipped] * {
+  animation-delay: 0s !important;
+  animation-duration: 0.01s !important;
+  animation-iteration-count: 1 !important;
+}
+
+.taste-ob-card {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid #ffffffbd;
+  border-radius: 34px;
+  background: linear-gradient(#f9f9ff, #edf0ff);
+  box-shadow: 0 4px 12px #42679b3d;
+}
+
+.taste-ob-brain-card {
+  left: 309px;
+  top: 238px;
+  width: 630px;
+  height: 428px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 34px 48px 30px;
+  text-align: center;
+}
+
+.taste-ob-found {
+  margin-top: 12px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #12b76a1f;
+  color: #027a48;
+  font: 600 12.5px var(--taste-font);
+}
+
+.taste-ob-brain-card h2 {
+  color: var(--ob-ink);
+  font: 800 32.4px/41px var(--taste-font);
+  letter-spacing: -1.6px;
+}
+
+.taste-ob-brain-card h2 span {
+  margin-right: 8px;
+  letter-spacing: 0;
+}
+
+.taste-ob-brain-card > p {
+  margin-top: 14px;
+  color: var(--ob-text);
+  font: 400 14.5px/21px var(--taste-font);
+}
+
+.taste-ob-segmented {
+  display: flex;
+  gap: 2px;
+  width: 322px;
+  height: 44px;
+  box-sizing: border-box;
+  margin-top: 14px;
+  padding: 2px;
+  border: 1px solid #8e8a85;
+  border-radius: 999px;
+  background: #fefefe;
+}
+
+.taste-ob-segmented button {
+  flex: 1;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: #180f06;
+  font: 400 16px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-ob-segmented button[aria-checked='true'] {
+  background: #284ae833;
+  color: #284ae8;
+  font-weight: 500;
+}
+
+.taste-ob-command {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 478px;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 48px;
+  background: #fefefecc;
+}
+
+.taste-ob-command code {
+  color: #180f06;
+  font: 400 14px var(--taste-font);
+}
+
+.taste-ob-command button {
+  display: grid;
+  place-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #284ae8;
+  cursor: pointer;
+}
+
+.taste-ob-command svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- Pass me your CV ---------- */
+.taste-ob-cv .taste-ob-heading {
+  top: 112px;
+}
+
+.taste-ob-cv .taste-ob-heading h1 {
+  font-size: 45px;
+  letter-spacing: -2.5px;
+}
+
+.taste-ob-drop {
+  position: absolute;
+  z-index: 2;
+  left: 452px;
+  top: 230px;
+  width: 312px;
+  height: 313px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 5px;
+  border-radius: 34px;
+  background: linear-gradient(white, #c4d1e3);
+  box-shadow: 0 6px 12px #4266993b;
+}
+
+.taste-ob-drop::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 2px solid white;
+  border-radius: 30px;
+  background: linear-gradient(#f0f0fe, #e6eaf9);
+}
+
+.taste-ob-drop > * {
+  position: relative;
+}
+
+.taste-ob-drop-handle {
+  width: 60px;
+  height: 14px;
+  margin-top: 13px;
+  box-sizing: border-box;
+  border: 1px solid white;
+  border-radius: 8px;
+  background: linear-gradient(#91a6bc, #d6e4f4);
+}
+
+.taste-ob-drop-paper {
+  display: grid;
+  place-content: center;
+  width: 64px;
+  height: 78px;
+  margin-top: 17px;
+  box-sizing: border-box;
+  border: 2px solid white;
+  border-radius: 10px;
+  background: linear-gradient(#f9fcff, #e8ecf7);
+  box-shadow: 0 4px 10px #42679b26;
+  color: #2e66be;
+  font: 800 24px var(--taste-font);
+  rotate: -8deg;
+}
+
+.taste-ob-drop[data-filled] .taste-ob-drop-paper {
+  animation: taste-ob-pop 0.5s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+.taste-ob-drop h2 {
+  max-width: 270px;
+  margin-top: 12px;
+  overflow: hidden;
+  color: var(--ob-text);
+  font: 700 23px/29px var(--taste-font);
+  letter-spacing: -0.96px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taste-ob-drop .taste-ob-eyebrow {
+  margin: 14px 0 20px;
+}
+
+/* The whole page takes a drop; while a file is over it, it says so. */
+.taste-ob-dropzone {
+  position: absolute;
+  inset: 96px 24px 24px;
+  border: 3px dashed #225fd9;
+  border-radius: 40px;
+  background: #51a6fa1f;
+  opacity: 0;
+  scale: 1.02;
+  transition:
+    opacity 0.2s ease,
+    scale 0.25s ease;
+  pointer-events: none;
+}
+
+.taste-ob-cv[data-dragging] .taste-ob-dropzone {
+  opacity: 1;
+  scale: 1;
+}
+
+.taste-ob-cv[data-dragging] .taste-ob-drop {
+  scale: 1.04;
+  transition: scale 0.2s ease;
+}
+
+.taste-ob-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  color: var(--ob-soft);
+  font: 400 12.5px var(--taste-font);
+  text-align: center;
+}
+
+/* ---------- Role and place ---------- */
+.taste-ob-input {
+  position: absolute;
+  z-index: 3;
+  left: 314px;
+  top: 286px;
+  width: 588px;
+  height: 84px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border: 1.2px solid #ffffffe6;
+  border-radius: 42px;
+  background: linear-gradient(#fafdffcc, #c7d6ecb3);
+  box-shadow:
+    0 4px 8px #42679b33,
+    inset 0 0 0 2px #ffffffe6;
+}
+
+.taste-ob-input::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 40px;
+  background: linear-gradient(#ffffffb3, #e4ecfb99);
+}
+
+.taste-ob-input input {
+  position: relative;
+  flex: 1;
+  height: 59.6px;
+  margin: 0 4px;
+  box-sizing: border-box;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 32px;
+  outline: none;
+  background: #ffffff;
+  color: var(--ob-text);
+  font: 400 17px var(--taste-font);
+}
+
+.taste-ob-input input::placeholder {
+  color: #19283e66;
+}
+
+.taste-ob-input button {
+  position: relative;
+  display: grid;
+  place-content: center;
+  width: 66px;
+  height: 64px;
+  margin-right: 4px;
+  border: 2px solid #eff7ffd9;
+  border-radius: 32px;
+  background: linear-gradient(#51a6fa, #225fd9);
+  color: white;
+  cursor: pointer;
+  transition: rotate 0.2s ease;
+}
+
+.taste-ob-input button:not(:disabled):hover {
+  rotate: 45deg;
+}
+
+.taste-ob-input button:disabled {
+  cursor: default;
+  filter: saturate(0.5);
+}
+
+.taste-ob-suggestions {
+  position: absolute;
+  left: 13px;
+  top: 88px;
+  width: 490px;
+  margin: 0;
+  padding: 6px;
+  border: 2px solid #ffffffbd;
+  border-radius: 22px;
+  background: linear-gradient(#fbfcff, #eef2fd);
+  box-shadow: 0 12px 28px #42679b40;
+  list-style: none;
+  animation: taste-ob-pop 0.2s ease-out;
+}
+
+.taste-ob-suggestions li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  color: var(--ob-text);
+  font: 600 15px var(--taste-font);
+  cursor: pointer;
+}
+
+.taste-ob-suggestions li[aria-selected='true'] {
+  background: #51a6fa26;
+}
+
+.taste-ob-suggestions span {
+  color: var(--ob-soft);
+  font: 400 12px var(--taste-font);
+}
+
+.taste-ob-input svg {
+  width: 32px;
+  height: 32px;
+}
+
+.taste-ob-ideas {
+  position: absolute;
+  left: 160px;
+  right: 160px;
+  top: 392px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.taste-ob-ideas button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 50px;
+  padding: 0 20px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: #fbf8ef;
+  box-shadow: 0 1.3px 1.2px #42679b1c;
+  color: var(--ob-text);
+  font: 700 9px var(--taste-font);
+  letter-spacing: 1.7px;
+  cursor: pointer;
+}
+
+.taste-ob-ideas svg {
+  width: 14px;
+  height: 14px;
+}
+
+.taste-ob-ideas button[aria-pressed='true'] {
+  border-color: #85ccffc7;
+  background: linear-gradient(#1a9bfd 0%, #0087f6 24%, #007ff0 78%, #0879e5);
+  box-shadow:
+    inset 0 -2px 5px #0562da75,
+    inset 0 2px 6px #b7e5ffdb;
+  color: white;
+}
+
+.taste-ob-ideas-note {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 382px;
+  color: var(--ob-soft);
+  font: 500 12.5px var(--taste-font);
+  text-align: center;
+}
+
+.taste-ob-answer .taste-ob-ideas {
+  top: 410px;
+}
+
+/* ---------- Level badges: stickers in a row; pick several ---------- */
+.taste-ob-badges {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 300px;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  align-items: center;
+}
+
+.taste-ob-badge {
+  position: relative;
+  margin: 0 -3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(0 3px 2px #0000001f);
+  transition: scale 0.2s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.taste-ob-badge-shape {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 20px;
+  font:
+    400 21px 'Taste Pixelify Sans',
+    var(--taste-font);
+  white-space: nowrap;
+}
+
+.taste-ob-badge:nth-child(3n + 1) {
+  rotate: -7deg;
+}
+
+.taste-ob-badge:nth-child(3n + 2) {
+  rotate: 4deg;
+}
+
+.taste-ob-badge:nth-child(3n) {
+  rotate: -2deg;
+}
+
+.taste-ob-badge:hover {
+  z-index: 2;
+  scale: 1.08;
+}
+
+/* Selected: a dark outline traced round whatever shape the sticker is. */
+.taste-ob-badge[aria-pressed='true'] {
+  z-index: 1;
+  scale: 1.1;
+  filter: drop-shadow(3px 0 0 var(--ob-ink)) drop-shadow(-3px 0 0 var(--ob-ink))
+    drop-shadow(0 3px 0 var(--ob-ink)) drop-shadow(0 -3px 0 var(--ob-ink))
+    drop-shadow(0 6px 6px #0000002e);
+}
+
+.taste-ob-badge svg {
+  width: 20px;
+  height: 20px;
+}
+
+.taste-ob-badge-burst .taste-ob-badge-shape {
+  padding: 26px 26px;
+  background: #c9b6ff;
+  color: #1b1f5a;
+  clip-path: polygon(
+    50% 0%,
+    60% 14%,
+    76% 6%,
+    78% 23%,
+    95% 22%,
+    88% 38%,
+    100% 50%,
+    88% 62%,
+    95% 78%,
+    78% 77%,
+    76% 94%,
+    60% 86%,
+    50% 100%,
+    40% 86%,
+    24% 94%,
+    22% 77%,
+    5% 78%,
+    12% 62%,
+    0% 50%,
+    12% 38%,
+    5% 22%,
+    22% 23%,
+    24% 6%,
+    40% 14%
+  );
+}
+
+.taste-ob-badge-pink .taste-ob-badge-shape {
+  border-radius: 999px;
+  background: linear-gradient(#ffe2ef, #ffcde3);
+  color: #e2368f;
+}
+
+.taste-ob-badge-blue .taste-ob-badge-shape {
+  border-radius: 10px;
+  background: linear-gradient(#3d6bff, #2147e6);
+  color: white;
+}
+
+.taste-ob-badge-cloud .taste-ob-badge-shape {
+  padding: 20px 26px;
+  border-radius: 40px;
+  background: #fff3a6;
+  color: #1b2a5a;
+  -webkit-mask:
+    radial-gradient(12px at 50% 12px, #000 98%, #0000) 0 0 / 24px 100% repeat-x,
+    radial-gradient(12px at 50% calc(100% - 12px), #000 98%, #0000) 0 0 / 24px
+      100% repeat-x,
+    linear-gradient(#000 0 0) 0 10px / 100% calc(100% - 20px) no-repeat;
+}
+
+.taste-ob-level .taste-ob-hint {
+  top: 410px;
+}
+
+/* ---------- Name: a little ID card filled in by hand ---------- */
+.taste-ob-id {
+  position: absolute;
+  left: 50%;
+  top: 262px;
+  width: 440px;
+  height: 200px;
+  margin-left: -220px;
+  border-radius: 34px;
+  background-color: #ff9aca;
+  background-image: conic-gradient(
+    #ff3f52 0 25%,
+    transparent 0 50%,
+    #ff3f52 0 75%,
+    transparent 0
+  );
+  background-size: 40px 40px;
+  box-shadow: 0 14px 26px #8a2a5a33;
+  rotate: -2deg;
+  animation: taste-ob-pop 0.5s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+.taste-ob-id-slot {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  width: 70px;
+  height: 14px;
+  margin-left: -35px;
+  border-radius: 8px;
+  background: #5bf;
+}
+
+.taste-ob-id-face {
+  position: absolute;
+  inset: 36px 18px 18px;
+  display: flex;
+  align-items: center;
+  padding: 0 26px;
+  border-radius: 22px;
+  background: #ffcfe5;
+}
+
+.taste-ob-id-face label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  gap: 16px;
+  border-bottom: 2px dashed #b9879f;
+}
+
+.taste-ob-id-face label span {
+  color: #5a2a40;
+  font:
+    400 13px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+}
+
+.taste-ob-id-face input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: #17111a;
+  font:
+    400 46px/64px 'Taste Handwriting',
+    cursive;
+}
+
+.taste-ob-id-face input::placeholder {
+  color: #17111a40;
+}
+
+.taste-ob-name-note {
+  top: 482px;
+}
+
+/* ---------- Pick your look ---------- */
+.taste-ob-look .taste-ob-heading {
+  top: 78px;
+}
+
+.taste-ob-look .taste-hoods {
+  position: absolute;
+  left: 244px;
+  /* Room to breathe under the title. */
+  top: 236px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-onboarding *,
+  .taste-onboarding *::before {
+    animation-delay: 0s !important;
+    animation-duration: 0.01s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+.taste-ob-intro-pointing > .taste-companion {
+  width: 100%;
+  height: 100%;
+}
+
+/* After a CV is in: replace it from the card, carry on from the page. */
+.taste-ob-replace {
+  font-size: 15px;
+  font-weight: 600;
+  color: #0565f7;
+}
+
+/* "No clue yet" is a real answer, so it reads like one. */
+.taste-ob-level .taste-ob-link {
+  font-size: 15px;
+}
+
+/* The Profile ID card, drawn on Profile's 1728 × 1117 board, scaled and
+   centred here. */
+.taste-ob-finale-board {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1728px;
+  height: 1117px;
+  transform: translate(-110px, 6px) scale(0.85);
+  transform-origin: 0 0;
+}
+
+/* A bouncier drop than on Profile: the strap swings a few times. */
+.taste-ob-finale .taste-id {
+  animation: taste-ob-id-drop 1.6s cubic-bezier(0.25, 1, 0.4, 1) 0.1s both;
+}
+
+@keyframes taste-ob-id-drop {
+  0% {
+    translate: 0 -900px;
+    rotate: 0deg;
+  }
+  40% {
+    translate: 0 30px;
+    rotate: 6deg;
+  }
+  55% {
+    translate: 0 -12px;
+    rotate: -5deg;
+  }
+  70% {
+    translate: 0 6px;
+    rotate: 3deg;
+  }
+  85% {
+    translate: 0 0;
+    rotate: -1.2deg;
+  }
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+
+@keyframes taste-ob-spring {
+  0% {
+    translate: 0 90px;
+  }
+  45% {
+    translate: 0 -22px;
+    rotate: -4deg;
+  }
+  70% {
+    translate: 0 6px;
+    rotate: 2deg;
+  }
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}

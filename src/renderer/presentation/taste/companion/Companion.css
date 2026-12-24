@@ -1,0 +1,24 @@
+/* The rig is 1024 × 1664; the box keeps that shape unless told otherwise. */
+.taste-companion {
+  aspect-ratio: 1024 / 1664;
+  pointer-events: none;
+}
+
+.taste-companion svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.taste-companion image {
+  image-rendering: pixelated;
+}
+
+.taste-companion[data-framing='head'] {
+  aspect-ratio: auto;
+}
+
+/* Poses are drawn at 1024 × 1536. */
+.taste-pose {
+  aspect-ratio: 1024 / 1536;
+}

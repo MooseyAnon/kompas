@@ -19,6 +19,7 @@ import {
 } from './jd-verifier';
 import type { DiscoveryRunsRepository } from './runs.repository';
 import { companyObservation } from './companies';
+import { postingAvailability } from './posting-availability';
 import type { TelemetryService } from '../telemetry/telemetry.service';
 
 const MAX_QUERY_LENGTH = 256;
@@ -639,6 +640,11 @@ export class CanonicalResolver {
     resultId: string,
     page: PageRead,
   ): ResultOutcome {
+    if (postingAvailability(page) === 'unavailable') {
+      this.reject(ctx, resultId, 'page_unavailable');
+      return 'next';
+    }
+
     if (isChallengePage(page)) {
       this.reject(ctx, resultId, 'page_unavailable');
       if (ctx.requireRunning)

@@ -36,7 +36,7 @@ export const cvExperienceSchema = z.object({
   organisation: cvCandidateSchema,
   startDate: cvCandidateSchema,
   endDate: cvCandidateSchema,
-  description: cvCandidateSchema,
+  description: cvCandidateSchema.extend({ value: z.string().nullable() }),
 });
 
 const cvProjectDetailSchema = z.object({

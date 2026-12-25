@@ -398,7 +398,7 @@ const normalized = (text: string) =>
 function toCandidate(
   value: string | null,
   extracted: ExtractedDocument,
-  date = false,
+  kind?: 'date' | 'description',
 ): CvCandidate {
   if (!value)
     return {
@@ -416,14 +416,14 @@ function toCandidate(
   const grounded = index >= 0;
 
   return {
-    value: value.slice(0, 1000),
+    value: kind === 'description' ? value : value.slice(0, 1000),
     origin: 'llm',
-    status: grounded && !date ? 'detected' : 'needs_review',
+    status: grounded && kind !== 'date' ? 'detected' : 'needs_review',
     evidence: grounded ? extracted.blocks[index].text.slice(0, 500) : null,
     blockIndex: grounded ? index : null,
     reasons: [
       ...(!grounded ? ['source_not_matched'] : []),
-      ...(date ? ['date_association_review'] : []),
+      ...(kind === 'date' ? ['date_association_review'] : []),
     ],
   };
 }
@@ -761,7 +761,10 @@ function mergeSkills(
   return merged;
 }
 
-type CandidateFactory = (value: string | null, date?: boolean) => CvCandidate;
+type CandidateFactory = (
+  value: string | null,
+  kind?: 'date' | 'description',
+) => CvCandidate;
 
 /** Flattens employment, education and project entries, in that order, into draft experiences. */
 function toExperiences(
@@ -773,17 +776,23 @@ function toExperiences(
       category: 'employment' as const,
       roleTitle: candidate(entry.title),
       organisation: candidate(entry.companyName),
-      startDate: candidate(entry.startDate, true),
-      endDate: candidate(entry.endDate, true),
-      description: candidate(entry.experienceDetail.join('\n') || null),
+      startDate: candidate(entry.startDate, 'date'),
+      endDate: candidate(entry.endDate, 'date'),
+      description: candidate(
+        entry.experienceDetail.join('\n') || null,
+        'description',
+      ),
     })),
     ...data.education.map((entry) => ({
       category: 'education' as const,
       roleTitle: candidate(entry.qualifications.join('; ') || entry.schoolName),
       organisation: candidate(entry.schoolName),
-      startDate: candidate(entry.startDate, true),
-      endDate: candidate(entry.endDate, true),
-      description: candidate(entry.qualifications.join('\n') || null),
+      startDate: candidate(entry.startDate, 'date'),
+      endDate: candidate(entry.endDate, 'date'),
+      description: candidate(
+        entry.qualifications.join('\n') || null,
+        'description',
+      ),
     })),
     ...data.projects.map((entry) => ({
       category: 'project' as const,
@@ -791,7 +800,10 @@ function toExperiences(
       organisation: candidate(null),
       startDate: candidate(null),
       endDate: candidate(null),
-      description: candidate(entry.description.join('\n') || null),
+      description: candidate(
+        entry.description.join('\n') || null,
+        'description',
+      ),
     })),
   ];
 }
@@ -802,8 +814,8 @@ function buildDraft(
   provenance: PassResult<unknown>,
   extracted: ExtractedDocument,
 ): CvDraft {
-  const candidate: CandidateFactory = (value, date = false) =>
-    toCandidate(value, extracted, date);
+  const candidate: CandidateFactory = (value, kind): CvCandidate =>
+    toCandidate(value, extracted, kind);
 
   // A generated summary is never source evidence, so it always needs review.
   const summary = candidate(data.summary);

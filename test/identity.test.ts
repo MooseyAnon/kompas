@@ -213,6 +213,37 @@ describe('identity targets', () => {
 });
 
 describe('identity experiences', () => {
+  it('saves and reloads long experience descriptions', async (): Promise<void> => {
+    const description =
+      'Maintained reporting pipelines.\n'.repeat(700) + 'Final bullet.';
+    const created = ok(
+      await send<{ item: { id: string; description: string } }>(
+        'experiences.create',
+        { category: 'employment', roleTitle: 'Analyst', description },
+      ),
+    ).item;
+    expect(created.description).toBe(description);
+
+    const edited = `${description}\nReduced review time by 20%.`;
+    ok(
+      await send('experiences.update', {
+        id: created.id,
+        patch: { description: edited },
+      }),
+    );
+
+    storage.close();
+    storage = openStorage(workDir);
+    dispatcher = buildDispatcher(storage);
+    const { items } = ok(
+      await send<{ items: Array<{ description: string }> }>(
+        'experiences.list',
+        {},
+      ),
+    );
+    expect(items[0].description).toBe(edited);
+  });
+
   it('creates, updates and deletes an experience with audit snapshots', async () => {
     const created = ok(
       await send<{ item: { id: string; roleTitle: string } }>(

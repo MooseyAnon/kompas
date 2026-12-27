@@ -202,9 +202,9 @@
 }
 
 .taste-app-asks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -212,61 +212,81 @@
 
 .taste-app-asks li {
   display: flex;
-  gap: 4px;
-  max-width: 100%;
-  padding: 5px 10px;
-  border-radius: 8px;
-  background: #dcf3e1;
-  font: 500 14px var(--taste-font);
-  color: #165a2b;
+  align-items: flex-start;
+  gap: 8px;
+  font: 500 15px var(--taste-font);
+  color: #16162a;
+}
+
+/* A plain checkbox: ticked for what the CV already shows. */
+.taste-app-box {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 2px solid #33406a;
+  border-radius: 4px;
+  background: #ffffff;
+  font: 700 12px var(--taste-font);
+  color: #ffffff;
+}
+
+.taste-app-asks li[data-shown='true'] .taste-app-box {
+  border-color: #33406a;
+  background: #33406a;
 }
 
 .taste-app-asks li[data-shown='false'] {
-  background: #fff0c2;
-  color: #634700;
+  color: #4a5270;
 }
 
 .taste-app-cv {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
+}
+
+.taste-app-cv > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: #4a5270;
 }
 
 .taste-app-file {
-  display: flex;
   flex: 1;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
-  padding: 0 12px;
   overflow: hidden;
-  border-radius: 10px;
-  background: #eef3fd;
-  font: 400 14px var(--taste-font);
+  font: 500 15px var(--taste-font);
+  color: #16162a;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.taste-app-file span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.taste-app-file svg {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  color: #1557c0;
-}
-
 .taste-app-cv button {
-  height: 38px;
-  padding: 0 14px;
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
   border: 0;
   border-radius: 10px;
-  background: #e6eefc;
-  font: 600 15px var(--taste-font);
-  color: #1557c0;
+  background: none;
+  color: #33406a;
   cursor: pointer;
+}
+
+.taste-app-cv button:hover,
+.taste-app-cv button:focus-visible {
+  background: #eef2fd;
+}
+
+.taste-app-cv button svg {
+  width: 20px;
+  height: 20px;
 }
 
 .taste-app-notes {
@@ -426,24 +446,39 @@
   padding-top: 46px;
 }
 
+/* The steps and Kopi, who's measured against it. */
+.taste-timeline-track {
+  position: relative;
+}
+
+/* Kopi stands above the current step's node and walks along the line to
+   a new one, with a small two-frame hop while she waits. */
 .taste-timeline-kopi {
   position: absolute;
-  top: -48px;
-  left: 50%;
+  top: -22px;
+  left: 17px;
+  z-index: 2;
   width: 44px;
   height: 46px;
   margin-left: -22px;
   animation: taste-timeline-hop 0.9s steps(1) infinite;
 }
 
+.taste-timeline-kopi[data-walking] {
+  transition: translate 0.9s ease-in-out;
+  animation: none;
+}
+
 @keyframes taste-timeline-hop {
   50% {
-    translate: 0 -4px;
+    margin-top: -4px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .taste-timeline-kopi {
+  .taste-timeline-kopi,
+  .taste-timeline-kopi[data-walking] {
+    transition: none;
     animation: none;
   }
 }

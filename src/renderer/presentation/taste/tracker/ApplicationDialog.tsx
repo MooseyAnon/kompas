@@ -1,4 +1,12 @@
-import { ChevronLeft, ChevronRight, FileText, Mail, X } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Eye,
+  FileText,
+  Mail,
+  X,
+} from 'lucide-react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { TailoredCv } from '../../../../shared/contracts';
 import type { ApplicationDetail } from '../../../../shared/contracts/applications';
@@ -467,7 +475,9 @@ function LookingFor({ origin }: { origin: Origin }) {
       <ul className="taste-app-asks">
         {asks.map((ask) => (
           <li key={ask.text} data-shown={ask.shown}>
-            <span aria-hidden="true">{ask.shown ? '✓' : '?'}</span>
+            <span className="taste-app-box" aria-hidden="true">
+              {ask.shown ? '✓' : ''}
+            </span>
             <span className="taste-app-sr">
               {ask.shown ? 'Your CV shows: ' : 'Not on your CV yet: '}
             </span>
@@ -490,28 +500,30 @@ function YourCv({
 }) {
   const pdf = cv?.pdfDocumentId;
   if (!cv || !pdf) return null;
-  const docx = cv.docxDocumentId;
   const name = `${cv.company ? `${cv.company} - ` : ''}${cv.roleTitle}.pdf`;
 
   return (
     <section className="taste-app-card" aria-label="Your CV">
       <h4>Your CV</h4>
       <div className="taste-app-cv">
-        <span className="taste-app-file">
-          <FileText aria-hidden="true" />
-          <span>{name}</span>
-        </span>
-        <button type="button" onClick={() => onView(pdf)}>
-          View
+        <FileText aria-hidden="true" />
+        <span className="taste-app-file">{name}</span>
+        <button
+          type="button"
+          aria-label="View your CV"
+          title="View"
+          onClick={() => onView(pdf)}
+        >
+          <Eye aria-hidden="true" />
         </button>
-        <button type="button" onClick={() => onSave(pdf)}>
-          PDF
+        <button
+          type="button"
+          aria-label="Download your CV"
+          title="Download"
+          onClick={() => onSave(pdf)}
+        >
+          <Download aria-hidden="true" />
         </button>
-        {docx && (
-          <button type="button" onClick={() => onSave(docx)}>
-            Word
-          </button>
-        )}
       </div>
     </section>
   );

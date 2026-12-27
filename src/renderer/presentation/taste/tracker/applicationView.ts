@@ -179,9 +179,12 @@ function statusOfStage(stage: StageEvent): TrackerStatus {
   return stage.stageKind ? KIND_STATUS[stage.stageKind] : 'applied';
 }
 
-/** A past stage as a done step: what happened, and how Kopi knows. */
-function doneStep(stage: StageEvent, company: string): TimelineStep {
-  const status = statusOfStage(stage);
+/** A stage reached, as a done step: what happened, and how Kopi knows. */
+function doneStep(
+  status: TrackerStatus,
+  stage: StageEvent,
+  company: string,
+): TimelineStep {
   const fromEmail = stage.source === 'email';
   const titles: Record<TrackerStatus, string> = {
     ready: 'Saved',
@@ -203,7 +206,7 @@ function doneStep(stage: StageEvent, company: string): TimelineStep {
   };
 
   return {
-    key: stage.id,
+    key: status,
     state: 'done',
     status,
     label: stepDate(stage.occurredAt),
@@ -219,9 +222,51 @@ const NEXT: Partial<Record<TrackerStatus, [TrackerStatus, string]>> = {
   ready: ['applied', 'Hear back'],
   applied: ['heard', 'Interview'],
   heard: ['interview', 'Interview'],
-  interview: ['heard', 'Hear back'],
+  interview: ['offer', 'Offer'],
   offer: ['offer', 'Accept or decline'],
 };
+
+/** The funnel's steps after the CV, in order. */
+const STEPS: TrackerStatus[] = ['applied', 'heard', 'interview', 'offer'];
+
+/** Where each status sits along the funnel. */
+const RANK: Record<TrackerStatus, number> = {
+  ready: 0,
+  applied: 1,
+  heard: 2,
+  interview: 3,
+  offer: 4,
+  rejected: 5,
+  withdrawn: 5,
+};
+
+/**
+ * The stage that dates a step: when you first applied, and the latest
+ * time for the rest (an interview moved, a second reply).
+ */
+function stageFor(
+  status: TrackerStatus,
+  stages: StageEvent[],
+): StageEvent | null {
+  const matching = stages.filter((stage) => statusOfStage(stage) === status);
+  return (status === 'applied' ? matching[0] : matching.at(-1)) ?? null;
+}
+
+/**
+ * How far along the funnel the done steps go. Open applications stop at
+ * their status (from an interview on, that step is the current one);
+ * closed ones at the furthest stage they reached.
+ */
+function doneUpTo(status: TrackerStatus, stages: StageEvent[]): number {
+  if (status === 'interview' || status === 'offer') return RANK[status] - 1;
+  if (status !== 'rejected' && status !== 'withdrawn') return RANK[status];
+
+  const reached = stages
+    .map(statusOfStage)
+    .filter((step) => RANK[step] < RANK.rejected)
+    .map((step) => RANK[step]);
+  return Math.max(RANK.applied, ...reached);
+}
 
 /**
  * The step Kopi stands on, with what to do about it. Before an answer it's
@@ -311,29 +356,16 @@ function currentStep(
 }
 
 /**
- * The whole timeline: the CV being made, each stage since, the current
- * step and, while it's still going, the next one in grey.
+ * The whole timeline: the funnel's steps up to where the application is
+ * now, not a log of every change. Moving it back a step drops the steps
+ * after it, and Kopi walks back up.
  */
 export function timelineOf(context: ViewContext): TimelineStep[] {
   const { application, cv } = context;
   const status = statusOf(application);
-  // Moving it back to Ready starts it over: only what came after counts.
-  const all = standingStages(context.stages);
-  const restart = all.findLastIndex((stage) => stage.stageKind === 'saved');
-  const stages = all.slice(restart + 1);
-  const latest = stages.at(-1) ?? null;
-
-  // From an interview on, the latest stage is the current step itself.
-  const stageIsCurrent = [
-    'interview',
-    'offer',
-    'rejected',
-    'withdrawn',
-  ].includes(status);
-  const past = stages.filter(
-    (stage) =>
-      stage.stageKind !== 'saved' && !(stageIsCurrent && stage === latest),
-  );
+  const stages = standingStages(context.stages);
+  const company = application.companyName;
+  const upTo = doneUpTo(status, stages);
 
   const steps: TimelineStep[] = [];
   if (cv)
@@ -347,8 +379,16 @@ export function timelineOf(context: ViewContext): TimelineStep[] {
       fromEmail: false,
       actions: [],
     });
-  steps.push(...past.map((stage) => doneStep(stage, application.companyName)));
-  steps.push(currentStep(context, latest));
+
+  // Applied always counts once you're past Ready; later steps only when
+  // they happened (you can go from applied straight to an interview).
+  for (const step of STEPS) {
+    if (RANK[step] > upTo) break;
+    const stage = stageFor(step, stages);
+    if (stage) steps.push(doneStep(step, stage, company));
+  }
+
+  steps.push(currentStep(context, stageFor(status, stages)));
 
   const next = NEXT[status];
   if (next)

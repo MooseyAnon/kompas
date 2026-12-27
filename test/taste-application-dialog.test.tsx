@@ -197,7 +197,53 @@ describe('what the dialog shows', () => {
     expect(steps.map((step) => step.title)).toEqual([
       'Applied',
       'Interview',
-      'Hear back',
+      'Offer',
+    ]);
+  });
+
+  it('moves back up the funnel instead of logging it again', async () => {
+    // Applied, heard back, then moved back to Applied from the pill.
+    const stages = [
+      stage(3, 0, 'applied', 5),
+      stage(3, 1, 'screening', 9),
+      stage(3, 2, 'applied', 10),
+    ];
+    const steps = timelineOf({
+      application: application(3, stages),
+      stages,
+      role: null,
+      cv: cv(3),
+      inboxWatched: false,
+    });
+
+    expect(steps.map((step) => [step.title, step.state])).toEqual([
+      ['CV made', 'done'],
+      ['Applied', 'done'],
+      ['Hear back', 'current'],
+      ['Interview', 'next'],
+    ]);
+    // Dated when you first applied, not when it was moved back.
+    expect(steps[1].label).toBe('5 DEC');
+  });
+
+  it('shows how far a closed application got', () => {
+    const stages = [
+      stage(6, 0, 'applied', 3),
+      stage(6, 1, 'interview', 8),
+      stage(6, 2, 'rejected', 12),
+    ];
+    const steps = timelineOf({
+      application: application(6, stages),
+      stages,
+      role: null,
+      cv: null,
+      inboxWatched: false,
+    });
+
+    expect(steps.map((step) => step.title)).toEqual([
+      'Applied',
+      'Interview',
+      'Not this time',
     ]);
   });
 
@@ -312,6 +358,13 @@ describe('the application dialog', () => {
     opened = [];
     backend.mockClear();
     vi.stubGlobal('career', { request: backend });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
     vi.spyOn(window, 'open').mockImplementation((url) => {
       opened.push(String(url));
       return null;
@@ -480,6 +533,23 @@ describe('the application dialog', () => {
     });
     expect(state.changed).toBe(1);
     expect(host.querySelector('.taste-pill')?.textContent).toBe('Interview');
+  });
+
+  it('walks Kopi back up when the status moves back', async () => {
+    await show(2);
+    const titles = () =>
+      [...host.querySelectorAll('.taste-timeline-title')].map((title) =>
+        title.textContent?.replace('FROM EMAIL', ''),
+      );
+    const kopi = () => host.querySelector('.taste-timeline-kopi');
+    expect(titles()).toContain('Heard back');
+    expect(kopi()?.hasAttribute('data-walking')).toBe(false);
+
+    await click(button(/Change status/));
+    await click(button(/^Applied/));
+
+    expect(titles()).toEqual(['CV made', 'Applied', 'Hear back', 'Interview']);
+    expect(kopi()?.hasAttribute('data-walking')).toBe(true);
   });
 
   it('steps through applications with the arrows and keys', async () => {

@@ -985,8 +985,8 @@ export function Profile({
               ),
           ),
           asksAboutEntries: true,
-          hidden:
-            celebrate || filesOpen || settingsOpen || finding || !!viewing,
+          // The application dialog asks her itself.
+          hidden: celebrate || filesOpen || settingsOpen || finding,
           onLearned: () => void reload(),
         }
       : null,

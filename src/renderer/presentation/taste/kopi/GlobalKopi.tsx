@@ -35,6 +35,8 @@ export type KopiRequest = {
   beside?: boolean;
   /** A window is open over her: she waits out of sight, mid-chat. */
   hidden?: boolean;
+  /** Over the page's own request (a window she talks about). */
+  priority?: number;
   onLearned?: (skill: string) => void;
   onFinished?: () => void;
 };
@@ -73,15 +75,14 @@ export function useKopi(source: string, request: KopiRequest | null) {
 
 /**
  * Who she listens to: whatever follows you everywhere first, then the
- * open page's own.
+ * open page's, highest priority first (a window she's talking about).
  */
 function chosen(requests: Requests, page: KopiPage): KopiRequest | null {
   const all = [...requests.values()];
-  return (
-    all.find((request) => request.everywhere) ??
-    all.find((request) => request.page === page) ??
-    null
-  );
+  const onPage = all
+    .filter((request) => request.page === page)
+    .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  return all.find((request) => request.everywhere) ?? onPage[0] ?? null;
 }
 
 /**

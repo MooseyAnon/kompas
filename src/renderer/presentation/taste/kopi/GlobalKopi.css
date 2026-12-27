@@ -3,7 +3,8 @@
 .taste-kopi-layer {
   position: absolute;
   inset: 0;
-  z-index: 20;
+  /* Over the page's windows: she talks about one (an application). */
+  z-index: 45;
   pointer-events: none;
 }
 

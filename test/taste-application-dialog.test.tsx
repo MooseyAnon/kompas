@@ -150,6 +150,12 @@ describe('what the dialog shows', () => {
     ]);
   });
 
+  it('ticks what you’ve told Kopi since the CV was made', () => {
+    const asks = requirementsOf(role(2), cv(2, ['Motion']), 'Skills: Motion');
+
+    expect(asks.find((ask) => ask.text === 'Motion')?.shown).toBe(true);
+  });
+
   it('stops after ten gaps, since the CV wasn’t checked further', () => {
     const asks = Array.from({ length: 14 }, (_, i) => field(`Skill ${i}`));
     const gaps = asks.slice(0, 10).map((ask) => ask.text);
@@ -271,6 +277,9 @@ describe('the application dialog', () => {
   let notes: Record<string, ApplicationNote[]>;
   let calls: { action: string; payload: Record<string, unknown> }[];
   let opened: string[];
+  let profileSkills: string[];
+  // Holds the next re-score until the test lets it through.
+  let held: { coverage: number; release?: () => void } | null;
 
   const ids = Object.keys(HISTORIES).map((n) => id(Number(n)));
 
@@ -290,6 +299,31 @@ describe('the application dialog', () => {
       if (module === 'cvs' && action === 'list')
         return ok({
           items: Object.keys(HISTORIES).map((n) => cv(+n, ['Motion'])),
+        });
+      if (action === 'skills.list') return ok({ names: profileSkills });
+      if (action === 'opportunities.refreshMatch' && held) {
+        const late = held;
+        held = null;
+        return new Promise((resolve) => {
+          late.release = () =>
+            resolve(
+              ok({
+                item: role(
+                  1,
+                  {},
+                  { match: { status: 'scored', coverage: late.coverage } },
+                ),
+              }),
+            );
+        });
+      }
+      if (action === 'opportunities.refreshMatch')
+        return ok({
+          item: role(
+            Number((payload.opportunityId as string).slice(-3)) - 100,
+            {},
+            { match: { status: 'scored', coverage: 0.9 } },
+          ),
         });
       if (action === 'opportunities.get')
         return ok({
@@ -356,6 +390,8 @@ describe('the application dialog', () => {
     notes = {};
     calls = [];
     opened = [];
+    profileSkills = [];
+    held = null;
     backend.mockClear();
     vi.stubGlobal('career', { request: backend });
     vi.stubGlobal(
@@ -436,11 +472,23 @@ describe('the application dialog', () => {
 
     expect(text).toContain('Company 2 · applied 5 Dec');
     expect(text).toContain('2 of 7');
-    expect(text).toContain('Match80%');
+    // Re-scored on opening, with what the profile shows now.
+    expect(text).toContain('Match90%');
     expect(text).toContain('your CV shows 2 of 3');
     expect(
       host.querySelector('a[href="https://jobs.example.test/2"]'),
     ).not.toBeNull();
+  });
+
+  it('re-scores the match and ticks what your profile now shows', async () => {
+    profileSkills = ['Motion'];
+    await show(1);
+
+    expect(
+      calls.find((c) => c.action === 'opportunities.refreshMatch')?.payload,
+    ).toEqual({ opportunityId: id(102) });
+    expect(host.textContent).toContain('Match90%');
+    expect(host.textContent).toContain('your CV shows 3 of 3');
   });
 
   it('offers only the actions that work today, per status', async () => {
@@ -576,6 +624,24 @@ describe('the application dialog', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     });
     expect(state.closed).toBe(1);
+  });
+
+  it('drops a re-score that comes back after you step on', async () => {
+    const late: { coverage: number; release?: () => void } = { coverage: 0.3 };
+    held = late;
+    await show(0);
+    await click(button('Next application'));
+
+    act(() => late.release?.());
+    await flush();
+
+    // The second role stays on screen: the first isn't put back and
+    // re-scored in its place.
+    const rescored = calls
+      .filter((c) => c.action === 'opportunities.refreshMatch')
+      .map((c) => c.payload.opportunityId);
+    expect(rescored).toEqual([id(101), id(102)]);
+    expect(host.textContent).toContain('Match90%');
   });
 
   it('stops at the last application', async () => {

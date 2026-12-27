@@ -172,6 +172,27 @@ describe('one Kopi above every page', () => {
     expect(layer().hasAttribute('data-hidden')).toBe(false);
   });
 
+  it('asks about an open window’s topic over the page’s own', async () => {
+    const profile: Askers[number] = {
+      source: 'profile',
+      request: { page: 'profile', topic: 'profile', skills: ['Sketching'] },
+    };
+    const dialog: Askers[number] = {
+      source: 'application',
+      request: {
+        page: 'profile',
+        priority: 1,
+        topic: 'application:2',
+        skills: ['Data-informed design'],
+        cvFor: 'Brightpath',
+      },
+    };
+    await show('profile', [profile, dialog]);
+    await wait(4000);
+
+    expect(container.textContent).toContain('Data-informed design');
+  });
+
   it('sends answers to the page that asked', async () => {
     const learned = vi.fn();
     const asking = (n: number, onLearned?: () => void): Askers[number] => ({

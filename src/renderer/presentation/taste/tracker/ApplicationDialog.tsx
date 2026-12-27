@@ -22,12 +22,13 @@ import { RoleCardDialog } from '../discovery/RoleCardDialog';
 import { StageOverlay } from '../Stage';
 import {
   highlightsOf,
-  requirementsOf,
   sentLine,
   timelineOf,
+  type Requirement,
   type StepAction,
 } from './applicationView';
 import { useApplicationNote } from './useApplicationNote';
+import { useLookingFor } from './useLookingFor';
 import { StatusMenu, StatusPill } from './StatusMenu';
 import { statusOf, type TrackerStatus } from './status';
 import { Timeline } from './Timeline';
@@ -141,6 +142,20 @@ export function ApplicationDialog({
 
   const notes = useApplicationNote(detail);
   const origin = origins?.get(id) ?? { role: null, cv: null };
+
+  // The role re-scored with what you've told Kopi: its match and ticks.
+  const asks = useLookingFor({
+    application: detail?.application ?? null,
+    role: origin.role,
+    cv: origin.cv,
+    hidden: Boolean(menu) || seeRole,
+    onRole: (role) =>
+      setOrigins((known) => {
+        const next = new Map(known);
+        next.set(id, { ...origin, role });
+        return next;
+      }),
+  });
 
   const step = (by: number) => {
     const next = index + by;
@@ -265,7 +280,7 @@ export function ApplicationDialog({
       <div className="taste-app-columns">
         <div className="taste-app-left">
           <Highlights detail={detail} origin={origin} />
-          <LookingFor origin={origin} />
+          <LookingFor asks={asks} />
           <YourCv cv={origin.cv} onView={view} onSave={saveCv} />
           <Notes notes={notes} />
         </div>
@@ -459,8 +474,7 @@ function Highlights({
   );
 }
 
-function LookingFor({ origin }: { origin: Origin }) {
-  const asks = requirementsOf(origin.role, origin.cv);
+function LookingFor({ asks }: { asks: Requirement[] }) {
   if (asks.length === 0) return null;
   const shown = asks.filter((ask) => ask.shown).length;
 

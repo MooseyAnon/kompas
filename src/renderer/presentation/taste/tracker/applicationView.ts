@@ -4,6 +4,7 @@ import type {
   StageEvent,
 } from '../../../../shared/contracts/applications';
 import type { OpportunityDetail } from '../../../../shared/contracts/job-discovery';
+import { showsRequirement } from '../../../../shared/contracts';
 import { salaryTag } from '../discovery/roleCard';
 import { statusOf, type TrackerStatus } from './status';
 
@@ -136,18 +137,21 @@ export function highlightsOf(
 }
 
 /**
- * The ad's required then preferred asks, each once. A tailored CV lists
- * the ones it doesn't show; it stops checking after ten gaps, so asks
- * after the tenth gap are left out rather than counted as shown.
+ * The ad's required then preferred asks, each once, ticked when the CV
+ * shows it or you've since told Kopi you have it (`known`: what your CV
+ * and profile say). The CV writer stops checking after ten gaps, so asks
+ * after the tenth are left out rather than counted as shown.
  */
 export function requirementsOf(
   role: OpportunityDetail | null,
   cv: TailoredCv | null,
+  known: string | null = null,
 ): Requirement[] {
   const jd = role?.extraction?.jd;
   if (!jd || !cv) return [];
 
   const gaps = new Set(cv.missing.map((gap) => gap.trim().toLowerCase()));
+  const said = known?.toLowerCase() ?? '';
   const seen = new Set<string>();
   const asks: Requirement[] = [];
   let gapsFound = 0;
@@ -159,9 +163,10 @@ export function requirementsOf(
     if (gapsFound === MAX_GAPS) break;
 
     seen.add(key);
-    const shown = !gaps.has(key);
-    if (!shown) gapsFound += 1;
-    asks.push({ text, shown });
+    const gap = gaps.has(key);
+    if (gap) gapsFound += 1;
+    const toldKopi = Boolean(said) && showsRequirement(said, text);
+    asks.push({ text, shown: !gap || toldKopi });
   }
 
   return asks;

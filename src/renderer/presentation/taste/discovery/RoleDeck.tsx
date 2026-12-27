@@ -13,7 +13,7 @@ import revealPanel from '../assets/reveal-panel.png';
 import { Float } from '../Float';
 import { Stage } from '../Stage';
 import { DeckCorner } from './DeckCorner';
-import { SkillChat } from '../skills/SkillChat';
+import { useKopi } from '../kopi/GlobalKopi';
 import { addToPool } from '../skills/skillTalk';
 import { FullRole } from './FullRole';
 import { RoleCardView } from './RoleCardView';
@@ -302,8 +302,6 @@ export function RoleDeck({
   filedCount,
   cvWriting = false,
   onOpenFolder,
-  quietChat = false,
-  aside,
   onRetry,
   onSkip,
   revealing = false,
@@ -334,10 +332,6 @@ export function RoleDeck({
   /** A tailored CV is being written in the background. */
   cvWriting?: boolean;
   onOpenFolder?: () => void;
-  /** Another chat (about a role just filed) is in progress. */
-  quietChat?: boolean;
-  /** Shown over the stage without pausing swipes (a follow-up chat). */
-  aside?: React.ReactNode;
   onRetry: () => void;
   onSkip: () => void;
   /** Arriving from "Click to reveal": the cover card swipes away first. */
@@ -505,6 +499,18 @@ export function RoleDeck({
     if (missing.length) addToPool(missing);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail]);
+
+  // Kopi asks about this role's gaps. She's above the page, so moving to
+  // another role changes what she asks next, not what she's asking now.
+  useKopi('deck', {
+    page: 'discovery',
+    topic: `role:${current.opportunityId}`,
+    skills: missing,
+    roleTitle: detail?.title ?? null,
+    beside: true,
+    hidden: Boolean(overlay) || fullRole,
+    onLearned: () => onSkillLearned(),
+  });
   const card = detail ? roleCardOf(detail) : null;
 
   useEffect(() => {
@@ -718,16 +724,6 @@ export function RoleDeck({
       {fullRole && detail && (
         <FullRole role={detail} onClose={() => setFullRole(false)} />
       )}
-      {missing.length > 0 && !overlay && !fullRole && !quietChat && (
-        <SkillChat
-          key={`chat-${current.opportunityId}`}
-          skills={missing}
-          roleTitle={detail?.title ?? null}
-          className="taste-chat-beside"
-          onLearned={() => onSkillLearned()}
-        />
-      )}
-      {aside}
       {overlay}
     </Stage>
   );

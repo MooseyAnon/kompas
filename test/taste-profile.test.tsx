@@ -322,6 +322,44 @@ describe('Taste profile page and navigation', () => {
     expect(back().disabled).toBe(true);
   });
 
+  it('opens an application from its stamp, and lifts the one shown', async () => {
+    await act(async () => root.render(<TasteShell />));
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Profile"]')!
+        .click(),
+    );
+    const stamps = () => [
+      ...container.querySelectorAll<HTMLLIElement>('.taste-stamps li'),
+    ];
+    const lifted = () =>
+      stamps().findIndex((stamp) => stamp.hasAttribute('data-active'));
+    expect(lifted()).toBe(-1);
+
+    await act(async () =>
+      stamps()[0].querySelector<HTMLButtonElement>('button')!.click(),
+    );
+    const dialog = () => container.querySelector('[role="dialog"].taste-app');
+    expect(dialog()?.textContent).toContain('1 of 2');
+    expect(lifted()).toBe(0);
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Next application"]')!
+        .click(),
+    );
+    expect(dialog()?.textContent).toContain('2 of 2');
+    expect(lifted()).toBe(1);
+
+    await act(async () =>
+      container
+        .querySelector<HTMLButtonElement>('[aria-label="Close"]')!
+        .click(),
+    );
+    expect(dialog()).toBeNull();
+    expect(lifted()).toBe(-1);
+  });
+
   it('opens settings from the gear on the ID card', async () => {
     await act(async () => root.render(<TasteShell />));
     await act(async () =>

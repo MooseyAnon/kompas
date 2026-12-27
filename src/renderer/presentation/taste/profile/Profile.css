@@ -984,6 +984,24 @@
   border-bottom: 0.6px solid #e3e0d6;
 }
 
+/* The whole stamp opens its application. */
+.taste-stamps-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.taste-stamps-open:hover,
+.taste-stamps-open:focus-visible {
+  outline: 1.5px solid #1a73f5;
+  outline-offset: -1px;
+  border-radius: 3px;
+}
+
 .taste-stamps li:nth-last-child(1) {
   opacity: 0.13;
 }

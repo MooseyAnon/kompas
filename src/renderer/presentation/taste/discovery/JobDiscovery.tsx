@@ -5,7 +5,7 @@ import { RevealScreen } from './RevealScreen';
 import { RoleDeck } from './RoleDeck';
 import { Searching } from './Searching';
 import { SearchWindow } from '../search/SearchWindow';
-import { SkillChat } from '../skills/SkillChat';
+import { useKopi } from '../kopi/GlobalKopi';
 import { TailoredCvsWindow } from './TailoredCvsWindow';
 import { useTailoredCvs } from './useTailoredCvs';
 import { useRoleSearch } from './useRoleSearch';
@@ -92,6 +92,49 @@ export function JobDiscovery({
     setBrowsing(false);
   }, [deck.phase, deck.reload]);
 
+  // What to ask while the CV is written: what the CV writer found missing
+  // for this role (required before preferred), then what the match
+  // flagged, then thin jobs and projects, back to back and only a few.
+  const followUpSkills = followUp
+    ? [
+        ...new Set([
+          ...(cvs.items.find(
+            (item) => item.opportunityId === followUp.opportunityId,
+          )?.missing ?? []),
+          ...followUp.missing,
+        ]),
+      ]
+    : [];
+  // These follow you to other pages until she's done: the CV is being
+  // written either way.
+  useKopi(
+    'followUp',
+    followUp
+      ? {
+          page: 'discovery',
+          everywhere: true,
+          topic: `cv:${followUp.opportunityId}`,
+          skills: followUpSkills,
+          roleTitle: followUp.title,
+          cvFor: followUp.company ?? followUp.title,
+          beside: true,
+          eager: true,
+          limit: FOLLOW_UP_QUESTIONS,
+          asksAboutEntries: true,
+          hidden: finding || folderOpen,
+          onLearned: () => {
+            const { opportunityId } = followUp;
+            learnedFor.current = opportunityId;
+            void deck.refreshMatch(opportunityId).catch(() => undefined);
+          },
+          onFinished: () => {
+            rewriteCv();
+            setFollowUp(null);
+          },
+        }
+      : null,
+  );
+
   // A search can run behind the cards: only show it when there's nothing
   // to swipe yet.
   const nothingToSwipe = deck.phase === 'done' || deck.phase === 'loading';
@@ -163,38 +206,6 @@ export function JobDiscovery({
   ) : null;
   const overlay = finder ?? folder;
 
-  // What to ask while the CV is written: what the CV writer found missing
-  // for this role (required before preferred), then what the match
-  // flagged, then thin jobs and projects, back to back and only a few.
-  const followUpSkills = followUp
-    ? [
-        ...new Set([
-          ...(cvs.items.find(
-            (item) => item.opportunityId === followUp.opportunityId,
-          )?.missing ?? []),
-          ...followUp.missing,
-        ]),
-      ]
-    : [];
-  const followUpChat = followUp ? (
-    <SkillChat
-      key={followUp.opportunityId}
-      skills={followUpSkills}
-      roleTitle={followUp.title}
-      cvFor={followUp.company ?? followUp.title}
-      className="taste-chat-beside"
-      eager
-      limit={FOLLOW_UP_QUESTIONS}
-      asksAboutEntries
-      onLearned={() => {
-        const { opportunityId } = followUp;
-        learnedFor.current = opportunityId;
-        void deck.refreshMatch(opportunityId).catch(() => undefined);
-      }}
-      onFinished={rewriteCv}
-    />
-  ) : null;
-
   const generateCv = () => {
     const role = deck.current;
     const match = deck.detail?.match ?? null;
@@ -221,7 +232,7 @@ export function JobDiscovery({
         onDone={() => onDoneForDay?.()}
         onOpenSearch={() => setFinding(true)}
         onOpenFolder={() => setFolderOpen(true)}
-        overlay={overlay ?? followUpChat}
+        overlay={overlay}
         doneCount={swiped.current}
         filedCount={cvs.items.length}
         cvWriting={cvs.writing}
@@ -263,8 +274,6 @@ export function JobDiscovery({
       filedCount={cvs.items.length}
       cvWriting={cvs.writing}
       onOpenFolder={() => setFolderOpen(true)}
-      quietChat={Boolean(followUp)}
-      aside={followUpChat}
       onOpenSearch={() => setFinding(true)}
       overlay={overlay}
       revealing={revealing && deck.position === 0}

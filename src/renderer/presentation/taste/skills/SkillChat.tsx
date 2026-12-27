@@ -174,6 +174,7 @@ const busyElsewhere = (step: Step, skill: string) =>
  * voice or typing). What you say goes into your profile.
  */
 export function SkillChat({
+  topic,
   skills,
   roleTitle = null,
   cvFor = null,
@@ -184,6 +185,12 @@ export function SkillChat({
   onFinished,
   className,
 }: {
+  /**
+   * What she's asking about ("the role on screen", "the CV just made").
+   * A new topic starts a fresh `limit`, and brings her back early from a
+   * rest, but never cuts short the question she's on.
+   */
+  topic?: string;
   /** Missing skills, most important first. */
   skills: string[];
   /** The role they're on, so the questions fit it. */
@@ -315,6 +322,23 @@ export function SkillChat({
       (skill) => !saving.current.has(skill),
     );
   const atLimit = () => limit !== undefined && asked.current >= limit;
+
+  // A new topic: count afresh, and come back soon if she was only resting
+  // (not if they closed her: that rest stands).
+  const topicRef = useRef(topic);
+  useEffect(() => {
+    if (topicRef.current === topic) return;
+    topicRef.current = topic;
+    asked.current = 0;
+    finishing.current = false;
+
+    const resting =
+      step.kind === 'gone' ||
+      (step.kind === 'later' && step.wait === undefined);
+    if (resting && !leaving) setStep({ kind: 'waiting' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topic]);
+
   // Is there another question after the one just answered?
   const more = (answered: string) =>
     !atLimit() &&

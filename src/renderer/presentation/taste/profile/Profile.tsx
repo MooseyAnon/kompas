@@ -26,11 +26,12 @@ import React, {
 } from 'react';
 import { Stage } from '../Stage';
 import { Celebration } from './Celebration';
-import { SkillChat } from '../skills/SkillChat';
+import { useKopi } from '../kopi/GlobalKopi';
 import { pool } from '../skills/skillTalk';
 import { FilesWindow } from './FilesWindow';
 import { SettingsWindow } from '../settings/SettingsWindow';
 import { SearchWindow } from '../search/SearchWindow';
+import { ApplicationDialog } from '../tracker/ApplicationDialog';
 import box from './assets/box.png';
 import coral from './assets/coral.png';
 import dots from './assets/dots.png';
@@ -690,10 +691,29 @@ function Targets({
 }
 
 /** Application history, newest first, on a stamp-edged slip. */
-function StampLog({ data, now }: { data: ProfileData; now: Date }) {
+function StampLog({
+  data,
+  now,
+  active,
+  onOpen,
+}: {
+  data: ProfileData;
+  now: Date;
+  /** The application open in the dialog: its stamp lifts. */
+  active: string | null;
+  onOpen: (index: number) => void;
+}) {
   const [start, setStart] = useState(0);
   const items = data.applications;
   const shown = items.slice(start, start + STAMP_ROWS);
+
+  // Stepping through applications in the dialog keeps its stamp in view.
+  const activeIndex = items.findIndex((item) => item.id === active);
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    if (activeIndex >= start && activeIndex < start + STAMP_ROWS) return;
+    setStart(Math.floor(activeIndex / STAMP_ROWS) * STAMP_ROWS);
+  }, [activeIndex, start]);
 
   return (
     <section className="taste-stamps" aria-label="Application history">
@@ -706,7 +726,17 @@ function StampLog({ data, now }: { data: ProfileData; now: Date }) {
       ) : (
         <ol>
           {shown.map((item, index) => (
-            <li key={item.id} data-first={start + index === 0 || undefined}>
+            <li
+              key={item.id}
+              data-first={start + index === 0 || undefined}
+              data-active={item.id === active || undefined}
+            >
+              <button
+                type="button"
+                className="taste-stamps-open"
+                aria-label={`Open ${item.roleTitle} at ${item.companyName}`}
+                onClick={() => onOpen(start + index)}
+              />
               <span
                 className="taste-stamps-badge"
                 style={{ background: colourFor(item.companyName) }}
@@ -922,6 +952,12 @@ export function Profile({
   const [filesOpen, setFilesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [finding, setFinding] = useState(false);
+  // The applications as history listed them when one was opened, so one
+  // moved back to Ready stays in reach of the arrows.
+  const [viewing, setViewing] = useState<{
+    ids: string[];
+    index: number;
+  } | null>(null);
 
   // Keep "12 MIN AGO" honest while the page stays open.
   useEffect(() => {
@@ -934,12 +970,34 @@ export function Profile({
     [data, now],
   );
 
+  // Kopi asks about skills you might have, then jobs and projects your CV
+  // says little about; she waits while a window is open.
+  useKopi(
+    'profile',
+    data && !failed
+      ? {
+          page: 'profile',
+          topic: 'profile',
+          skills: pool().filter(
+            (skill) =>
+              !data.skills.some(
+                (mine) => mine.toLowerCase() === skill.toLowerCase(),
+              ),
+          ),
+          asksAboutEntries: true,
+          hidden:
+            celebrate || filesOpen || settingsOpen || finding || !!viewing,
+          onLearned: () => void reload(),
+        }
+      : null,
+  );
+
   return (
     <Stage
       label="Profile"
       docked={
         // The skills sit above the page: out of the way of an open window.
-        data && !failed && !filesOpen && !settingsOpen ? (
+        data && !failed && !filesOpen && !settingsOpen && !viewing ? (
           <div className="taste-skills-dock">
             <Skills skills={data.skills} onChanged={reload} />
           </div>
@@ -971,18 +1029,25 @@ export function Profile({
             onAdded={reload}
             onSettings={() => setFinding(true)}
           />
-          <StampLog data={data} now={now} />
+          <StampLog
+            data={data}
+            now={now}
+            active={viewing ? viewing.ids[viewing.index] : null}
+            onOpen={(index) =>
+              setViewing({
+                ids: data.applications.map((item) => item.id),
+                index,
+              })
+            }
+          />
           <Files count={data.fileCount} onOpen={() => setFilesOpen(true)} />
-          {!celebrate && !filesOpen && !settingsOpen && !finding && (
-            <SkillChat
-              skills={pool().filter(
-                (skill) =>
-                  !data.skills.some(
-                    (mine) => mine.toLowerCase() === skill.toLowerCase(),
-                  ),
-              )}
-              asksAboutEntries
-              onLearned={() => void reload()}
+          {viewing && (
+            <ApplicationDialog
+              ids={viewing.ids}
+              index={viewing.index}
+              onIndex={(index) => setViewing({ ...viewing, index })}
+              onClose={() => setViewing(null)}
+              onChanged={() => void reload()}
             />
           )}
           {celebrate && <Celebration onDone={() => onCelebrated?.()} />}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { JobDiscovery } from './discovery/JobDiscovery';
+import { KopiProvider } from './kopi/GlobalKopi';
 import { TasteNav } from './nav/TasteNav';
 import { Profile } from './profile/Profile';
 import { Finale } from './onboarding/Finale';
@@ -50,29 +51,31 @@ export function TasteShell({
     >
       <WindowDrag />
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
-      <div className="taste-page" hidden={page !== 'discovery'}>
-        <JobDiscovery
-          tutorial={opening === 'dawn'}
-          onDoneForDay={() => {
-            setCelebrating(true);
-            open('profile');
-          }}
-        />
-      </div>
-      {page === 'profile' && (
-        <div className="taste-page">
-          <Profile
-            celebrate={celebrating}
-            onCelebrated={() => setCelebrating(false)}
+      <KopiProvider page={page} away={welcome}>
+        <div className="taste-page" hidden={page !== 'discovery'}>
+          <JobDiscovery
+            tutorial={opening === 'dawn'}
+            onDoneForDay={() => {
+              setCelebrating(true);
+              open('profile');
+            }}
           />
         </div>
-      )}
-      <TasteNav
-        page={page}
-        onBack={pages.length > 1 ? back : null}
-        onHome={() => setPages(['discovery'])}
-        onProfile={() => open('profile')}
-      />
+        {page === 'profile' && (
+          <div className="taste-page">
+            <Profile
+              celebrate={celebrating}
+              onCelebrated={() => setCelebrating(false)}
+            />
+          </div>
+        )}
+        <TasteNav
+          page={page}
+          onBack={pages.length > 1 ? back : null}
+          onHome={() => setPages(['discovery'])}
+          onProfile={() => open('profile')}
+        />
+      </KopiProvider>
       {welcome && (
         <div className="taste-welcome">
           <Sky area="onboarding" />

@@ -1,0 +1,17 @@
+/* The one Kopi, above every Taste page at stage scale. The layer lets
+   clicks through; only she and her bubble take them. */
+.taste-kopi-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.taste-kopi-layer .taste-chat {
+  pointer-events: auto;
+}
+
+/* A window is open over the page: she waits, mid-chat, out of sight. */
+.taste-kopi-layer[data-hidden] {
+  visibility: hidden;
+}

@@ -8,6 +8,7 @@ import React, {
 } from 'react';
 import { SkillChat } from '../skills/SkillChat';
 import { Stage } from '../Stage';
+import { rescoreApplications } from '../tracker/rescoreApplications';
 import './GlobalKopi.css';
 
 /** The Taste pages Kopi can be on. */
@@ -155,7 +156,11 @@ export function KopiProvider({
               limit={shown.limit}
               asksAboutEntries={shown.asksAboutEntries}
               className={shown.beside ? 'taste-chat-beside' : undefined}
-              onLearned={(skill) => asker()?.onLearned?.(skill)}
+              onLearned={(skill) => {
+                asker()?.onLearned?.(skill);
+                // What she learned counts for every role you've applied to.
+                void rescoreApplications();
+              }}
               onFinished={() => asker()?.onFinished?.()}
             />
           </Stage>

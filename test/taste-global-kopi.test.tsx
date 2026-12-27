@@ -57,7 +57,15 @@ const role = (n: number, skills: string[]): Askers[number] => ({
   request: { page: 'discovery', topic: `role:${n}`, skills, beside: true },
 });
 
+type Call = {
+  module: string;
+  action: string;
+  payload: Record<string, unknown>;
+};
+let calls: Call[];
+
 beforeEach(() => {
+  calls = [];
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,8 +79,22 @@ beforeEach(() => {
   );
   const ok = (data: unknown) => ({ ok: true, data });
   vi.stubGlobal('career', {
-    request: vi.fn(async ({ action }: { action: string }) => {
+    request: vi.fn(async ({ module, action, payload }: Call) => {
+      calls.push({ module, action, payload });
       if (action === 'skills.list') return ok({ names: [] });
+      // Two roles with CVs: one applied for, one only saved.
+      if (module === 'cvs' && action === 'list')
+        return ok({
+          items: [{ opportunityId: 'applied' }, { opportunityId: 'saved' }],
+        });
+      if (action === 'opportunities.get')
+        return ok({
+          item: {
+            opportunityId: payload.opportunityId,
+            applicationId: payload.opportunityId === 'applied' ? 'a1' : null,
+          },
+        });
+      if (action === 'opportunities.refreshMatch') return ok({ item: {} });
       if (action === 'experiences.list') return ok({ items: [] });
       if (action === 'experiences.create') return ok({ item: {} });
       return {
@@ -209,5 +231,23 @@ describe('one Kopi above every page', () => {
     expect(learned).toHaveBeenCalledWith(
       '5+ years of product design experience',
     );
+  });
+
+  it('re-scores the roles you’ve applied to after an answer', async () => {
+    await show('discovery', [
+      role(1, ['5+ years of product design experience']),
+    ]);
+    await wait(4000);
+    expect(calls.some((c) => c.action === 'opportunities.refreshMatch')).toBe(
+      false,
+    );
+
+    await act(async () => button('Yes').click());
+    await act(async () => {});
+
+    const rescored = calls
+      .filter((c) => c.action === 'opportunities.refreshMatch')
+      .map((c) => c.payload.opportunityId);
+    expect(rescored).toEqual(['applied']);
   });
 });

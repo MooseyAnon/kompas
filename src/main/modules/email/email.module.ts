@@ -17,7 +17,7 @@ import {
   emailLocalKeyConsentSchema,
   emailSettingsInfoSchema,
   emailSetupOperationSchema,
-  gmailConnectSchema,
+  settingsConnectSchema,
   type EmailSettingsInfo,
 } from '../../../shared/contracts/email-settings';
 import type { ErrorCode } from '../../../shared/contracts/errors';
@@ -62,7 +62,7 @@ function setupCommands(runtime: Pick<EmailRuntime, 'ready'>) {
 
   return {
     'accounts.connect': defineCommand({
-      input: gmailConnectSchema,
+      input: settingsConnectSchema,
       output: emailAccountSchema,
       handle: ({ operationId, ...input }) =>
         mapErrors(async () => {

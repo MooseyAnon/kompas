@@ -14,6 +14,7 @@ import {
 import {
   emailSettingsInfoSchema,
   GMAIL_CONNECTOR_ID,
+  OUTLOOK_CONNECTOR_ID,
   type EmailSettingsInfo,
 } from '../../../../shared/contracts/email-settings';
 import { ApiError, request } from '../../../api';
@@ -55,6 +56,12 @@ export const emailApi = {
     emailRequest('accounts.connect', emailAccountSchema, {
       connectorId: GMAIL_CONNECTOR_ID,
       setup,
+      operationId,
+    }),
+  connectOutlook: (operationId: string) =>
+    emailRequest('accounts.connect', emailAccountSchema, {
+      connectorId: OUTLOOK_CONNECTOR_ID,
+      setup: {},
       operationId,
     }),
   cancelConnect: (operationId: string) =>

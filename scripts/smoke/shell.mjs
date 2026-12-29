@@ -121,6 +121,7 @@ export async function settingsSmoke(harness) {
 
       await page.getByTestId('settings-nav-email').click();
       await visible(page.getByRole('heading', { name: 'Email integrations' }));
+      await visible(page.getByRole('heading', { name: 'Outlook' }));
       await visible(page.getByText('No email accounts configured.'));
       const unlock = page.getByRole('button', { name: 'Unlock email storage' });
       await visible(unlock);
@@ -137,6 +138,7 @@ export async function settingsSmoke(harness) {
       await page.getByTestId('storage-open-reset').click();
       const dialog = page.getByRole('dialog');
       await visible(dialog);
+      await contains(dialog, 'Outlook sign-in tokens and Gmail app passwords');
       assert.equal(
         await dialog
           .getByRole('button', { name: 'Delete and restart', exact: true })

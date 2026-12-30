@@ -149,6 +149,7 @@ interface CvEditorProps {
   initialSnapshot: CvSnapshot;
   templates: CvTemplateMetadata[];
   asCopy?: boolean;
+  backLabel?: string;
   onClose: () => void;
   onSaved: (document: Document) => void;
 }
@@ -158,6 +159,7 @@ export function CvEditor({
   initialSnapshot,
   templates,
   asCopy,
+  backLabel = 'Back to Documents',
   onClose,
   onSaved,
 }: CvEditorProps): React.JSX.Element {
@@ -262,7 +264,7 @@ export function CvEditor({
           disabled={saving || discard}
           onClick={dismiss}
         >
-          Back to Documents
+          {backLabel}
         </Button>
       </header>
       {discard && (

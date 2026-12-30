@@ -396,9 +396,19 @@
 .jobs-review-jd-sections h4 {
   font: 800 0.9rem var(--font-family-display);
 }
-.jobs-review-jd p,
-.jobs-review-jd li {
+.jobs-review-jd > p,
+.jobs-review-jd > details p,
+.jobs-review-jd-sections li {
   font-size: 0.75rem;
+}
+
+.jobs-tailoring {
+  margin-block: 12px;
+}
+
+.jobs-tailoring [role='status'] svg {
+  vertical-align: middle;
+  color: var(--text-muted);
 }
 
 /* Assessment */

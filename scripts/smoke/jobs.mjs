@@ -11,7 +11,7 @@ import {
 } from './harness.mjs';
 import { discoveryConfig } from './fixtures.mjs';
 
-const FIXTURE_ENV = {
+export const JOBS_FIXTURE_ENV = {
   CW_DISCOVERY_FIXTURE: '1',
   CW_DISCOVERY_FIXTURE_JOBS: '1',
 };
@@ -183,7 +183,8 @@ async function retryExtractionAndRefreshMatches(page, id) {
   await contains(candidate, 'Matched · 0%');
 }
 
-async function saveSearch(page) {
+/** @returns {Promise<string>} */
+export async function saveSearch(page) {
   await openDestination(page, 'jobs');
   await page.getByTestId('jobs-new').click();
   const editor = page.getByTestId('jobs-editor');
@@ -240,7 +241,8 @@ async function saveSearch(page) {
   return (await call(page, 'jobDiscovery', 'runs.list')).items[0].id;
 }
 
-async function checkCandidateResults(page, id) {
+/** @returns {Promise<string>} */
+export async function checkCandidateResults(page, id) {
   const state = await waitForRun(
     page,
     id,
@@ -281,7 +283,8 @@ async function checkCandidateResults(page, id) {
   return verified.opportunityId;
 }
 
-async function reviewAndSave(page, opportunityId) {
+/** @returns {Promise<void>} */
+export async function reviewAndSave(page, opportunityId) {
   const { item } = await call(page, 'jobDiscovery', 'opportunities.get', {
     opportunityId,
   });
@@ -345,7 +348,7 @@ async function applyOpportunity(page, opportunityId) {
 }
 
 export async function jobsSmoke(harness, apply = false) {
-  let session = await harness.launch({ env: FIXTURE_ENV });
+  let session = await harness.launch({ env: JOBS_FIXTURE_ENV });
   let runId;
   let opportunityId;
   let applicationId;
@@ -375,7 +378,7 @@ export async function jobsSmoke(harness, apply = false) {
     async () => {
       const { profile } = session;
       await harness.stop(session);
-      session = await harness.launch({ profile, env: FIXTURE_ENV });
+      session = await harness.launch({ profile, env: JOBS_FIXTURE_ENV });
       const durable = await readRun(session.page, runId);
       assert.equal(durable.status, 'partial');
       assert.equal(durable.counts.jdReady, 1);

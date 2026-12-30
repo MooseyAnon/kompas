@@ -11,7 +11,8 @@ import {
 } from './harness.mjs';
 import { writePdf } from './fixtures.mjs';
 
-async function assertPdf(filename, expected) {
+/** @returns {Promise<string>} */
+export async function assertPdf(filename, expected) {
   const bytes = await fs.readFile(filename);
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const task = getDocument({ data: Uint8Array.from(bytes), verbosity: 0 });

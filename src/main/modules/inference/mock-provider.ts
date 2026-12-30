@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type {
   InferenceError,
   JsonValue,
@@ -378,6 +379,62 @@ function cvOutput(
   );
 }
 
+const tailoringStory = z.object({ id: z.string(), title: z.string() });
+const tailoringFixtureInput = z.object({
+  stories: z.array(tailoringStory).optional(),
+  jd: z.object({ requiredSkills: z.array(z.string()) }),
+  selectedStories: z.array(z.object({ story: tailoringStory })).optional(),
+});
+
+/** Drive both tailoring passes for the synthetic packaged smoke candidate. */
+function tailoringOutput(
+  messages: ProviderMessages,
+  selecting: boolean,
+): JsonValue {
+  let payload: unknown;
+  try {
+    payload = JSON.parse(lastUserContent(messages));
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+
+  const input = tailoringFixtureInput.safeParse(payload);
+  const data = input.success ? input.data : undefined;
+  if (selecting) {
+    const story = data?.stories?.find(
+      ({ title }): boolean => title === 'Stock-count tests',
+    );
+    if (!story || !data?.jd.requiredSkills.includes('TypeScript')) {
+      return { selectedStories: [] };
+    }
+
+    return {
+      selectedStories: [
+        {
+          storyId: story.id,
+          match: 'transferable',
+          reason: 'Used TypeScript to test an internal tool.',
+          matchedCompetencies: ['TypeScript'],
+        },
+      ],
+    };
+  }
+
+  const story = data?.selectedStories?.find(
+    ({ story }): boolean => story.title === 'Stock-count tests',
+  )?.story;
+  if (!story) return { bullets: [] };
+
+  return {
+    bullets: [
+      {
+        text: 'Wrote TypeScript tests that caught two stock-count errors.',
+        refs: [{ kind: 'story', value: story.id }],
+      },
+    ],
+  };
+}
+
 // --- streaming helpers ------------------------------------------------------
 
 function chunk(text: string, size: number): string[] {
@@ -740,6 +797,14 @@ export class MockProvider implements WorkerProvider {
     }
 
     if (req.modelId === MOCK_MODELS.cv && schemaProps !== null) {
+      const selecting = Object.hasOwn(schemaProps, 'selectedStories');
+      if (selecting || Object.hasOwn(schemaProps, 'bullets')) {
+        return completeImmediately(
+          tailoringOutput(req.messages, selecting),
+          controls,
+        );
+      }
+
       return completeImmediately(cvOutput(req.messages, schemaProps), controls);
     }
 

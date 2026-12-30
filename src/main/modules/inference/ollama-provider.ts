@@ -111,6 +111,7 @@ const MAX_METADATA_CHARS = 32;
 const showModelSchema = z.object({
   model_info: z.record(z.string(), z.unknown()),
   parameters: z.string().optional(),
+  capabilities: z.array(z.string()).optional(),
 });
 
 function positiveInteger(value: unknown): number | null {
@@ -262,6 +263,9 @@ export class OllamaProvider implements WorkerProvider {
         ? positiveInteger(Number(configured[1]))
         : null,
       supportsContextOverride: true,
+      ...(parsed.data.capabilities && {
+        supportsThinking: parsed.data.capabilities.includes('thinking'),
+      }),
     };
   }
 

@@ -132,6 +132,7 @@ export const modelDetailsSchema = z.object({
   maxContextTokens: z.number().int().positive().nullable(),
   configuredContextTokens: z.number().int().positive().nullable(),
   supportsContextOverride: z.boolean(),
+  supportsThinking: z.boolean().optional(),
 });
 export type ModelDetails = z.infer<typeof modelDetailsSchema>;
 

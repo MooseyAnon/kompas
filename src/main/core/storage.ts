@@ -5,11 +5,15 @@ import type { SqliteDatabase } from './db/connection';
 import { FileStore } from './files/file-store';
 import { resolveStorageLayout, type StorageLayout } from './paths';
 import { DiscoveryRunsRepository } from '../modules/job-discovery/runs.repository';
+import { DocumentsRepository } from '../modules/documents/documents.repository';
+import { GeneratedCvFiles } from '../modules/documents/generated-cv-files';
 
 export interface Storage {
   db: SqliteDatabase;
 
   fileStore: FileStore;
+
+  generatedFileStore: FileStore;
 
   audioFileStore: FileStore;
 
@@ -59,30 +63,39 @@ export function openStorage(dataDir: string): Storage {
   const { db, migration } = openDatabase(layout.databaseFile);
 
   try {
+    const fileStore = openFileStore(
+      layout.documentsOriginalsDir,
+      layout.documentsTmpDir,
+    );
+    const audioFileStore = openFileStore(
+      layout.audioOriginalsDir,
+      layout.audioTmpDir,
+    );
+    const generatedFileStore = new FileStore(
+      layout.documentsDir,
+      layout.documentsTmpDir,
+    );
+
     new DiscoveryRunsRepository(db).reconcile(new Date().toISOString());
+    new GeneratedCvFiles(
+      generatedFileStore,
+      new DocumentsRepository(db),
+    ).reconcile();
+
+    return {
+      db,
+      fileStore,
+      generatedFileStore,
+      audioFileStore,
+      audioStagingDir: layout.audioStagingDir,
+      layout,
+      migration,
+      close(): void {
+        db.close();
+      },
+    };
   } catch (error) {
     db.close();
     throw error;
   }
-
-  const fileStore = openFileStore(
-    layout.documentsOriginalsDir,
-    layout.documentsTmpDir,
-  );
-  const audioFileStore = openFileStore(
-    layout.audioOriginalsDir,
-    layout.audioTmpDir,
-  );
-
-  return {
-    db,
-    fileStore,
-    audioFileStore,
-    audioStagingDir: layout.audioStagingDir,
-    layout,
-    migration,
-    close() {
-      db.close();
-    },
-  };
 }

@@ -1,3 +1,4 @@
+import type { CvSnapshot, CvTemplateMetadata } from '../shared/contracts/cv';
 import type {
   JobDiscoveryConfigurationV1,
   SavedSearch,
@@ -44,6 +45,9 @@ import type {
   Experience,
   ExperiencePatch,
   ExperiencesCreateInput,
+  StoriesList,
+  StoryFields,
+  StorySource,
   HardwareProfile,
   InferenceDiagnosticsListOutput,
   InferenceOperationSummary,
@@ -810,6 +814,36 @@ export async function deleteExperience(id: string): Promise<void> {
   await identity<{ deleted: true }>('experiences.delete', { id });
 }
 
+export function listStories(sourceDocumentId?: string): Promise<StoriesList> {
+  return identity('stories.list', { sourceDocumentId });
+}
+
+export async function createStory(
+  experienceId: string,
+  fields: StoryFields,
+): Promise<void> {
+  await identity('stories.create', { experienceId, fields });
+}
+
+export async function updateStory(
+  id: string,
+  fields: StoryFields,
+): Promise<void> {
+  await identity('stories.update', { id, fields });
+}
+
+export async function confirmStory(id: string): Promise<void> {
+  await identity('stories.confirm', { id });
+}
+
+export async function deleteStory(id: string): Promise<void> {
+  await identity('stories.delete', { id });
+}
+
+export async function retryStoryExtraction(source: StorySource): Promise<void> {
+  await identity('stories.retry', source);
+}
+
 // --- documents --------------------------------------------------------------
 
 function documents<T>(action: string, payload: unknown): Promise<T> {
@@ -838,6 +872,34 @@ export async function openDocument(id: string): Promise<void> {
 
 export async function removeDocument(id: string): Promise<void> {
   await documents<{ removed: true }>('remove', { id });
+}
+
+export function listGeneratedCvIds(): Promise<string[]> {
+  return documents('cv.generatedIds', {});
+}
+
+export function buildBaselineCv(): Promise<CvSnapshot> {
+  return documents('cv.baseline', {});
+}
+
+export function listCvTemplates(): Promise<CvTemplateMetadata[]> {
+  return documents('cv.templates', {});
+}
+
+export function previewCv(snapshot: CvSnapshot): Promise<{ html: string }> {
+  return documents('cv.preview', snapshot);
+}
+
+export function saveGeneratedCv(snapshot: CvSnapshot): Promise<Document> {
+  return documents('cv.save', snapshot);
+}
+
+export function loadGeneratedCv(id: string): Promise<CvSnapshot> {
+  return documents('cv.load', { id });
+}
+
+export function exportGeneratedCv(id: string): Promise<{ cancelled: boolean }> {
+  return documents('cv.export', { id });
 }
 
 function cvImports<T>(action: string, payload: unknown): Promise<T> {

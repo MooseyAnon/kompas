@@ -288,7 +288,6 @@ export function ExperienceEditor({
         <label>
           Description
           <textarea
-            maxLength={10000}
             value={value.description}
             onChange={(e) =>
               setValue({ ...value, description: e.target.value })

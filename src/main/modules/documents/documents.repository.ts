@@ -42,6 +42,11 @@ type PublicDocumentRow = Omit<DocumentRow, 'profile_id' | 'relative_path'>;
 export class DocumentsRepository {
   constructor(private readonly db: SqliteDatabase) {}
 
+  /** Fence generated-file publication against startup orphan reconciliation. */
+  withWriteLock<T>(work: () => T): T {
+    return this.db.transaction(work).immediate();
+  }
+
   /** Number of managed documents recorded (used by diagnostics/internal checks). */
   count(): number {
     const row = this.db
@@ -76,6 +81,17 @@ export class DocumentsRepository {
       .all() as PublicDocumentRow[];
 
     return rows.map(rowToPublicDocument);
+  }
+
+  listCvIdsInDirectory(profileId: string, directory: string): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM documents
+       WHERE profile_id = ? AND category = 'cv' AND relative_path GLOB ?`,
+      )
+      .all(profileId, `${directory}/*`) as { id: string }[];
+
+    return rows.map(({ id }): string => id);
   }
 
   /** Internal lookup used to resolve, open or remove the managed file. */

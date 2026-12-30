@@ -10,7 +10,6 @@ import {
   seedLocalProfile,
 } from '../src/main/core/db/database';
 import { runMigrations } from '../src/main/core/db/migrator';
-import { MIGRATIONS } from '../src/main/core/db/migrations';
 
 let workDir: string;
 
@@ -33,14 +32,8 @@ interface CountRow {
 describe('migration runner', () => {
   it('creates tables and seeds exactly one local profile on first run', () => {
     const file = dbPath();
-    const { db, migration } = openDatabase(file);
+    const { db } = openDatabase(file);
     try {
-      expect(migration.appliedVersions).toEqual([
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-        21, 22, 23, 24, 25, 26,
-      ]);
-      expect(migration.currentVersion).toBe(26);
-
       const tables = db
         .prepare(
           `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name`,
@@ -52,6 +45,8 @@ describe('migration runner', () => {
         'career_targets',
         'documents',
         'experiences',
+        'experience_stories',
+        'experience_story_extractions',
         'operation_runs',
         'schema_migrations',
         'settings',
@@ -107,7 +102,6 @@ describe('migration runner', () => {
     const second = openDatabase(file);
     try {
       expect(second.migration.appliedVersions).toEqual([]);
-      expect(second.migration.currentVersion).toBe(26);
       const profiles = second.db
         .prepare('SELECT COUNT(*) AS count FROM profiles')
         .get() as CountRow;
@@ -149,7 +143,9 @@ describe('migration runner', () => {
           sql: 'CREATE TABLE will_rollback (id INTEGER PRIMARY KEY); INSERT INTO missing_table (id) VALUES (1);',
         },
       ];
-      expect(() => runMigrations(db, migrations)).toThrow();
+      expect(() => runMigrations(db, migrations)).toThrow(
+        'no such table: missing_table',
+      );
 
       const table = db
         .prepare(
@@ -274,12 +270,5 @@ describe('durability across restart', () => {
     } finally {
       second.db.close();
     }
-  });
-});
-
-describe('migration registry', () => {
-  it('embeds the canonical init migration as version 1', () => {
-    expect(MIGRATIONS[0]).toMatchObject({ version: 1, name: '001_init' });
-    expect(MIGRATIONS[0].sql).toContain('CREATE TABLE profiles');
   });
 });

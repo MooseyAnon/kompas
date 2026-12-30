@@ -12,6 +12,7 @@ import type {
   ExperiencesCreateInput,
   Profile,
   ProfilePatch,
+  StorySource,
   Target,
   TargetPatch,
   TargetsCreateInput,
@@ -23,6 +24,7 @@ import type {
   ProfileChanges,
   TargetChanges,
 } from './identity.repository';
+import type { StoriesService } from './stories.service';
 
 /** Minimal view of a CV import that `applyImport` needs from its owner. */
 interface ImportSource {
@@ -51,6 +53,7 @@ export class IdentityService {
   constructor(
     private readonly repository: IdentityRepository,
     private readonly getImport?: ImportLookup,
+    private readonly stories?: StoriesService,
   ) {}
 
   /**
@@ -59,7 +62,8 @@ export class IdentityService {
    * idempotent per import id (see `IdentityRepository.applyImport`).
    */
   applyImport(input: ApplyImportInput): ApplyImportOutput {
-    return this.repository.applyImport(input, () => {
+    const pending: StorySource[] = [];
+    const output = this.repository.applyImport(input, () => {
       const source = this.requireApplicableImport(input.importId);
       const parsed = applyImportInputSchema.parse(input);
       const existing = this.listExperiences();
@@ -80,8 +84,22 @@ export class IdentityService {
         });
       }
 
+      if (source.documentId) {
+        this.registerStoryExtractions(
+          source.documentId,
+          parsed,
+          experiences,
+          pending,
+        );
+      }
+
       return { profile, experiences };
     });
+
+    // Marker registration shares the receipt transaction; inference never does.
+    for (const source of pending) this.stories?.start(source);
+
+    return output;
   }
 
   getProfile(): Profile {
@@ -248,6 +266,21 @@ export class IdentityService {
   }
 
   // --- internals ------------------------------------------------------------
+
+  private registerStoryExtractions(
+    sourceDocumentId: string,
+    input: ParsedApplyImport,
+    experiences: Experience[],
+    pending: StorySource[],
+  ): void {
+    if (!this.stories) return;
+
+    for (const [index, experience] of experiences.entries()) {
+      if (input.experiences[index].decision === 'keep') continue;
+      const source = { experienceId: experience.id, sourceDocumentId };
+      if (this.stories.repository.register(source)) pending.push(source);
+    }
+  }
 
   private requireApplicableImport(importId: string): ImportSource {
     const source = this.getImport?.(importId);

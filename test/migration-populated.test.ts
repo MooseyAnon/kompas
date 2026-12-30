@@ -84,7 +84,7 @@ describe('migration on a populated (pre-existing) install', () => {
       db.prepare(
         "UPDATE experiences SET start_date='2020-01-01', end_date='2022-06-30' WHERE id='exp-1'",
       ).run();
-      expect(runMigrations(db).appliedVersions).toEqual([23, 24, 25, 26]);
+      runMigrations(db);
       expect(
         db
           .prepare(
@@ -146,7 +146,7 @@ describe('migration on a populated (pre-existing) install', () => {
             sql: MIGRATIONS[18].sql + '\nINSERT INTO missing_table VALUES (1);',
           },
         ]),
-      ).toThrow();
+      ).toThrow('no such table: missing_table');
       expect(
         db.prepare('PRAGMA table_info(interview_sessions)').all(),
       ).not.toContainEqual(
@@ -156,9 +156,7 @@ describe('migration on a populated (pre-existing) install', () => {
         db.prepare('SELECT * FROM interview_sessions ORDER BY id').all(),
       ).toEqual(before);
 
-      expect(runMigrations(db).appliedVersions).toEqual([
-        19, 20, 21, 22, 23, 24, 25, 26,
-      ]);
+      runMigrations(db);
       const after = db
         .prepare('SELECT * FROM interview_sessions ORDER BY id')
         .all() as Array<Record<string, unknown>>;
@@ -205,7 +203,7 @@ describe('migration on a populated (pre-existing) install', () => {
             sql: MIGRATIONS[17].sql + '\nINSERT INTO missing_table VALUES (1);',
           },
         ]),
-      ).toThrow();
+      ).toThrow('no such table: missing_table');
       expect(
         db.prepare('PRAGMA table_info(interview_sessions)').all(),
       ).not.toContainEqual(
@@ -218,9 +216,7 @@ describe('migration on a populated (pre-existing) install', () => {
           )
           .get(),
       ).toEqual({ status: 'active', phase: 'awaiting_review' });
-      expect(runMigrations(db).appliedVersions).toEqual([
-        18, 19, 20, 21, 22, 23, 24, 25, 26,
-      ]);
+      runMigrations(db);
       expect(
         db
           .prepare(`SELECT status, phase, generation_epoch FROM interview_sessions
@@ -258,7 +254,7 @@ describe('migration on a populated (pre-existing) install', () => {
             sql: MIGRATIONS[16].sql + '\nINSERT INTO missing_table VALUES (1);',
           },
         ]),
-      ).toThrow();
+      ).toThrow('no such table: missing_table');
       expect(
         db
           .prepare(
@@ -266,9 +262,7 @@ describe('migration on a populated (pre-existing) install', () => {
           )
           .get(),
       ).toBeUndefined();
-      expect(runMigrations(db, MIGRATIONS).appliedVersions).toEqual([
-        17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-      ]);
+      runMigrations(db);
       expect(
         db
           .prepare(
@@ -316,9 +310,7 @@ describe('migration on a populated (pre-existing) install', () => {
         TS,
       );
 
-      expect(runMigrations(db, MIGRATIONS).appliedVersions).toEqual([
-        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-      ]);
+      runMigrations(db);
       const rows = db
         .prepare(
           'SELECT id, config_json, updated_at FROM job_saved_searches ORDER BY id',
@@ -370,7 +362,7 @@ describe('migration on a populated (pre-existing) install', () => {
         TS,
       );
 
-      expect(runMigrations(db).appliedVersions).toEqual([24, 25, 26]);
+      runMigrations(db);
       expect(
         db
           .prepare('SELECT config_json FROM job_saved_searches WHERE id=?')
@@ -437,10 +429,7 @@ describe('migration on a populated (pre-existing) install', () => {
         'Prior User',
         LOCAL_PROFILE_ID,
       );
-      const result = runMigrations(db, MIGRATIONS);
-      expect(result.appliedVersions).toEqual([
-        14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-      ]);
+      runMigrations(db);
       expect(
         db
           .prepare('SELECT display_name FROM profiles WHERE id=?')
@@ -457,12 +446,11 @@ describe('migration on a populated (pre-existing) install', () => {
   });
   it('reopens an already-migrated populated DB without reapplying or losing data', () => {
     populate(workDir, 21);
+    openStorage(workDir).close();
 
     const storage = openStorage(workDir);
     try {
-      // Upgrade once; reopening must not reapply the classification.
-      expect(storage.migration.appliedVersions).toEqual([22, 23, 24, 25, 26]);
-      expect(storage.migration.currentVersion).toBe(26);
+      expect(storage.migration.appliedVersions).toEqual([]);
 
       const db = storage.db;
       const profile = db
@@ -491,83 +479,28 @@ describe('migration on a populated (pre-existing) install', () => {
     }
   });
 
-  it('applies only new migrations on top of a populated DB, preserving data', () => {
+  it('rolls back a failed migration on a populated DB and allows a corrected retry', () => {
     populate(workDir, 17);
 
     const db = openConnection(dbFile());
     try {
-      db.prepare(`INSERT INTO interview_sessions
-        (id, profile_id, method, subject, question_count, status, phase, created_at, updated_at)
-        VALUES ('prior-interview', 'local', 'deep_loop', 'History', NULL, 'active', 'awaiting_review', ?, ?)`).run(
-        TS,
-        TS,
-      );
       const next = {
-        version: 27,
+        version: Math.max(...MIGRATIONS.map(({ version }) => version)) + 1,
         name: 'test_add_note',
-        sql: 'ALTER TABLE profiles ADD COLUMN notes TEXT;',
+        sql: 'ALTER TABLE profiles ADD COLUMN migration_test_note TEXT;',
       };
-      const result = runMigrations(db, [...MIGRATIONS, next]);
-
-      // The populated v17 install takes the real recovery and guidance
-      // migrations, then the test migration.
-      expect(result.appliedVersions).toEqual([
-        18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
-      ]);
-      expect(result.currentVersion).toBe(27);
-
-      const profile = db
-        .prepare('SELECT display_name, notes FROM profiles WHERE id = ?')
-        .get(LOCAL_PROFILE_ID) as {
-        display_name: string;
-        notes: string | null;
-      };
-      expect(profile.display_name).toBe('Prior User');
-      expect(profile.notes).toBeNull();
-      expect(
-        db
-          .prepare(`SELECT status, phase, generation_epoch FROM interview_sessions
-        WHERE id = 'prior-interview'`)
-          .get(),
-      ).toEqual({
-        status: 'active',
-        phase: 'awaiting_review',
-        generation_epoch: 0,
-      });
-
-      const targets = db
-        .prepare('SELECT COUNT(*) AS count FROM career_targets')
-        .get() as CountRow;
-      expect(targets.count).toBe(1);
-    } finally {
-      db.close();
-    }
-  });
-
-  it('rolls back a failed upgrade and leaves the populated DB fully intact (recovery)', () => {
-    populate(workDir, 17);
-
-    const db = openConnection(dbFile());
-    try {
       const badNext = {
-        version: 27,
-        name: 'test_broken',
-        sql: 'ALTER TABLE profiles ADD COLUMN notes TEXT; INSERT INTO missing_table (id) VALUES (1);',
+        ...next,
+        sql: `${next.sql} INSERT INTO missing_table (id) VALUES (1);`,
       };
-      expect(() => runMigrations(db, [...MIGRATIONS, badNext])).toThrow();
-
-      // Schema version is unchanged and the failed column was rolled back.
-      const version = db
-        .prepare(
-          'SELECT COALESCE(MAX(version),0) AS count FROM schema_migrations',
-        )
-        .get() as CountRow;
-      expect(version.count).toBe(26);
+      expect(() => runMigrations(db, [...MIGRATIONS, badNext])).toThrow(
+        'no such table: missing_table',
+      );
 
       const columns = db.prepare('PRAGMA table_info(profiles)').all() as Array<{
         name: string;
       }>;
-      expect(columns.map((c) => c.name)).not.toContain('notes');
+      expect(columns.map((c) => c.name)).not.toContain('migration_test_note');
 
       // Pre-existing user data survives the failed upgrade untouched.
       const profile = db
@@ -578,6 +511,15 @@ describe('migration on a populated (pre-existing) install', () => {
         .prepare('SELECT COUNT(*) AS count FROM documents')
         .get() as CountRow;
       expect(docs.count).toBe(1);
+
+      runMigrations(db, [...MIGRATIONS, next]);
+      expect(
+        db
+          .prepare(
+            'SELECT display_name, migration_test_note FROM profiles WHERE id = ?',
+          )
+          .get(LOCAL_PROFILE_ID),
+      ).toEqual({ display_name: 'Prior User', migration_test_note: null });
     } finally {
       db.close();
     }

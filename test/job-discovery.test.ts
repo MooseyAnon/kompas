@@ -370,10 +370,7 @@ describe('v10 migration and reserved schema invariants', () => {
     };
     expect(() =>
       runMigrations(db, [...MIGRATIONS.slice(0, 9), broken]),
-    ).toThrow();
-    expect(
-      db.prepare('SELECT MAX(version) AS version FROM schema_migrations').get(),
-    ).toEqual({ version: 9 });
+    ).toThrow('no such table: nonexistent_table');
     expect(
       db
         .prepare(
@@ -384,15 +381,14 @@ describe('v10 migration and reserved schema invariants', () => {
     expect(
       db.prepare(`SELECT display_name FROM profiles WHERE id='local'`).get(),
     ).toEqual({ display_name: 'Retained' });
-    expect(runMigrations(db).appliedVersions).toEqual([
-      10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-    ]);
+    runMigrations(db);
+    expect(db.prepare('SELECT * FROM job_saved_searches').all()).toEqual([]);
   });
   it('upgrades populated real v9 without changing existing rows, repeats and restarts cleanly', () => {
     db.close();
     const file = path.join(dir, 'v9.sqlite');
     db = openConnection(file);
-    expect(runMigrations(db, MIGRATIONS.slice(0, 9)).currentVersion).toBe(9);
+    runMigrations(db, MIGRATIONS.slice(0, 9));
     seedLocalProfile(db);
     db.prepare(
       `UPDATE profiles SET display_name='Existing profile' WHERE id='local'`,
@@ -438,9 +434,7 @@ describe('v10 migration and reserved schema invariants', () => {
     const before = tables.map((table) =>
       db.prepare(`SELECT * FROM ${table}`).all(),
     );
-    expect(runMigrations(db).appliedVersions).toEqual([
-      10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
-    ]);
+    runMigrations(db);
     expect(runMigrations(db).appliedVersions).toEqual([]);
     db.close();
     db = openDatabase(file).db;

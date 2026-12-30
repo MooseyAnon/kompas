@@ -13,13 +13,17 @@ import type { TelemetryService } from '../modules/telemetry/telemetry.service';
 import { IdentityRepository } from '../modules/identity/identity.repository';
 import { IdentityService } from '../modules/identity/identity.service';
 import { createIdentityModule } from '../modules/identity/identity.module';
+import { StoriesRepository } from '../modules/identity/stories.repository';
+import { StoriesService } from '../modules/identity/stories.service';
 import { DocumentsRepository } from '../modules/documents/documents.repository';
 import {
   DocumentsService,
+  type ExportPicker,
   type FilePicker,
   type PathOpener,
 } from '../modules/documents/documents.service';
 import { createDocumentsModule } from '../modules/documents/documents.module';
+import { createCvSmokeCommands } from '../modules/documents/cv/smoke-commands';
 import { ApplicationsRepository } from '../modules/applications/applications.repository';
 import { ApplicationsService } from '../modules/applications/applications.service';
 import { createApplicationsModule } from '../modules/applications/applications.module';
@@ -70,6 +74,8 @@ export interface StorageHandles {
 
   fileStore: FileStore;
 
+  generatedFileStore?: FileStore;
+
   /** Managed store + private staging directory for the shared audio module. */
   audioFileStore?: FileStore;
 
@@ -81,6 +87,10 @@ export interface DocumentsPlatform {
   pickFile: FilePicker;
 
   openPath: PathOpener;
+
+  pickExport?: ExportPicker;
+
+  cvSmoke?: boolean;
 }
 
 export interface AppServices {
@@ -274,6 +284,7 @@ function registerDocumentModules(
   modules: ModuleManifest[],
   services: AppServices,
   storage: StorageHandles,
+  identity: IdentityService,
 ): ApplicationsService | undefined {
   const { documentsPlatform, telemetry, inference } = services;
 
@@ -284,11 +295,20 @@ function registerDocumentModules(
   const documents = new DocumentsService({
     repository: new DocumentsRepository(storage.db),
     fileStore: storage.fileStore,
+    generatedFileStore: storage.generatedFileStore,
     pickFile: documentsPlatform.pickFile,
     openPath: documentsPlatform.openPath,
+    pickExport: documentsPlatform.pickExport,
     telemetry,
   });
-  modules.push(createDocumentsModule(documents));
+  const manifest = createDocumentsModule(documents, identity);
+  if (documentsPlatform.cvSmoke) {
+    Object.assign(
+      manifest.commands,
+      createCvSmokeCommands(documents, identity),
+    );
+  }
+  modules.push(manifest);
 
   const applications = new ApplicationsService(
     new ApplicationsRepository(storage.db),
@@ -358,16 +378,28 @@ function registerStorageModules(
     new SavedSearchesRepository(storage.db),
   );
   const importRepository = new CvImportsRepository(storage.db);
+  const inference = services.inference?.service;
+  const stories = new StoriesService(
+    new StoriesRepository(storage.db),
+    inference,
+  );
   const identity = new IdentityService(
     new IdentityRepository(storage.db),
     (id) => importRepository.get(id),
+    stories,
   );
-  modules.push(createIdentityModule(identity, services.inference?.service));
+  modules.push(createIdentityModule(identity, inference, stories));
+  services.maintenance?.registerBusy((): boolean => stories.isActive());
 
   const audio = createAudioServices(services, storage);
   registerInterviewModules(modules, services, storage, identity, audio);
 
-  const applications = registerDocumentModules(modules, services, storage);
+  const applications = registerDocumentModules(
+    modules,
+    services,
+    storage,
+    identity,
+  );
   registerDiscoveryModule(
     modules,
     services,

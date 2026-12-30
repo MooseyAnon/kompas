@@ -1,5 +1,6 @@
 import { assert, describe, expect, it, vi } from 'vitest';
 import {
+  cvDraftSchema,
   jsonSchemaObjectSchema,
   type JsonValue,
   type GenerationResult,
@@ -256,6 +257,48 @@ describe('bounded recursive inference schema', () => {
 });
 
 describe('LLM-first CV projection', () => {
+  it('preserves long experience descriptions in the review draft', async (): Promise<void> => {
+    const experienceDetail = [
+      ...Array<string>(7).fill(
+        'Built and maintained automated checks. '.repeat(40).trim(),
+      ),
+      'Reduced review time by 20%.',
+    ];
+    const source = {
+      ...extracted,
+      blocks: [
+        ...extracted.blocks,
+        ...experienceDetail.map(
+          (text): ExtractedDocument['blocks'][number] => ({
+            text,
+            kind: 'line',
+          }),
+        ),
+      ],
+    };
+    const inference = client(
+      (pass: string): Record<string, JsonValue> =>
+        pass === 'employment'
+          ? { experience: [{ ...output.experience[0], experienceDetail }] }
+          : section(pass),
+    );
+    const snapshot = await inference.getSettingsSnapshot();
+    const resolvedModel = { ...snapshot.resolvedModel, contextLength: 16_000 };
+    inference.getSettingsSnapshot.mockResolvedValueOnce({
+      ...snapshot,
+      resolvedModel,
+    });
+    const { draft } = await interpretFullCv(
+      source,
+      inference,
+      new AbortController().signal,
+    );
+
+    expect(cvDraftSchema.parse(draft).experiences[0].description.value).toBe(
+      experienceDetail.join('\n'),
+    );
+  });
+
   it('drafts a personal summary and retains named project technologies as deduplicated skills', async () => {
     const source = {
       ...extracted,

@@ -97,7 +97,7 @@ export const experienceSchema = z.object({
   roleTitle: z.string().min(1).max(ROLE_TITLE_MAX),
   startDate: z.string().nullable(),
   endDate: z.string().nullable(),
-  description: z.string().max(LONG_TEXT_MAX),
+  description: z.string(),
   verificationStatus: verificationStatusSchema,
   sourceDocumentId: z.string().nullable(),
   createdAt: timestampSchema,
@@ -213,7 +213,7 @@ export const experiencesCreateInputSchema = z
     organisation: shortTextSchema.nullable().optional(),
     startDate: isoDateSchema.nullable().optional(),
     endDate: isoDateSchema.nullable().optional(),
-    description: longTextSchema.optional(),
+    description: z.string().trim().optional(),
   })
   .strict();
 export type ExperiencesCreateInput = z.infer<
@@ -227,7 +227,7 @@ export const experiencePatchSchema = z
     organisation: shortTextSchema.nullable().optional(),
     startDate: isoDateSchema.nullable().optional(),
     endDate: isoDateSchema.nullable().optional(),
-    description: longTextSchema.optional(),
+    description: z.string().trim().optional(),
   })
   .strict();
 export type ExperiencePatch = z.infer<typeof experiencePatchSchema>;

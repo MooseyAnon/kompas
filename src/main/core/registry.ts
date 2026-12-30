@@ -24,6 +24,13 @@ import {
 } from '../modules/documents/documents.service';
 import { createDocumentsModule } from '../modules/documents/documents.module';
 import { createCvSmokeCommands } from '../modules/documents/cv/smoke-commands';
+import { createCvTailoringModule } from '../modules/documents/cv/tailoring.module';
+import {
+  openTailoringModel,
+  type TailoringModel,
+} from '../modules/documents/cv/tailoring-model';
+import { CvTailoringService } from '../modules/documents/cv/tailoring.service';
+import type { OpportunityDetail } from '../../shared/contracts/job-discovery';
 import { ApplicationsRepository } from '../modules/applications/applications.repository';
 import { ApplicationsService } from '../modules/applications/applications.service';
 import { createApplicationsModule } from '../modules/applications/applications.module';
@@ -342,6 +349,7 @@ function registerDiscoveryModule(
   searches: SavedSearchesService,
   identity: IdentityService,
   applications: ApplicationsService | undefined,
+  stories: StoriesService,
 ): void {
   const runs = new DiscoveryRunsRepository(storage.db);
   const discoveryRuns = new DiscoveryRunsService(
@@ -356,17 +364,30 @@ function registerDiscoveryModule(
     services.jobDiscovery?.atsTransport,
   );
   services.maintenance?.registerBusy(() => discoveryRuns.isActive());
-  modules.push(
-    createJobDiscoveryModule(
-      searches,
-      discoveryRuns,
-      new OpportunitiesService(
-        new OpportunitiesRepository(storage.db),
-        undefined,
-        identity,
-      ),
-    ),
+  const opportunities = new OpportunitiesService(
+    new OpportunitiesRepository(storage.db),
+    undefined,
+    identity,
   );
+  modules.push(
+    createJobDiscoveryModule(searches, discoveryRuns, opportunities),
+  );
+
+  if (services.documentsPlatform) {
+    const tailoring = new CvTailoringService(
+      {
+        identity,
+        stories,
+        getOpportunity: (target): OpportunityDetail =>
+          opportunities.get(target),
+      },
+      (): Promise<TailoringModel> =>
+        openTailoringModel(services.inference?.service),
+    );
+
+    modules.push(createCvTailoringModule(tailoring));
+    services.maintenance?.registerBusy((): boolean => tailoring.isActive());
+  }
 }
 
 function registerStorageModules(
@@ -407,6 +428,7 @@ function registerStorageModules(
     searches,
     identity,
     applications,
+    stories,
   );
 }
 

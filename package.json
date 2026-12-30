@@ -26,6 +26,7 @@
     "smoke:core": "node scripts/packaged-smoke.mjs core",
     "smoke:discovery": "node scripts/packaged-smoke.mjs discovery",
     "smoke:cv": "node scripts/packaged-smoke.mjs cv",
+    "smoke:cv:tailoring": "node scripts/packaged-smoke.mjs tailoring",
     "smoke:ui:jobs": "node scripts/packaged-smoke.mjs jobs",
     "smoke:ui:review-apply": "node scripts/packaged-smoke.mjs review-apply",
     "smoke:ui:applications": "node scripts/packaged-smoke.mjs applications",

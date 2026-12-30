@@ -1,4 +1,10 @@
 import type { CvSnapshot, CvTemplateMetadata } from '../shared/contracts/cv';
+import {
+  CV_TAILORING_API_VERSION,
+  CV_TAILORING_MODULE_ID,
+  type CvTailoringProgress,
+  type CvTailoringTarget,
+} from '../shared/contracts/cv-tailoring';
 import type {
   JobDiscoveryConfigurationV1,
   SavedSearch,
@@ -900,6 +906,44 @@ export function loadGeneratedCv(id: string): Promise<CvSnapshot> {
 
 export function exportGeneratedCv(id: string): Promise<{ cancelled: boolean }> {
   return documents('cv.export', { id });
+}
+
+function cvTailoring<T>(action: string, payload: unknown): Promise<T> {
+  return call<T>({
+    module: CV_TAILORING_MODULE_ID,
+    version: CV_TAILORING_API_VERSION,
+    action,
+    payload,
+  });
+}
+
+export function startCvTailoring(
+  target: CvTailoringTarget,
+): Promise<CvTailoringProgress> {
+  return cvTailoring('start', target);
+}
+
+export function getCvTailoring(runId: string): Promise<CvTailoringProgress> {
+  return cvTailoring('get', { runId });
+}
+
+export function retryCvTailoring(runId: string): Promise<CvTailoringProgress> {
+  return cvTailoring('retry', { runId });
+}
+
+export async function cancelCvTailoring(runId: string): Promise<void> {
+  await cvTailoring('cancel', { runId });
+}
+
+export async function finishCvTailoring(
+  runId: string,
+  keepOriginalForFailures: boolean,
+): Promise<CvSnapshot> {
+  const { snapshot } = await cvTailoring<{ snapshot: CvSnapshot }>('finish', {
+    runId,
+    keepOriginalForFailures,
+  });
+  return snapshot;
 }
 
 function cvImports<T>(action: string, payload: unknown): Promise<T> {

@@ -31,6 +31,7 @@ import { Button } from '../../../presentation/components/Button';
 import { Card } from '../../../presentation/components/Card';
 import { MeadowCardCorner } from '../../../presentation/meadow/decorations/MeadowCardCorner';
 import { ApplyOpportunity } from './ApplyOpportunity';
+import { TailorCv } from './TailorCv';
 import { matchFreshnessText } from '../discoveryCopy';
 
 function message(error: unknown): string {
@@ -123,6 +124,19 @@ function JobDescription({ item }: { item: OpportunityDetail }) {
           {jd.title && <p>Extracted role: {jd.title.text}</p>}
           {jd.company && <p>Extracted employer: {jd.company.text}</p>}
           {jd.location && <p>Extracted location: {jd.location.text}</p>}
+          {item.decision === 'saved' &&
+            !item.applicationId &&
+            item.verifiedCaptureId &&
+            extraction && (
+              <TailorCv
+                key={`${item.opportunityId}:${extraction.id}`}
+                target={{
+                  opportunityId: item.opportunityId,
+                  captureId: item.verifiedCaptureId,
+                  extractionId: extraction.id,
+                }}
+              />
+            )}
           <div className="jobs-review-jd-sections">
             {sections.map(
               ([heading, fields]) =>

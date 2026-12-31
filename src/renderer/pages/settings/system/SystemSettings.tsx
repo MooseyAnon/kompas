@@ -13,6 +13,7 @@ import { getInferenceHardware, systemPing } from '../../../api';
 import { Button } from '../../../presentation/components/Button';
 import { Card } from '../../../presentation/components/Card';
 import { Disclosure } from '../../../presentation/components/Disclosure';
+import { saveTheme } from '../../../presentation/taste/theme';
 import { errorText } from '../shared';
 import './SystemSettings.css';
 
@@ -150,6 +151,22 @@ export function SystemSettings({
           Refresh
         </Button>
       </div>
+      <Card padding="compact" className="system-theme">
+        <div>
+          <h3>Taste look</h3>
+          <p>
+            Try the new look. Some of its pages are still being made; you can
+            come back to this one at any time.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          data-testid="system-try-taste"
+          onClick={() => saveTheme('taste')}
+        >
+          Try Taste
+        </Button>
+      </Card>
       {load.state === 'loading' && (
         <p role="status">Reading system information…</p>
       )}

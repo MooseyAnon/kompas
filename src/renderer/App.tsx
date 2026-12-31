@@ -5,6 +5,12 @@ import { Onboarding } from './pages/onboarding/Onboarding';
 import { ErrorBoundary } from './app/ErrorBoundary';
 import { Notifications } from './app/Notifications';
 import { Shell } from './presentation/Shell';
+import { TasteShell } from './presentation/taste/TasteShell';
+import {
+  onThemeChange,
+  readTheme,
+  type ThemeName,
+} from './presentation/taste/theme';
 
 export function App() {
   const [status, setStatus] = useState<
@@ -23,6 +29,10 @@ export function App() {
   useEffect(() => {
     void load();
   }, []);
+
+  const [theme, setTheme] = useState<ThemeName>(readTheme);
+  useEffect(() => onThemeChange(setTheme), []);
+
   return (
     <ErrorBoundary>
       <Notifications>
@@ -36,7 +46,8 @@ export function App() {
         {status === 'incomplete' && (
           <Onboarding onComplete={() => setStatus('complete')} />
         )}
-        {status === 'complete' && <Shell />}
+        {status === 'complete' &&
+          (theme === 'taste' ? <TasteShell /> : <Shell />)}
       </Notifications>
     </ErrorBoundary>
   );

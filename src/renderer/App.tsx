@@ -23,6 +23,10 @@ export function App() {
   useEffect(() => {
     void load();
   }, []);
+  // Theme-independent readiness contract for packaged smoke tests.
+  useEffect(() => {
+    document.documentElement.dataset.appState = status;
+  }, [status]);
   return (
     <ErrorBoundary>
       <Notifications>

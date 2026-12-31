@@ -146,3 +146,19 @@
     padding: 9px;
   }
 }
+
+.system-theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.system-theme h3 {
+  margin: 0 0 4px;
+}
+
+.system-theme p {
+  margin: 0;
+}

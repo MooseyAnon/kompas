@@ -907,6 +907,15 @@ describe('active Settings', () => {
     expect(api.audioSttJobsCancel).toHaveBeenCalledWith('job-id');
   });
 
+  it('switches to the Taste look from System', async () => {
+    window.localStorage.removeItem('kompas.theme');
+    await click('settings-nav-system');
+    await click('system-try-taste');
+
+    expect(window.localStorage.getItem('kompas.theme')).toBe('taste');
+    window.localStorage.removeItem('kompas.theme');
+  });
+
   it('shows real system capacity and partial signals, and recovers after a failed refresh', async () => {
     await click('settings-nav-system');
     expect(

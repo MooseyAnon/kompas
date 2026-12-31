@@ -1,0 +1,32 @@
+.taste-placeholder {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(440px, calc(100% - 48px));
+  padding: 40px 32px;
+  translate: -50% -50%;
+  text-align: center;
+  background: rgb(255 255 255 / 0.72);
+  border: 1px solid rgb(255 255 255 / 0.9);
+  border-radius: 28px;
+  box-shadow: 0 18px 48px rgb(52 62 82 / 0.16);
+  backdrop-filter: blur(18px);
+}
+
+.taste-placeholder h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.taste-placeholder p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  color: var(--taste-ink-soft);
+}

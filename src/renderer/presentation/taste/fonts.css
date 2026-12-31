@@ -1,0 +1,96 @@
+/* Taste theme typefaces, bundled locally from presentation/fonts (SIL Open
+   Font License). */
+@font-face {
+  font-family: 'Taste Inter';
+  src: url('../fonts/Inter/Inter-VariableFont_opsz,wght.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Inter';
+  src: url('../fonts/Inter/Inter-Italic-VariableFont_opsz,wght.ttf')
+    format('truetype');
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Handjet';
+  src: url('../fonts/Handjet/static/Handjet-SemiBold.ttf') format('truetype');
+  font-weight: 600;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste DynaPuff';
+  src: url('../fonts/DynaPuff/static/DynaPuff-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Roboto Condensed';
+  src: url('../fonts/Roboto_Condensed/static/RobotoCondensed-Regular.ttf')
+    format('truetype');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Roboto Condensed';
+  src: url('../fonts/Roboto_Condensed/static/RobotoCondensed-Medium.ttf')
+    format('truetype');
+  font-weight: 500;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Roboto Condensed';
+  src: url('../fonts/Roboto_Condensed/static/RobotoCondensed-Bold.ttf')
+    format('truetype');
+  font-weight: 700;
+  font-display: block;
+}
+
+/* Profile: pixel and mono faces from the Figma file. */
+@font-face {
+  font-family: 'Taste Pixelify Sans';
+  src: url('../fonts/Pixelify_Sans/static/PixelifySans-Regular.ttf')
+    format('truetype');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste Space Mono';
+  src: url('../fonts/Space_Mono/SpaceMono-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: 'Taste IBM Plex Mono';
+  src: url('../fonts/IBM_Plex_Mono/IBMPlexMono-Medium.ttf') format('truetype');
+  font-weight: 500;
+  font-display: block;
+}
+
+/* A dot-matrix face for the "days with us" count. */
+@font-face {
+  font-family: 'Taste Doto';
+  src: url('../fonts/Doto/static/Doto-Black.ttf') format('truetype');
+  font-weight: 900;
+  font-display: block;
+}
+
+/* Handwriting, as if filled in by pen on the ID card. */
+@font-face {
+  font-family: 'Taste Handwriting';
+  src: url('../fonts/Covered_By_Your_Grace/CoveredByYourGrace-Regular.ttf')
+    format('truetype');
+  font-weight: 400;
+  font-display: block;
+}

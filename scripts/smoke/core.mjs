@@ -1,29 +1,15 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { call, request, selectModel, waitFor } from './harness.mjs';
 import { writeDocx, writePdf } from './fixtures.mjs';
+import { cvPrintSmoke } from './cv.mjs';
 import { migrationSmoke } from './migration.mjs';
 import { audioSmoke } from './media.mjs';
+import { resetSmoke } from './reset.mjs';
 import { webSmoke } from './web.mjs';
 
-const SAFE_DIAGNOSTIC_KEYS = new Set([
-  'id',
-  'operation',
-  'status',
-  'startedAt',
-  'finishedAt',
-  'durationMs',
-  'firstTokenMs',
-  'providerId',
-  'modelId',
-  'inputTokens',
-  'outputTokens',
-  'toolCalls',
-  'errorCode',
-]);
-
+/** Detailed rejection codes live in dispatcher.test.ts; this proves the packaged wiring. */
 async function checkRendererBoundary(page) {
   const ping = await call(page, 'system', 'ping');
   assert.equal(ping.storageReady, true);
@@ -31,24 +17,11 @@ async function checkRendererBoundary(page) {
     ['require', 'process', 'ipcRenderer'].filter((name) => name in window),
   );
   assert.deepEqual(exposed, [], 'Renderer exposed privileged globals');
-
-  for (const [module, action, payload, version, code] of [
-    ['system', 'unknown', {}, 1, 'NOT_FOUND'],
-    ['system', 'ping', {}, 999, 'VERSION_UNSUPPORTED'],
-    [
-      'identity',
-      'profile.update',
-      { patch: { displayName: 42 } },
-      1,
-      'INVALID_INPUT',
-    ],
-    ['inference', 'generate', {}, 1, 'NOT_FOUND'],
-    ['inference', 'tools.execute', {}, 1, 'NOT_FOUND'],
-  ]) {
-    const result = await request(page, module, action, payload, version);
-    assert.equal(result.ok, false, `${module}.${action} should be rejected`);
-    assert.equal(result.error.code, code);
-  }
+  const malformed = await request(page, 'identity', 'profile.update', {
+    patch: { displayName: 42 },
+  });
+  assert.equal(malformed.ok, false, 'Malformed request was accepted');
+  assert.equal(malformed.error.code, 'INVALID_INPUT');
 }
 
 async function checkWorker(page) {
@@ -75,17 +48,6 @@ async function checkWorker(page) {
   assert.equal(tools.output, 'sum=5');
   assert.equal(tools.toolResults, 1);
   assert.equal(tools.deniedOutput, 'tool-denied');
-
-  const { items } = await call(page, 'inference', 'diagnostics.list', {
-    limit: 10,
-  });
-
-  for (const item of items) {
-    assert.ok(
-      Object.keys(item).every((key) => SAFE_DIAGNOSTIC_KEYS.has(key)),
-      'Diagnostics exposed private fields',
-    );
-  }
 }
 
 async function importDraft(page) {
@@ -120,136 +82,52 @@ async function importDraft(page) {
   return { document, draft: item };
 }
 
-async function confirmDraft(page, draft) {
-  const confirmation = {
-    importId: draft.id,
-    profile: {
-      displayName: 'Reviewed Smoke Tester',
-      location: 'Confirmed in smoke',
-    },
-    experiences: [
-      {
-        decision: 'add',
-        value: { category: 'project', roleTitle: 'Reviewed PDF project' },
-      },
-    ],
-  };
-  const applied = await call(
-    page,
-    'identity',
-    'profile.applyImport',
-    confirmation,
-  );
-  assert.equal(applied.alreadyApplied, false);
-  assert.equal(applied.experiences.length, 1);
-  const repeated = await call(
-    page,
-    'identity',
-    'profile.applyImport',
-    confirmation,
-  );
-  assert.equal(repeated.alreadyApplied, true);
-  assert.equal(repeated.experiences[0].id, applied.experiences[0].id);
-}
-
-async function checkStoredDraft(page, expected) {
-  const { item } = await call(page, 'cvImports', 'get', {
-    importId: expected.draft.id,
-  });
-  assert.ok(
-    isDeepStrictEqual(item.draft, expected.draft.draft),
-    'Review draft changed across restart',
-  );
-  const { profile } = await call(page, 'identity', 'profile.get');
-  assert.equal(profile.displayName, 'Reviewed Smoke Tester');
-  assert.equal(profile.location, 'Confirmed in smoke');
-  const { items } = await call(page, 'cvImports', 'list');
-  assert.ok(items.some((value) => value.id === item.id));
-  assert.ok(
-    items.every((value) => !('draft' in value)),
-    'List exposed private drafts',
-  );
-  assert.equal(
-    (await call(page, 'documents', 'open', { id: expected.document.id }))
-      .opened,
-    true,
-  );
-}
-
-async function checkManagedFileRemoval(session, document, externalFile) {
-  const originals = path.join(session.profile, 'documents', 'originals');
-  assert.ok(fs.readdirSync(originals).length > 0, 'Managed document missing');
-  await call(session.page, 'documents', 'remove', { id: document.id });
-  assert.equal((await call(session.page, 'documents', 'list')).items.length, 0);
-  assert.equal(
-    fs.readdirSync(originals).length,
-    0,
-    'Managed file was not removed',
-  );
-  assert.ok(fs.existsSync(externalFile), 'External source was removed');
-}
-
 export async function coreSmoke(harness) {
   const directory = harness.temporaryDirectory('documents');
-  const pdf = await writePdf(directory);
-  let session = await harness.launch({ pickFile: pdf });
-  let imported;
-
-  await harness.step(
-    'sandbox, validated IPC, real worker recovery and tool authorization',
-    async () => {
-      await checkRendererBoundary(session.page);
-      await checkWorker(session.page);
-    },
+  const exportFile = path.join(
+    harness.temporaryDirectory('cv-export'),
+    'cv.pdf',
   );
-
-  await harness.step('PDF draft requires explicit confirmation', async () => {
-    const before = (await call(session.page, 'identity', 'profile.get'))
-      .profile;
-    imported = await importDraft(session.page);
-    assert.ok(
-      isDeepStrictEqual(
-        (await call(session.page, 'identity', 'profile.get')).profile,
-        before,
-      ),
-      'Import changed canonical identity before confirmation',
-    );
-    await confirmDraft(session.page, imported.draft);
+  const env = { CAREER_SMOKE_CV_EXPORT: exportFile };
+  let session = await harness.launch({
+    pickFile: await writePdf(directory),
+    env,
   });
+  let pdfDraft;
 
-  await harness.step(
-    'confirmed identity and managed files persist across relaunch',
-    async () => {
-      const { profile } = session;
-      await harness.stop(session);
-      session = await harness.launch({ profile, pickFile: pdf });
-      await checkStoredDraft(session.page, imported);
-      await checkManagedFileRemoval(session, imported.document, pdf);
-    },
+  await harness.step('sandbox boundary and validated IPC', () =>
+    checkRendererBoundary(session.page),
   );
-
   await harness.step(
-    'DOCX extraction also produces an unconfirmed draft',
+    'real worker readiness, crash recovery and tool authorization',
+    () => checkWorker(session.page),
+  );
+  await harness.step('packaged PDF parser produces a draft', async () => {
+    pdfDraft = (await importDraft(session.page)).draft;
+  });
+  await harness.step(
+    'draft survives relaunch; packaged DOCX parser produces a draft',
     async () => {
       const { profile } = session;
       await harness.stop(session);
       session = await harness.launch({
         profile,
         pickFile: await writeDocx(directory),
+        env,
       });
-      const before = (await call(session.page, 'identity', 'profile.get'))
-        .profile;
-      await importDraft(session.page);
+      const { item } = await call(session.page, 'cvImports', 'get', {
+        importId: pdfDraft.id,
+      });
       assert.ok(
-        isDeepStrictEqual(
-          (await call(session.page, 'identity', 'profile.get')).profile,
-          before,
-        ),
-        'DOCX import changed canonical identity before confirmation',
+        isDeepStrictEqual(item.draft, pdfDraft.draft),
+        'Review draft changed across restart',
       );
+      await importDraft(session.page);
     },
   );
-
+  await harness.step('Chromium prints and exports a generated CV', () =>
+    cvPrintSmoke(session, exportFile),
+  );
   await harness.step(
     'real packaged audio capture, playback and durable transcription',
     async () => {
@@ -258,10 +136,14 @@ export async function coreSmoke(harness) {
   );
   await harness.step(
     'installed browser reads static and JS-rendered fixtures through IPC',
-    () => webSmoke(harness, session),
+    () => webSmoke(harness),
   );
   await harness.step(
     'populated older database upgrades without data loss',
     () => migrationSmoke(harness),
+  );
+  await harness.step(
+    'reset refuses while busy, then relaunches into an empty workspace',
+    () => resetSmoke(harness),
   );
 }

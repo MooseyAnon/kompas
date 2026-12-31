@@ -22,8 +22,7 @@ const APP_BINARY = path.join(
 );
 const WAIT_MS = 20000;
 const POLL_MS = 100;
-const WIDE_VIEWPORT = { width: 1440, height: 900 };
-const COMPACT_VIEWPORT = { width: 620, height: 520 };
+const LOG_LIMIT_CHARS = 1024 * 1024;
 
 /**
  * Poll observable state, retaining only a caller-supplied safe status summary.
@@ -85,41 +84,21 @@ export async function selectModel(page, modelId = 'mock-interview') {
   });
 }
 
-export async function openDestination(page, destination) {
-  await page.getByTestId(`home-command-destination-${destination}`).click();
-  await page.getByTestId(`${destination}-page`).waitFor();
-}
-
-export async function visible(locator) {
-  await locator.waitFor({ state: 'visible' });
-}
-
-export async function contains(locator, text) {
-  await waitFor(
-    () => locator.textContent(),
-    (value) => value?.includes(text),
-    `visible fixture content: ${text}`,
+/**
+ * Wait for the theme-independent readiness contract published by App.tsx.
+ * @param {'complete' | 'incomplete'} expected
+ */
+export async function waitForAppState(page, expected) {
+  await page.waitForFunction(
+    (state) =>
+      [state, 'error'].includes(document.documentElement.dataset.appState),
+    expected,
   );
-  await visible(locator);
-}
-
-/** Exercise real scrolling and hit targets instead of assuming a particular layout. */
-export async function checkReachable(page, locator) {
-  await locator.scrollIntoViewIfNeeded();
-  await locator.click({ trial: true });
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth > innerWidth + 1,
+  assert.equal(
+    await page.evaluate(() => document.documentElement.dataset.appState),
+    expected,
+    'Renderer reported an app error state',
   );
-  assert.equal(overflow, false, 'Page has horizontal overflow');
-}
-
-export async function checkViewports(page, control) {
-  for (const viewport of [WIDE_VIEWPORT, COMPACT_VIEWPORT]) {
-    await page.setViewportSize(viewport);
-    await checkReachable(page, control);
-  }
-
-  await page.setViewportSize(WIDE_VIEWPORT);
 }
 
 async function devToolsPort(profile) {
@@ -150,6 +129,12 @@ class SmokeHarness {
   steps = [];
 
   failureStep;
+
+  rendererErrors = [];
+
+  appLogs = [];
+
+  appLogChars = 0;
 
   constructor(phase) {
     this.phase = phase;
@@ -185,12 +170,37 @@ class SmokeHarness {
     const context = browser.contexts()[0];
     session.page = context.pages()[0] ?? (await context.waitForEvent('page'));
     session.page.setDefaultTimeout(WAIT_MS);
+    session.page.on('pageerror', (error) =>
+      this.rendererErrors.push(`pageerror: ${error.message}`),
+    );
+    session.page.on('console', (message) => {
+      if (message.type() === 'error') {
+        this.rendererErrors.push(`console.error: ${message.text()}`);
+      }
+    });
     await session.page.waitForFunction(
       () => typeof window.career?.request === 'function',
     );
-    await session.page.setViewportSize(WIDE_VIEWPORT);
 
     return session;
+  }
+
+  /** Fail the journey on uncaught renderer errors from any attached session. */
+  assertNoRendererErrors() {
+    assert.deepEqual(this.rendererErrors, [], 'Renderer reported errors');
+  }
+
+  /** Smoke data is synthetic, so app output is safe to keep for failure artifacts. */
+  recordOutput(stream, name) {
+    stream.on('data', (chunk) => {
+      const line = `[${name}] ${chunk}`;
+      this.appLogs.push(line);
+      this.appLogChars += line.length;
+
+      while (this.appLogChars > LOG_LIMIT_CHARS && this.appLogs.length > 1) {
+        this.appLogChars -= this.appLogs.shift().length;
+      }
+    });
   }
 
   async launch({
@@ -216,9 +226,8 @@ class SmokeHarness {
       },
     );
     this.lifecycle.ownChild(child, profile);
-    // Drain output without logging private application content.
-    child.stdout.resume();
-    child.stderr.resume();
+    this.recordOutput(child.stdout, 'stdout');
+    this.recordOutput(child.stderr, 'stderr');
     await once(child, 'spawn');
     const session = await this.attach(profile);
     session.child = child;
@@ -226,7 +235,7 @@ class SmokeHarness {
     if (!onboarding) {
       await call(session.page, 'system', 'onboarding.complete');
       await session.page.reload();
-      await session.page.getByTestId('page-home').waitFor();
+      await waitForAppState(session.page, 'complete');
     }
 
     return session;
@@ -243,6 +252,15 @@ class SmokeHarness {
       process.env.CW_SMOKE_ARTIFACT_DIR ??
       fs.mkdtempSync(path.join(os.tmpdir(), 'cw-smoke-failure-'));
     fs.mkdirSync(directory, { recursive: true });
+    const log = path.join(directory, `${this.phase}-app.log`);
+    fs.writeFileSync(
+      log,
+      [
+        ...this.rendererErrors.map((line) => `[renderer] ${line}\n`),
+        ...this.appLogs,
+      ].join(''),
+    );
+    console.error(`[smoke] ${this.failureStep ?? 'launch'}: app log ${log}`);
     let index = 0;
 
     for (const { page } of this.sessions) {

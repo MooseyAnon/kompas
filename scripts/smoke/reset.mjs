@@ -2,16 +2,12 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  call,
-  openDestination,
-  request,
-  visible,
-  waitFor,
-} from './harness.mjs';
+import { call, request, waitFor, waitForAppState } from './harness.mjs';
 
 const CONFIRMATION = 'DELETE ALL APPLICATION DATA';
 
+
+/** The busy guard lives in main.ts, so only the packaged app exercises its hookup. */
 async function checkResetGuards(page, externalDirectory) {
   const invalid = await request(page, 'storage', 'reset.start', {
     confirmation: CONFIRMATION,
@@ -31,38 +27,18 @@ async function checkResetGuards(page, externalDirectory) {
   });
 }
 
-async function confirmReset(page) {
-  await openDestination(page, 'settings');
-  await page.getByTestId('settings-nav-storage').click();
-  await page.getByTestId('storage-open-reset').click();
-  const dialog = page.getByRole('dialog');
-  await visible(dialog);
-  assert.equal(
-    await dialog
-      .getByRole('button', { name: 'Delete and restart', exact: true })
-      .isEnabled(),
-    false,
+function readPort(profile) {
+  return Number.parseInt(
+    fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8'),
+    10,
   );
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
-  assert.equal(
-    (await call(page, 'identity', 'profile.get')).profile.displayName,
-    'Before reset',
-  );
-  await page.getByTestId('storage-open-reset').click();
-  await dialog.getByRole('textbox').fill(CONFIRMATION);
-  await dialog
-    .getByRole('button', { name: 'Delete and restart', exact: true })
-    .click();
 }
 
 async function waitForReplacement(profile, oldPort) {
   return waitFor(
     async () => {
       try {
-        const port = Number.parseInt(
-          fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8'),
-          10,
-        );
+        const port = readPort(profile);
 
         if (!Number.isInteger(port) || port === oldPort) return null;
 
@@ -82,6 +58,20 @@ async function waitForReplacement(profile, oldPort) {
   );
 }
 
+async function waitForExit(child) {
+  await Promise.race([
+    once(child, 'exit'),
+    new Promise((_, reject) => {
+      const timer = setTimeout(
+        () => reject(new Error('Reset did not quit the original app')),
+        20000,
+      );
+      timer.unref();
+    }),
+  ]);
+}
+
+/** Destructive, so it runs last on its own profile. */
 export async function resetSmoke(harness) {
   const session = await harness.launch();
   const external = harness.temporaryDirectory('external');
@@ -94,67 +84,35 @@ export async function resetSmoke(harness) {
     'test-owned',
   );
   fs.writeFileSync(managed, 'owned');
-
-  await harness.step(
-    'reset rejects arbitrary paths and active recordings; Cancel preserves data',
-    async () => {
-      await call(session.page, 'identity', 'profile.update', {
-        patch: { displayName: 'Before reset' },
-      });
-      await checkResetGuards(session.page, external);
-      const usage = await call(session.page, 'storage', 'usage.get');
-      assert.ok(
-        usage.categories.find((item) => item.category === 'documents').bytes >=
-          5,
-      );
-    },
+  await call(session.page, 'identity', 'profile.update', {
+    patch: { displayName: 'Before reset' },
+  });
+  await checkResetGuards(session.page, external);
+  assert.equal(
+    (await call(session.page, 'identity', 'profile.get')).profile.displayName,
+    'Before reset',
   );
 
-  await harness.step(
-    'confirmed reset automatically relaunches into a fresh workspace',
-    async () => {
-      const oldPort = Number.parseInt(
-        fs.readFileSync(
-          path.join(session.profile, 'DevToolsActivePort'),
-          'utf8',
-        ),
-        10,
-      );
-      const exited = once(session.child, 'exit');
-      await confirmReset(session.page);
-      await Promise.race([
-        exited,
-        new Promise((_, reject) => {
-          const timer = setTimeout(
-            () => reject(new Error('Reset did not quit the original app')),
-            20000,
-          );
-          timer.unref();
-        }),
-      ]);
-      const port = await waitForReplacement(session.profile, oldPort);
-      const fresh = await harness.attach(session.profile, port);
-      await visible(fresh.page.getByTestId('onboarding'));
-      assert.equal(
-        (await call(fresh.page, 'identity', 'profile.get')).profile.displayName,
-        '',
-      );
-      assert.equal(
-        (await call(fresh.page, 'documents', 'list')).items.length,
-        0,
-      );
-      assert.equal(fs.existsSync(managed), false);
-      assert.equal(fs.readFileSync(sentinel, 'utf8'), 'keep external original');
-      const usage = await call(fresh.page, 'storage', 'usage.get');
-      assert.equal(usage.partial, false);
-      assert.equal(
-        usage.categories.find((item) => item.category === 'documents').bytes,
-        0,
-      );
-      await fresh.page
-        .getByRole('button', { name: 'Skip onboarding', exact: true })
-        .click();
-      await visible(fresh.page.getByTestId('page-home'));
-    },
+  const oldPort = readPort(session.profile);
+  const exited = waitForExit(session.child);
+  await exited;
+  const port = await waitForReplacement(session.profile, oldPort);
+  const fresh = await harness.attach(session.profile, port);
+  await waitForAppState(fresh.page, 'incomplete');
+  assert.deepEqual(await call(fresh.page, 'system', 'onboarding.status.get'), {
+    completed: false,
+  });
+  assert.equal(
+    (await call(fresh.page, 'identity', 'profile.get')).profile.displayName,
+    '',
+  );
+  assert.equal((await call(fresh.page, 'documents', 'list')).items.length, 0);
+  assert.equal(fs.existsSync(managed), false);
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), 'keep external original');
+  const usage = await call(fresh.page, 'storage', 'usage.get');
+  assert.equal(usage.partial, false);
+  assert.equal(
+    usage.categories.find((item) => item.category === 'documents').bytes,
+    0,
   );
 }

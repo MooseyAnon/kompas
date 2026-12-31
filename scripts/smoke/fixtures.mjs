@@ -48,36 +48,3 @@ export async function writeDocx(directory) {
 
   return file;
 }
-
-export function discoveryConfig() {
-  const intent = {
-    targetRoles: ['Software Intern', 'Data Analyst'],
-    seniority: null,
-    field: null,
-    location: null,
-    targetYear: null,
-    companies: [],
-    keywords: [],
-  };
-  const run = {
-    maxNewCandidates: 2,
-    maxInspectedCandidates: 10,
-    maxCollectionPages: 1,
-    maxTargetedSearchesPerCandidate: 1,
-    maxPagesPerTargetedSearch: 1,
-    maxConcurrentWebOperations: 2,
-    maxConcurrentExtractions: 1,
-    maxTransientRetries: 1,
-    deadlineMs: 60000,
-  };
-
-  return {
-    schemaVersion: 1,
-    name: 'Packaged discovery',
-    active: true,
-    intent,
-    query: { strategy: 'deterministic_v1', maxQueries: 2 },
-    sources: { collectionProviders: ['linkedin'] },
-    run,
-  };
-}

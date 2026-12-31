@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { call, REPO_ROOT } from './harness.mjs';
+import { call, REPO_ROOT, waitForAppState } from './harness.mjs';
 
 const V9_MIGRATIONS = [
   '001_init',
@@ -85,7 +85,7 @@ export async function migrationSmoke(harness) {
   fs.cpSync(backup, profile, { recursive: true });
   const file = path.join(profile, 'app.sqlite');
   let session = await harness.launch({ profile, onboarding: true });
-  await session.page.getByTestId('page-home').waitFor();
+  await waitForAppState(session.page, 'complete');
   const { item } = await call(session.page, 'applications', 'get', {
     id: ids.application,
   });
@@ -107,7 +107,7 @@ export async function migrationSmoke(harness) {
   await call(session.page, 'jobDiscovery', 'savedSearches.list');
   await harness.stop(session);
   session = await harness.launch({ profile, onboarding: true });
-  await session.page.getByTestId('page-home').waitFor();
+  await waitForAppState(session.page, 'complete');
   assert.equal(
     (await call(session.page, 'applications', 'get', { id: ids.application }))
       .item.application.companyName,

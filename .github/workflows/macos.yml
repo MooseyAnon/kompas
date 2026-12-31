@@ -141,25 +141,10 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  # Each group gets an isolated runner/profile and the same built application.
-  # Journeys within a group stay sequential to avoid competing desktop sessions.
   smoke:
     needs: package
     runs-on: macos-15
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      max-parallel: 4
-      matrix:
-        include:
-          - group: core
-            journeys: onboarding core discovery
-          - group: jobs
-            journeys: jobs review-apply applications
-          - group: workspace
-            journeys: profile interviews
-          - group: settings
-            journeys: shell settings reset
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -183,21 +168,18 @@ jobs:
           tar -xzf "$RUNNER_TEMP/packaged-app/packaged-app.tar.gz" -C out
 
       # No live-test flags: Ollama, microphone/TCC and personal browsers remain
-      # owner acceptance gates. Matrix values select existing deterministic scripts.
-      - name: Run deterministic packaged journeys
+      # owner acceptance gates. Browser reading must not skip in CI.
+      - name: Run deterministic packaged smoke
         env:
-          JOURNEYS: ${{ matrix.journeys }}
           CW_SMOKE_ARTIFACT_DIR: ${{ runner.temp }}/smoke-failures
-        run: |
-          for journey in $JOURNEYS; do
-            node scripts/packaged-smoke.mjs "$journey"
-          done
+          CW_SMOKE_REQUIRE_BROWSER: '1'
+        run: npm run smoke
 
-      - name: Upload smoke failure screenshots
+      - name: Upload smoke failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: smoke-failures-${{ matrix.group }}
+          name: smoke-failures
           path: ${{ runner.temp }}/smoke-failures/
           if-no-files-found: ignore
           retention-days: 7

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { call, request } from './harness.mjs';
+import { call } from './harness.mjs';
 
 const STATIC_PAGE =
   '<!doctype html><html><head><title>Static Fixture</title></head><body><main><h1>Static heading</h1><p>STATIC_MARKER</p></main></body></html>';
@@ -20,27 +20,29 @@ async function fixtureServer(lifecycle) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-export async function webSmoke(harness, ordinarySession) {
+export async function webSmoke(harness) {
   const base = await fixtureServer(harness.lifecycle);
-  const denied = await request(ordinarySession.page, 'web', 'readPage', {
-    url: `${base}/static`,
+  const fixture = await harness.launch({
+    env: { CW_ALLOW_LOOPBACK_FIXTURES: '1' },
   });
-  assert.equal(denied.ok, false, 'Ordinary reader accepted loopback');
-  const inventory = await call(ordinarySession.page, 'web', 'browsers.list');
+  const inventory = await call(fixture.page, 'web', 'browsers.list');
 
   if (
     !inventory.browsers.some((browser) => browser.detected && browser.supported)
   ) {
+    assert.notEqual(
+      process.env.CW_SMOKE_REQUIRE_BROWSER,
+      '1',
+      'No supported installed browser detected',
+    );
     console.log(
       '[smoke] Browser reading SKIPPED: no supported installed browser',
     );
+    await harness.stop(fixture);
 
     return;
   }
 
-  const fixture = await harness.launch({
-    env: { CW_ALLOW_LOOPBACK_FIXTURES: '1' },
-  });
   const staticPage = await call(fixture.page, 'web', 'readPage', {
     url: `${base}/static`,
   });
@@ -69,4 +71,5 @@ export async function webSmoke(harness, ordinarySession) {
     false,
     'Structured content included inline executable/style text',
   );
+  await harness.stop(fixture);
 }

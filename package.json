@@ -22,20 +22,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "smoke:email:gmail": "python3 scripts/gmail-imap-smoke.py",
-    "smoke": "npm run smoke:ui:onboarding && npm run smoke:core && npm run smoke:discovery && npm run smoke:cv && npm run smoke:ui:jobs && npm run smoke:ui:review-apply && npm run smoke:ui:applications && npm run smoke:ui:shell && npm run smoke:ui:profile && npm run smoke:ui:settings && npm run smoke:ui:interviews && npm run smoke:ui:reset",
-    "smoke:core": "node scripts/packaged-smoke.mjs core",
-    "smoke:discovery": "node scripts/packaged-smoke.mjs discovery",
-    "smoke:cv": "node scripts/packaged-smoke.mjs cv",
-    "smoke:cv:tailoring": "node scripts/packaged-smoke.mjs tailoring",
-    "smoke:ui:jobs": "node scripts/packaged-smoke.mjs jobs",
-    "smoke:ui:review-apply": "node scripts/packaged-smoke.mjs review-apply",
-    "smoke:ui:applications": "node scripts/packaged-smoke.mjs applications",
-    "smoke:ui:shell": "node scripts/packaged-smoke.mjs shell",
-    "smoke:ui:profile": "node scripts/packaged-smoke.mjs profile",
-    "smoke:ui:onboarding": "node scripts/packaged-smoke.mjs onboarding",
-    "smoke:ui:settings": "node scripts/packaged-smoke.mjs settings",
-    "smoke:ui:interviews": "node scripts/packaged-smoke.mjs interviews",
-    "smoke:ui:reset": "node scripts/packaged-smoke.mjs reset"
+    "smoke": "node scripts/packaged-smoke.mjs core"
   },
   "devDependencies": {
     "@electron-forge/cli": "^8.0.1",

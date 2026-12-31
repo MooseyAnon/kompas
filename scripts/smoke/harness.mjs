@@ -213,7 +213,13 @@ class SmokeHarness {
     fs.rmSync(path.join(profile, 'DevToolsActivePort'), { force: true });
     const child = spawn(
       APP_BINARY,
-      ['--remote-debugging-port=0', `--user-data-dir=${profile}`],
+      [
+        '--remote-debugging-port=0',
+        `--user-data-dir=${profile}`,
+        // Ad-hoc re-signing makes macOS prompt for the cookie key on each build;
+        // an unanswered prompt blocks reset forever. Kept across app.relaunch().
+        '--use-mock-keychain',
+      ],
       {
         env: {
           ...process.env,

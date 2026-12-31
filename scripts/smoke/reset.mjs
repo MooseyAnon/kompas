@@ -5,7 +5,19 @@ import path from 'node:path';
 import { call, request, waitFor, waitForAppState } from './harness.mjs';
 
 const CONFIRMATION = 'DELETE ALL APPLICATION DATA';
+const RESET_START_TIMEOUT_MS = 30000;
 
+/** @template T @param {Promise<T>} promise @returns {Promise<T>} */
+function withTimeout(promise, ms, message) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+      timer.unref();
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 /** The busy guard lives in main.ts, so only the packaged app exercises its hookup. */
 async function checkResetGuards(page, externalDirectory) {
@@ -95,6 +107,16 @@ export async function resetSmoke(harness) {
 
   const oldPort = readPort(session.profile);
   const exited = waitForExit(session.child);
+  assert.deepEqual(
+    await withTimeout(
+      call(session.page, 'storage', 'reset.start', {
+        confirmation: CONFIRMATION,
+      }),
+      RESET_START_TIMEOUT_MS,
+      'storage.reset.start did not return; check for a blocking macOS keychain prompt',
+    ),
+    { restarting: true },
+  );
   await exited;
   const port = await waitForReplacement(session.profile, oldPort);
   const fresh = await harness.attach(session.profile, port);

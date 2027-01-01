@@ -328,6 +328,55 @@ describe('Taste profile page and navigation', () => {
     expect(back().disabled).toBe(true);
   });
 
+  it('leaves an application at interview for interview practice', async () => {
+    const answer = backend.getMockImplementation()!;
+    backend.mockImplementation(
+      async (input: {
+        module: string;
+        action: string;
+        payload: { id: string };
+      }) => {
+        if (input.module !== 'applications' || input.action !== 'get')
+          return answer(input);
+        const at = created.toISOString();
+        const item = application(1, 'Plaid', at);
+        const stage = {
+          ...item.currentStage!,
+          stageKind: 'interview' as const,
+          stageLabel: 'Interview',
+        };
+        return {
+          ok: true,
+          data: {
+            item: {
+              application: { ...item, currentStage: stage },
+              snapshot: null,
+              stages: [stage],
+              notes: [],
+              documents: [],
+            },
+          },
+        };
+      },
+    );
+    const practise = vi.fn();
+    const { Profile } =
+      await import('../src/renderer/presentation/taste/pages/profile/Profile');
+    await act(async () =>
+      root.render(<Profile onPractiseInterview={practise} />),
+    );
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.taste-stamps-open')!.click(),
+    );
+    const practiseButton = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Practise a mock interview',
+    )!;
+    await act(async () => practiseButton.click());
+
+    expect(practise).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[role="dialog"].taste-app')).toBeNull();
+  });
+
   it('opens an application from its stamp, and lifts the one shown', async () => {
     await act(async () => root.render(<Shell welcome={false} />));
     await act(async () =>

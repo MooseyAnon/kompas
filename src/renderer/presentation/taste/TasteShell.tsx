@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useWaitingCvReader } from './brain/useBrain';
 import { KopiProvider } from './kopi/GlobalKopi';
 import { JobDiscovery } from './pages/home/JobDiscovery';
+import { TasteInterviews } from './pages/interviews/TasteInterviews';
 import { Finale } from './pages/onboarding/Finale';
 import { TasteOnboarding } from './pages/onboarding/TasteOnboarding';
 import { Profile } from './pages/profile/Profile';
@@ -14,7 +15,7 @@ import './fonts.css';
 import './nav/TasteNav.css';
 import './TasteShell.css';
 
-export type TastePage = 'home' | 'profile';
+export type TastePage = 'home' | 'profile' | 'interviews';
 
 /** The welcome card's stage, the same size as onboarding's. */
 const WELCOME_WIDTH = 1248;
@@ -25,7 +26,8 @@ const WELCOME_HEIGHT = 766;
  * again whenever someone replays it; either way the app then opens with a
  * dawn. Started up already set up, their ID card drops in first, then
  * dawn. Pages open on top of each other; the yellow button goes back one,
- * green goes home and red opens Profile. Home (job discovery) stays
+ * green goes home and red opens Profile, where an application's dialog
+ * leads to interview practice. Home (job discovery) stays
  * mounted underneath, so the deck keeps its place while Profile is open.
  * Kopi is one layer above every page, so moving between them never resets
  * the question she's asking.
@@ -117,7 +119,13 @@ export function TasteShell({
             <Profile
               celebrate={celebrating}
               onCelebrated={() => setCelebrating(false)}
+              onPractiseInterview={() => open('interviews')}
             />
+          </div>
+        )}
+        {page === 'interviews' && (
+          <div className="taste-page">
+            <TasteInterviews />
           </div>
         )}
 

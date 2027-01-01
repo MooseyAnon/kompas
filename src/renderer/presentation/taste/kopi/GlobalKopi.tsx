@@ -11,7 +11,7 @@ import { Stage } from '../Stage';
 import './GlobalKopi.css';
 
 /** The Taste pages Kopi can be on. */
-export type KopiPage = 'home' | 'profile';
+export type KopiPage = 'home' | 'profile' | 'interviews';
 
 /**
  * What a page would like Kopi to ask. She's one character above every

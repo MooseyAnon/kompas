@@ -1,0 +1,39 @@
+/* Interview practice: the interviews page on a frosted panel. */
+
+.taste-interviews {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  padding: 64px 32px 32px;
+}
+
+.taste-interviews-panel {
+  display: flex;
+  width: min(1120px, 100%);
+  min-height: 0;
+  padding: 28px 32px;
+  overflow: auto;
+  border: 3px solid #ffffffe6;
+  border-radius: 26px;
+  background: linear-gradient(150deg, #f7faffeb, #e4ecfbe0 45%, #f1efffeb);
+  box-shadow:
+    10px 12px 0 #0565f71f,
+    0 30px 60px #1d3b6433;
+  backdrop-filter: blur(6px);
+  animation: taste-interviews-open 0.4s cubic-bezier(0.2, 0.8, 0.3, 1.15);
+  -webkit-app-region: no-drag;
+}
+
+@keyframes taste-interviews-open {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-interviews-panel {
+    animation: none;
+  }
+}

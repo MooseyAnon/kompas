@@ -47,7 +47,28 @@ vi.mock('../src/renderer/presentation/taste/pages/home/JobDiscovery', () => ({
 // Profile and the welcome card load the profile; they have their own
 // tests. Here the welcome card just steps aside.
 vi.mock('../src/renderer/presentation/taste/pages/profile/Profile', () => ({
-  Profile: () => <h1>Profile</h1>,
+  Profile: ({ onPractiseInterview }: { onPractiseInterview?: () => void }) => (
+    <>
+      <h1>Profile</h1>
+      <button type="button" onClick={onPractiseInterview}>
+        Practise a mock interview
+      </button>
+    </>
+  ),
+}));
+vi.mock('../src/renderer/pages/interviews/InterviewsPage', () => ({
+  InterviewsPage: ({
+    onNavigate,
+  }: {
+    onNavigate?: (destination: string) => void;
+  }) => (
+    <>
+      <h1>Interviews</h1>
+      <button type="button" onClick={() => onNavigate?.('settings')}>
+        Set up local AI
+      </button>
+    </>
+  ),
 }));
 vi.mock('../src/renderer/presentation/taste/pages/onboarding/Finale', () => ({
   Finale: ({ onDone }: { onDone: () => void }) => (
@@ -163,6 +184,31 @@ describe('Taste shell', () => {
     await act(async () => button('Home').click());
     expect(heading()).toBe('Home');
     expect(button('Back').disabled).toBe(true);
+  });
+
+  it('opens interview practice from Profile, and goes back to it', async () => {
+    saveTheme('taste');
+    await renderApp();
+    await act(async () => button('Welcome back').click());
+
+    await act(async () => button('Profile').click());
+    await act(async () => button('Practise a mock interview').click());
+    expect(heading()).toBe('Interviews');
+
+    await act(async () => button('Back').click());
+    expect(heading()).toBe('Profile');
+  });
+
+  it('sends Local AI set-up to the classic look until Taste has settings', async () => {
+    saveTheme('taste');
+    await renderApp();
+    await act(async () => button('Welcome back').click());
+    await act(async () => button('Profile').click());
+    await act(async () => button('Practise a mock interview').click());
+
+    await act(async () => button('Set up local AI').click());
+    expect(readTheme()).toBe('meadow');
+    expect(shown('classic-shell')).toBe(true);
   });
 
   it('onboards someone new in the look they picked', async () => {

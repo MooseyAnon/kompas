@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { fakeLottie } from './fixtures/fake-lottie';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,8 @@ import {
   replayOnboarding,
   saveTheme,
 } from '../src/renderer/presentation/taste/theme';
+
+vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 
 const onboarding = vi.hoisted(() => ({ completed: true }));
 

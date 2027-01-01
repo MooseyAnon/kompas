@@ -11,6 +11,8 @@ import laptop from '../../assets/laptop.png';
 import cardFan from '../../assets/card-fan.png';
 import revealPanel from '../../assets/reveal-panel.png';
 import { Float } from '../../Float';
+import { useKopi } from '../../kopi/GlobalKopi';
+import { addToPool } from '../../skills/skillTalk';
 import { Stage } from '../../Stage';
 import { DeckCorner } from './DeckCorner';
 import { FullRole } from './FullRole';
@@ -484,6 +486,28 @@ export function RoleDeck({
       GENERATING_MS + FILING_MS + FILED_GRACE_MS,
     );
   };
+  // Skills the role asks for that you don't have yet, most important
+  // first.
+  const match = detail?.match ?? null;
+  const missing =
+    match?.status === 'scored' && (match.coverage ?? 1) < 1
+      ? match.unmatched
+      : [];
+  useEffect(() => {
+    if (missing.length) addToPool(missing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail]);
+
+  // Kopi asks about this role's gaps. She's above the page, so moving to
+  // another role changes what she asks next, not what she's asking now.
+  useKopi('deck', {
+    page: 'home',
+    topic: `role:${current.opportunityId}`,
+    skills: missing,
+    beside: true,
+    hidden: Boolean(overlay) || fullRole,
+  });
+
   const card = detail ? roleCardOf(detail) : null;
 
   useEffect(() => {

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { KopiProvider } from './kopi/GlobalKopi';
 import { JobDiscovery } from './pages/home/JobDiscovery';
 import { TasteOnboarding } from './pages/onboarding/TasteOnboarding';
 import { TasteNav } from './nav/TasteNav';
@@ -18,6 +19,8 @@ export type TastePage = 'home' | 'profile';
  * dawn. Pages open on top of each other; the yellow button goes back one,
  * green goes home and red opens Profile. Home (job discovery) stays
  * mounted underneath, so the deck keeps its place while Profile is open.
+ * Kopi is one layer above every page, so moving between them never resets
+ * the question she's asking.
  *
  * Profile arrives in its own change; until then it shows a placeholder.
  */
@@ -80,24 +83,26 @@ export function TasteShell({
       <WindowDrag />
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
 
-      <div className="taste-page" hidden={page !== 'home'}>
-        <JobDiscovery
-          tutorial={justOnboarded}
-          onDoneForDay={() => open('profile')}
-        />
-      </div>
-      {page === 'profile' && (
-        <div className="taste-page">
-          <Placeholder title="Profile" />
+      <KopiProvider page={page}>
+        <div className="taste-page" hidden={page !== 'home'}>
+          <JobDiscovery
+            tutorial={justOnboarded}
+            onDoneForDay={() => open('profile')}
+          />
         </div>
-      )}
+        {page === 'profile' && (
+          <div className="taste-page">
+            <Placeholder title="Profile" />
+          </div>
+        )}
 
-      <TasteNav
-        page={page}
-        onBack={pages.length > 1 ? back : null}
-        onHome={() => setPages(['home'])}
-        onProfile={() => open('profile')}
-      />
+        <TasteNav
+          page={page}
+          onBack={pages.length > 1 ? back : null}
+          onHome={() => setPages(['home'])}
+          onProfile={() => open('profile')}
+        />
+      </KopiProvider>
 
       {rising && (
         <div

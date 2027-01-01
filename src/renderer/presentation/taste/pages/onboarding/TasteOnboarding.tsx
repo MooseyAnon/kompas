@@ -12,6 +12,7 @@ import { Stage } from '../../Stage';
 import { WindowDrag } from '../../WindowDrag';
 import wordmark from './assets/kopi-wordmark.png';
 import { BrainTag } from './BrainTag';
+import { Finale } from './Finale';
 import { Intro } from './intro/Intro';
 import { SetupBackdrop } from './pieces';
 import { BrainStep } from './steps/BrainStep';
@@ -35,7 +36,7 @@ const FRAME_HEIGHT = 766;
 /**
  * Name comes straight after the CV, so it can be filled in from it. Roles
  * come late, giving the brain that reads the CV the most time to
- * download. Picking their character ends it.
+ * download. Picking their character leads into their new ID card.
  */
 const STEPS = [
   'intro',
@@ -219,6 +220,9 @@ export function TasteOnboarding({
   const next = () => goTo(STEPS[Math.min(index + 1, STEPS.length - 1)]);
   const back = () => goTo(STEPS[Math.max(index - 1, 0)]);
 
+  // Set up: the ID card drops in before the app opens.
+  const [finale, setFinale] = useState(false);
+
   const finish = async (final: Answers) => {
     setBusy(true);
     setProblem(null);
@@ -231,7 +235,7 @@ export function TasteOnboarding({
         return;
       }
       if (!replay) await completeOnboarding();
-      onComplete();
+      setFinale(true);
     } catch (error) {
       setProblem(
         `Couldn’t finish setting up${
@@ -251,12 +255,14 @@ export function TasteOnboarding({
       <WindowDrag />
       <SetupBackdrop />
       <Stage label="Getting started" width={FRAME_WIDTH} height={FRAME_HEIGHT}>
-        {step !== 'intro' && (
+        {step !== 'intro' && !finale && (
           <img className="taste-ob-wordmark" src={wordmark} alt="Kopi" />
         )}
+        {finale && <Finale onDone={onComplete} />}
         <div
           className={`taste-ob-page${leaving ? ' is-leaving' : ''}`}
           key={step}
+          hidden={finale}
           inert={leaving || undefined}
         >
           {step === 'intro' && <Intro onBegin={next} />}
@@ -322,10 +328,10 @@ export function TasteOnboarding({
           )}
         </div>
       </Stage>
-      {step !== 'intro' && step !== 'brain' && (
+      {step !== 'intro' && step !== 'brain' && !finale && (
         <BrainTag found={brain.found} onOpen={() => goTo('brain')} />
       )}
-      {step !== 'intro' && (
+      {step !== 'intro' && !finale && (
         <nav className="taste-nav" aria-label="Pages">
           <button
             type="button"

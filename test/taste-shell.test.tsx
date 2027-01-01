@@ -44,6 +44,22 @@ vi.mock('../src/renderer/presentation/taste/pages/home/JobDiscovery', () => ({
   JobDiscovery: () => <h1>Home</h1>,
 }));
 
+// Profile and the welcome card load the profile; they have their own
+// tests. Here the welcome card just steps aside.
+vi.mock('../src/renderer/presentation/taste/pages/profile/Profile', () => ({
+  Profile: () => <h1>Profile</h1>,
+}));
+vi.mock('../src/renderer/presentation/taste/pages/onboarding/Finale', () => ({
+  Finale: ({ onDone }: { onDone: () => void }) => (
+    <button type="button" onClick={onDone}>
+      Welcome back
+    </button>
+  ),
+}));
+vi.mock('../src/renderer/presentation/taste/brain/useBrain', () => ({
+  useWaitingCvReader: () => undefined,
+}));
+
 vi.mock('../src/renderer/pages/onboarding/Onboarding', () => ({
   Onboarding: () => <div data-testid="classic-onboarding" />,
 }));
@@ -61,6 +77,13 @@ beforeEach(() => {
   (
     globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -71,6 +94,7 @@ afterEach(() => {
   container.remove();
   window.localStorage.clear();
   onboarding.completed = true;
+  vi.unstubAllGlobals();
 });
 
 async function renderApp() {
@@ -114,9 +138,7 @@ describe('Taste shell', () => {
     expect(shown('taste-shell')).toBe(true);
     expect(shown('classic-shell')).toBe(false);
 
-    // Profile is still a placeholder, with a way back.
-    await act(async () => button('Profile').click());
-    await act(async () => button('Use the classic look').click());
+    await act(async () => saveTheme('meadow'));
     expect(shown('classic-shell')).toBe(true);
     expect(readTheme()).toBe('meadow');
   });
@@ -156,12 +178,17 @@ describe('Taste shell', () => {
     expect(container.querySelector('.taste-dawn')).not.toBeNull();
   });
 
-  it('opens without the dawn when simply starting the app again', async () => {
+  it('opens with the ID card, then the dawn, when starting the app again', async () => {
     saveTheme('taste');
     await renderApp();
 
     expect(shown('taste-shell')).toBe(true);
+    expect(container.querySelector('.taste-welcome')).not.toBeNull();
     expect(container.querySelector('.taste-dawn')).toBeNull();
+
+    await act(async () => button('Welcome back').click());
+    expect(container.querySelector('.taste-welcome')).toBeNull();
+    expect(container.querySelector('.taste-dawn')).not.toBeNull();
   });
 
   it('replays Taste onboarding, then opens the Taste shell', async () => {

@@ -658,6 +658,24 @@ describe('the companion’s skill check-ins', () => {
     ).toBe(false);
   });
 
+  it('still names the entry she’s asking about when the topic moves on', async () => {
+    places = [{ title: 'Barista', organisation: 'Fernhill Café' }];
+    await act(async () =>
+      root.render(<SkillChat topic="profile" skills={[]} asksAboutEntries />),
+    );
+    await act(async () => {
+      vi.advanceTimersByTime(4000);
+    });
+    expect(container.textContent).toContain('Barista, Fernhill Café');
+
+    // An application opens over Profile; it doesn't ask about entries.
+    await act(async () =>
+      root.render(<SkillChat topic="application:1" skills={[]} />),
+    );
+    expect(container.textContent).toContain('Barista, Fernhill Café');
+    expect(container.textContent).not.toContain('entry:');
+  });
+
   it('only asks about entries where it’s turned on', async () => {
     places = [{ title: 'Barista', organisation: 'Fernhill Café' }];
     await act(async () => root.render(<SkillChat skills={[]} />));

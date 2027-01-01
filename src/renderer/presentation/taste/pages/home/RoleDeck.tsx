@@ -298,6 +298,7 @@ export function RoleDeck({
   canGoBack,
   onToggleSaved,
   onGenerateCv,
+  cvBusy = false,
   filedCount = 0,
   cvWriting = false,
   onOpenFolder,
@@ -326,6 +327,8 @@ export function RoleDeck({
   onToggleSaved: () => void;
   /** Writes a CV tailored to the role; without it there's no button. */
   onGenerateCv?: () => void;
+  /** Another CV is being written: Generate CV waits for it. */
+  cvBusy?: boolean;
   filedCount?: number;
   /** A tailored CV is being written in the background. */
   cvWriting?: boolean;
@@ -469,7 +472,7 @@ export function RoleDeck({
 
   // "Generating", then the card pours into the folder bottom left.
   const generateCv = () => {
-    if (cv !== 'idle' || !onGenerateCv) return;
+    if (cv !== 'idle' || cvBusy || !onGenerateCv) return;
     if (hint) dismissHint();
 
     const id = current.opportunityId;
@@ -546,11 +549,16 @@ export function RoleDeck({
           type="button"
           className="taste-generate"
           data-state={cv}
-          disabled={!detail || cv !== 'idle'}
+          disabled={!detail || cv !== 'idle' || cvBusy}
+          title={cvBusy ? 'Kopi writes one CV at a time' : undefined}
           onClick={generateCv}
         >
           <Sparkles />
-          {cv === 'idle' ? 'Generate CV' : 'Generating…'}
+          {cv !== 'idle'
+            ? 'Generating…'
+            : cvBusy
+              ? 'Writing another CV…'
+              : 'Generate CV'}
         </button>
       )}
       <button

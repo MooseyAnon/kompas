@@ -38,3 +38,34 @@ export function onThemeChange(listener: (theme: ThemeName) => void) {
   window.addEventListener(CHANGE_EVENT, handle);
   return () => window.removeEventListener(CHANGE_EVENT, handle);
 }
+
+const REPLAY_EVENT = 'kompas:taste-onboarding';
+
+/**
+ * Set until the replay finishes, for a Taste shell that opens after the
+ * request: coming from the classic look, it isn't there to hear the event.
+ */
+let replayWanted = false;
+
+/**
+ * Runs Taste onboarding again for someone already set up, in Taste. Their
+ * answers are saved to their profile and search, as the first time.
+ */
+export function replayOnboarding(): void {
+  replayWanted = true;
+  saveTheme('taste');
+  window.dispatchEvent(new Event(REPLAY_EVENT));
+}
+
+export function isReplayWanted(): boolean {
+  return replayWanted;
+}
+
+export function finishReplay(): void {
+  replayWanted = false;
+}
+
+export function onReplayOnboarding(listener: () => void) {
+  window.addEventListener(REPLAY_EVENT, listener);
+  return () => window.removeEventListener(REPLAY_EVENT, listener);
+}

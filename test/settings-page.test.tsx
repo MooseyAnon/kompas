@@ -916,6 +916,18 @@ describe('active Settings', () => {
     window.localStorage.removeItem('kompas.theme');
   });
 
+  it('replays onboarding in the Taste look from System', async () => {
+    const replays = vi.fn();
+    window.addEventListener('kompas:taste-onboarding', replays);
+    await click('settings-nav-system');
+    await click('system-replay-taste-onboarding');
+
+    expect(replays).toHaveBeenCalledTimes(1);
+    expect(window.localStorage.getItem('kompas.theme')).toBe('taste');
+    window.removeEventListener('kompas:taste-onboarding', replays);
+    window.localStorage.removeItem('kompas.theme');
+  });
+
   it('shows real system capacity and partial signals, and recovers after a failed refresh', async () => {
     await click('settings-nav-system');
     expect(

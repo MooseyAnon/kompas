@@ -3,11 +3,41 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/renderer/App';
-import { readTheme, saveTheme } from '../src/renderer/presentation/taste/theme';
+import {
+  readTheme,
+  replayOnboarding,
+  saveTheme,
+} from '../src/renderer/presentation/taste/theme';
+
+const onboarding = vi.hoisted(() => ({ completed: true }));
 
 vi.mock('../src/renderer/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/renderer/api')>()),
-  getOnboardingStatus: vi.fn(async () => ({ completed: true })),
+  getOnboardingStatus: vi.fn(async () => ({ ...onboarding })),
+}));
+
+// Onboarding has its own tests; here it only needs to say it's finished.
+vi.mock(
+  '../src/renderer/presentation/taste/pages/onboarding/TasteOnboarding',
+  () => ({
+    TasteOnboarding: ({
+      onComplete,
+      replay = false,
+    }: {
+      onComplete: () => void;
+      replay?: boolean;
+    }) => (
+      <div data-testid="taste-onboarding" data-replay={replay || undefined}>
+        <button type="button" onClick={onComplete}>
+          Finish onboarding
+        </button>
+      </div>
+    ),
+  }),
+);
+
+vi.mock('../src/renderer/pages/onboarding/Onboarding', () => ({
+  Onboarding: () => <div data-testid="classic-onboarding" />,
 }));
 
 // The classic shell loads every classic page; these tests only need to
@@ -32,6 +62,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   window.localStorage.clear();
+  onboarding.completed = true;
 });
 
 async function renderApp() {
@@ -97,5 +128,33 @@ describe('Taste shell', () => {
     await act(async () => button('Home').click());
     expect(heading()).toBe('Home');
     expect(button('Back').disabled).toBe(true);
+  });
+
+  it('onboards someone new in the look they picked', async () => {
+    onboarding.completed = false;
+    await renderApp();
+    expect(shown('classic-onboarding')).toBe(true);
+
+    await act(async () => saveTheme('taste'));
+    expect(shown('taste-onboarding')).toBe(true);
+
+    await act(async () => button('Finish onboarding').click());
+    expect(shown('taste-shell')).toBe(true);
+  });
+
+  it('replays Taste onboarding, then opens the Taste shell', async () => {
+    await renderApp();
+
+    await act(async () => replayOnboarding());
+    expect(readTheme()).toBe('taste');
+    expect(
+      container
+        .querySelector('[data-testid="taste-onboarding"]')
+        ?.getAttribute('data-replay'),
+    ).toBe('true');
+
+    await act(async () => button('Finish onboarding').click());
+    expect(shown('taste-onboarding')).toBe(false);
+    expect(shown('taste-shell')).toBe(true);
   });
 });

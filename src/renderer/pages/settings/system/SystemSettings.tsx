@@ -13,7 +13,7 @@ import { getInferenceHardware, systemPing } from '../../../api';
 import { Button } from '../../../presentation/components/Button';
 import { Card } from '../../../presentation/components/Card';
 import { Disclosure } from '../../../presentation/components/Disclosure';
-import { saveTheme } from '../../../presentation/taste/theme';
+import { replayOnboarding, saveTheme } from '../../../presentation/taste/theme';
 import { errorText } from '../shared';
 import './SystemSettings.css';
 
@@ -156,16 +156,26 @@ export function SystemSettings({
           <h3>Taste look</h3>
           <p>
             Try the new look. Some of its pages are still being made; you can
-            come back to this one at any time.
+            come back to this one at any time. Replaying onboarding saves your
+            answers to your profile and search.
           </p>
         </div>
-        <Button
-          variant="secondary"
-          data-testid="system-try-taste"
-          onClick={() => saveTheme('taste')}
-        >
-          Try Taste
-        </Button>
+        <div className="system-theme-actions">
+          <Button
+            variant="secondary"
+            data-testid="system-try-taste"
+            onClick={() => saveTheme('taste')}
+          >
+            Try Taste
+          </Button>
+          <Button
+            variant="ghost"
+            data-testid="system-replay-taste-onboarding"
+            onClick={replayOnboarding}
+          >
+            Replay onboarding
+          </Button>
+        </div>
       </Card>
       {load.state === 'loading' && (
         <p role="status">Reading system information…</p>

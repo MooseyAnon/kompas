@@ -33,6 +33,10 @@ export function App() {
   const [theme, setTheme] = useState<ThemeName>(readTheme);
   useEffect(() => onThemeChange(setTheme), []);
 
+  // Taste runs its own onboarding; the classic look keeps this one.
+  const inTaste = theme === 'taste';
+  const statusKnown = status === 'incomplete' || status === 'complete';
+
   return (
     <ErrorBoundary>
       <Notifications>
@@ -43,11 +47,16 @@ export function App() {
             <Button onClick={() => void load()}>Try again</Button>
           </div>
         )}
-        {status === 'incomplete' && (
+        {inTaste && statusKnown && (
+          <TasteShell
+            setupDone={status === 'complete'}
+            onSetupDone={() => setStatus('complete')}
+          />
+        )}
+        {!inTaste && status === 'incomplete' && (
           <Onboarding onComplete={() => setStatus('complete')} />
         )}
-        {status === 'complete' &&
-          (theme === 'taste' ? <TasteShell /> : <Shell />)}
+        {!inTaste && status === 'complete' && <Shell />}
       </Notifications>
     </ErrorBoundary>
   );

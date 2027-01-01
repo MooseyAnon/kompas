@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { InterviewsPage } from '../../../../pages/interviews/InterviewsPage';
-import { saveTheme } from '../../theme';
+import { SettingsWindow } from '../settings/SettingsWindow';
+import { Stage } from '../../Stage';
 import './TasteInterviews.css';
 
 /**
@@ -9,17 +10,30 @@ import './TasteInterviews.css';
  * interview screens.
  */
 export function TasteInterviews() {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
   return (
     <section className="taste-interviews" aria-label="Interviews">
       <div className="taste-interviews-panel">
         <InterviewsPage
           onNavigate={(destination) => {
-            // Local AI lives in Settings, which Taste doesn't have yet:
-            // until it does, that's in the classic look.
-            if (destination === 'settings') saveTheme('meadow');
+            if (destination === 'settings') setSettingsOpen(true);
           }}
         />
       </div>
+
+      {/* An empty stage, so Settings is drawn at stage scale like it is
+          from Profile. */}
+      {settingsOpen && (
+        <div className="taste-interviews-settings">
+          <Stage label="Settings">
+            <SettingsWindow
+              start="local-ai"
+              onClose={() => setSettingsOpen(false)}
+            />
+          </Stage>
+        </div>
+      )}
     </section>
   );
 }

@@ -37,3 +37,11 @@
     animation: none;
   }
 }
+
+/* Settings, opened from "Set up local AI", over the whole window. */
+.taste-interviews-settings {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}

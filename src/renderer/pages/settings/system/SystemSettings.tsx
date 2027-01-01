@@ -31,8 +31,11 @@ function capacity(bytes: number | null): string {
 
 export function SystemSettings({
   onOpenLocalAi,
+  showLookSwitch = true,
 }: {
   onOpenLocalAi: () => void;
+  /** Taste's own settings show their look switch, so hide this one. */
+  showLookSwitch?: boolean;
 }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const sequence = useRef(0);
@@ -151,32 +154,34 @@ export function SystemSettings({
           Refresh
         </Button>
       </div>
-      <Card padding="compact" className="system-theme">
-        <div>
-          <h3>Taste look</h3>
-          <p>
-            Try the new look. Some of its pages are still being made; you can
-            come back to this one at any time. Replaying onboarding saves your
-            answers to your profile and search.
-          </p>
-        </div>
-        <div className="system-theme-actions">
-          <Button
-            variant="secondary"
-            data-testid="system-try-taste"
-            onClick={() => saveTheme('taste')}
-          >
-            Try Taste
-          </Button>
-          <Button
-            variant="ghost"
-            data-testid="system-replay-taste-onboarding"
-            onClick={replayOnboarding}
-          >
-            Replay onboarding
-          </Button>
-        </div>
-      </Card>
+      {showLookSwitch && (
+        <Card padding="compact" className="system-theme">
+          <div>
+            <h3>Taste look</h3>
+            <p>
+              Try the new look. Some of its pages are still being made; you can
+              come back to this one at any time. Replaying onboarding saves your
+              answers to your profile and search.
+            </p>
+          </div>
+          <div className="system-theme-actions">
+            <Button
+              variant="secondary"
+              data-testid="system-try-taste"
+              onClick={() => saveTheme('taste')}
+            >
+              Try Taste
+            </Button>
+            <Button
+              variant="ghost"
+              data-testid="system-replay-taste-onboarding"
+              onClick={replayOnboarding}
+            >
+              Replay onboarding
+            </Button>
+          </div>
+        </Card>
+      )}
       {load.state === 'loading' && (
         <p role="status">Reading system information…</p>
       )}

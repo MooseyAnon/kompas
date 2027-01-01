@@ -30,7 +30,7 @@ import { useKopi } from '../../kopi/GlobalKopi';
 import { pool } from '../../skills/skillTalk';
 import { FilesWindow } from './FilesWindow';
 import { SearchWindow } from '../../search/SearchWindow';
-import { saveTheme } from '../../theme';
+import { SettingsWindow } from '../settings/SettingsWindow';
 import { ApplicationDialog } from '../jobs/applications/ApplicationDialog';
 import box from './assets/box.png';
 import coral from './assets/coral.png';
@@ -413,15 +413,12 @@ function Garden({ data, now }: { data: ProfileData; now: Date }) {
 export function IdCard({
   data,
   now,
-  onClassicLook,
+  onSettings,
 }: {
   data: ProfileData;
   now: Date;
-  /**
-   * Shows a gear on the card (on Profile, not onboarding) that switches
-   * back to the classic look, until Taste has its own settings.
-   */
-  onClassicLook?: () => void;
+  /** Shows a gear on the card (on Profile, not onboarding) for Settings. */
+  onSettings?: () => void;
 }) {
   const { profile, targets, applications } = data;
   const name = profile.displayName.trim() || 'You';
@@ -451,13 +448,13 @@ export function IdCard({
       <div className="taste-id-card">
         <span className="taste-id-slot" aria-hidden="true" />
         <div className="taste-id-face">
-          {onClassicLook && (
+          {onSettings && (
             <button
               type="button"
               className="taste-id-settings"
-              aria-label="Use the classic look"
-              title="Use the classic look"
-              onClick={onClassicLook}
+              aria-label="Settings"
+              title="Settings"
+              onClick={onSettings}
             >
               <Settings aria-hidden="true" />
             </button>
@@ -962,6 +959,7 @@ export function Profile({
   const [now, setNow] = useState(() => new Date());
   const [filesOpen, setFilesOpen] = useState(false);
   const [finding, setFinding] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // The applications as history listed them when one was opened, so one
   // moved back to Ready stays in reach of the arrows.
   const [viewing, setViewing] = useState<{
@@ -996,7 +994,7 @@ export function Profile({
           ),
           asksAboutEntries: true,
           // The application dialog asks her itself.
-          hidden: celebrate || filesOpen || finding,
+          hidden: celebrate || filesOpen || finding || settingsOpen,
           onLearned: () => void reload(),
         }
       : null,
@@ -1032,7 +1030,7 @@ export function Profile({
           <IdCard
             data={data}
             now={now}
-            onClassicLook={() => saveTheme('meadow')}
+            onSettings={() => setSettingsOpen(true)}
           />
           <Targets
             data={data}
@@ -1087,6 +1085,9 @@ export function Profile({
               onClose={() => setFilesOpen(false)}
               onChanged={() => void reload()}
             />
+          )}
+          {settingsOpen && (
+            <SettingsWindow onClose={() => setSettingsOpen(false)} />
           )}
         </div>
       )}

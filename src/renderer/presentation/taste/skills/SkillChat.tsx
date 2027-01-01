@@ -277,6 +277,10 @@ export function SkillChat({
   );
   const entryRef = useRef(entryByKey);
   entryRef.current = entryByKey;
+  // Every entry read so far: a question already asked still names its
+  // entry when she moves to a topic that doesn't ask about entries.
+  const named = useRef(new Map<string, ThinEntry>());
+  for (const [key, entry] of entryByKey) named.current.set(key, entry);
   const skillsKey = skills.join('\n');
   useEffect(() => {
     let current = true;
@@ -433,7 +437,7 @@ export function SkillChat({
     place?: Place | null,
   ) => {
     // A thin entry's story belongs to that entry: no need to ask where.
-    const entry = entryRef.current.get(skill);
+    const entry = named.current.get(skill);
     if (entry) place = entry.place;
     const told = typeof story !== 'string' || Boolean(story.trim());
     if (told && place === undefined) {
@@ -635,7 +639,7 @@ export function SkillChat({
 
   // The question stays in view while they answer, so it's never lost.
   const question = (skill: string) => {
-    const entry = entryRef.current.get(skill);
+    const entry = named.current.get(skill);
     if (entry) return entryQuestion(entry);
     return kindOf(skill) === 'skill'
       ? `Ooh, tell me about a time you used ${skill.trim()}?`
@@ -644,7 +648,7 @@ export function SkillChat({
   // What it's about: the entry, the skill or the line from the job ad,
   // unless the question already names it.
   const subject = (skill: string) => {
-    const entry = entryRef.current.get(skill);
+    const entry = named.current.get(skill);
     return entry ? placeName(entry.place) : skill.trim();
   };
   const about = (skill: string) =>
@@ -860,7 +864,7 @@ export function SkillChat({
             <Keyboard aria-hidden="true" /> Type it
           </button>
         </div>
-        {entryRef.current.has(skill) ? (
+        {named.current.has(skill) ? (
           <button
             type="button"
             className="taste-chat-skip"
@@ -964,7 +968,7 @@ export function SkillChat({
           autoFocus
           rows={4}
           maxLength={2000}
-          placeholder={placeholderFor(entryRef.current.get(skill))}
+          placeholder={placeholderFor(named.current.get(skill))}
           onChange={(event) => setDraft(event.currentTarget.value)}
           onKeyDown={(event) => event.stopPropagation()}
         />

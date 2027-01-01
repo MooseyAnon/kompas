@@ -132,6 +132,15 @@ describe('Taste onboarding', () => {
     });
     expect(calls('onboarding.complete')).toHaveLength(1);
     expect(window.localStorage.getItem('kompas.taste.hood')).toBe('tangerine');
+
+    // The new ID card drops in, then the app opens.
+    expect(
+      page.container.querySelector('.taste-ob-finale .taste-id'),
+    ).not.toBeNull();
+    expect(onComplete).not.toHaveBeenCalled();
+    await click(button('See my first job'));
+    expect(document.querySelector('.taste-dusk')).not.toBeNull();
+    await advance(900);
     expect(onComplete).toHaveBeenCalledTimes(1);
   });
 

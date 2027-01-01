@@ -4,6 +4,7 @@ import type {
   OpportunitySummary,
 } from '../../../../../shared/contracts/job-discovery';
 import {
+  ApiError,
   decideReviewOpportunity,
   getReviewOpportunity,
   listReviewOpportunities,
@@ -257,6 +258,31 @@ export function useDiscoveryDeck() {
     }));
   }, [state.index, state.roles, write]);
 
+  // Filed into the CV folder: saved (CV tailoring works from saved roles),
+  // and gone from the row; going back won't bring it up again.
+  const fileRole = useCallback(async () => {
+    if (!current) return;
+    const id = current.opportunityId;
+    setNotice(null);
+    try {
+      if (!savedIds.has(id)) await decideReviewOpportunity(id, 'saved');
+    } catch (error) {
+      // Already in the application history: that's filed too.
+      if (!(error instanceof ApiError && error.code === 'CONFLICT'))
+        setNotice('That role wasn’t saved, so its CV can’t be written.');
+    }
+    setArrival('front');
+    setState((deck) => {
+      const roles = deck.roles.filter((role) => role.opportunityId !== id);
+      if (deck.index >= roles.length) swipedAll.current = true;
+      return {
+        ...deck,
+        roles,
+        phase: deck.index >= roles.length ? 'done' : 'deck',
+      };
+    });
+  }, [current, savedIds]);
+
   return {
     phase: state.phase,
     passedCount,
@@ -278,6 +304,7 @@ export function useDiscoveryDeck() {
     retry,
     skip,
     toggleSaved,
+    fileRole,
     setNotice,
     reload: load,
   };

@@ -1,0 +1,578 @@
+/* One application, opened from Application history. Shares the Tailored
+   CVs window's frame (taste-cvs) and adds the job ad's facts, the CV,
+   notes and the pixel timeline. */
+
+.taste-cvs.taste-app {
+  position: relative;
+  width: 900px;
+  max-height: 860px;
+}
+
+.taste-app-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Title bar: arrows between applications ---------- */
+.taste-app-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 14px;
+  font:
+    400 17px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #33406a;
+}
+
+.taste-cvs-title .taste-app-steps button {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: #dfe7f7;
+  box-shadow: none;
+}
+
+.taste-cvs-title .taste-app-steps button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.taste-app-body {
+  overflow-y: auto;
+  padding: 22px 26px 26px;
+}
+
+.taste-app-loading {
+  margin: 40px 0;
+  text-align: center;
+  color: #4a5270;
+}
+
+/* ---------- Header ---------- */
+.taste-app-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.taste-app-tile {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  background: #ffe1d6;
+  font:
+    400 30px 'Taste Pixelify Sans',
+    var(--taste-font);
+  color: #262a52;
+}
+
+.taste-app-what {
+  flex: 1;
+  min-width: 0;
+}
+
+.taste-app-what h3 {
+  margin: 0;
+  font: 700 26px var(--taste-font);
+  color: #16162a;
+}
+
+.taste-app-what p {
+  margin: 4px 0 0;
+  font: 400 17px var(--taste-font);
+  color: #4a5270;
+}
+
+.taste-app-what a,
+.taste-app-what button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 17px var(--taste-font);
+  color: #1557c0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.taste-app-where {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.taste-app-watching {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font:
+    400 13px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #5a3fc0;
+}
+
+.taste-app-watching svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ---------- Two columns ---------- */
+.taste-app-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 16px;
+  align-items: start;
+}
+
+.taste-app-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.taste-app-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.taste-app-facts div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.taste-app-facts dt {
+  font:
+    400 11px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 1px;
+  color: #4a5270;
+  text-transform: uppercase;
+}
+
+.taste-app-facts dd {
+  margin: 2px 0 0;
+  font: 600 16px var(--taste-font);
+  color: #16162a;
+}
+
+.taste-app-card {
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.taste-app-card header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.taste-app-card h4,
+.taste-app-notes label {
+  margin: 0 0 10px;
+  font: 700 16px var(--taste-font);
+  color: #16162a;
+}
+
+.taste-app-count {
+  font:
+    400 13px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #146b2c;
+}
+
+.taste-app-asks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-app-asks li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font: 500 15px var(--taste-font);
+  color: #16162a;
+}
+
+/* A plain checkbox: ticked for what the CV already shows. */
+.taste-app-box {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border: 2px solid #33406a;
+  border-radius: 4px;
+  background: #ffffff;
+  font: 700 12px var(--taste-font);
+  color: #ffffff;
+}
+
+.taste-app-asks li[data-shown='true'] .taste-app-box {
+  border-color: #33406a;
+  background: #33406a;
+}
+
+.taste-app-asks li[data-shown='false'] {
+  color: #4a5270;
+}
+
+.taste-app-cv {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.taste-app-cv > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: #4a5270;
+}
+
+.taste-app-file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 500 15px var(--taste-font);
+  color: #16162a;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.taste-app-cv button {
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: #33406a;
+  cursor: pointer;
+}
+
+.taste-app-cv button:hover,
+.taste-app-cv button:focus-visible {
+  background: #eef2fd;
+}
+
+.taste-app-cv button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.taste-app-notes {
+  display: flex;
+  flex-direction: column;
+}
+
+.taste-app-notes textarea {
+  min-height: 70px;
+  padding: 10px 12px;
+  border: 1.5px solid #cdd8ef;
+  border-radius: 12px;
+  background: #ffffff;
+  font: 400 15px var(--taste-font);
+  color: #16162a;
+  resize: vertical;
+}
+
+.taste-app-notes textarea::placeholder {
+  color: #6b7390;
+}
+
+.taste-app-saved,
+.taste-app-note {
+  margin: 6px 0 0;
+  font:
+    400 13px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #4a5270;
+}
+
+.taste-app-note {
+  margin-top: 14px;
+}
+
+/* ---------- The pixel timeline ---------- */
+.taste-timeline {
+  --step: #8a90a0;
+  --step-ink: #5d6375;
+  padding: 16px 16px 10px;
+  border-radius: 16px;
+  background: #eef2fd;
+}
+
+.taste-timeline [data-status='ready'] {
+  --step: #f0b400;
+  --step-ink: #7a5a00;
+  --step-on: #2b2000;
+}
+
+.taste-timeline [data-status='applied'] {
+  --step: #1a73f5;
+  --step-ink: #1557c0;
+}
+
+.taste-timeline [data-status='heard'] {
+  --step: #7c5ce0;
+  --step-ink: #5a3fc0;
+}
+
+.taste-timeline [data-status='interview'] {
+  --step: #1c8a3a;
+  --step-ink: #146b2c;
+}
+
+.taste-timeline [data-status='offer'] {
+  --step: #0f7a6a;
+  --step-ink: #0b5e52;
+}
+
+.taste-timeline h3 {
+  margin: 0 0 12px;
+  font:
+    400 13px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 3px;
+  color: #33406a;
+}
+
+.taste-timeline ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.taste-timeline li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+  padding-bottom: 18px;
+}
+
+.taste-timeline li:last-child {
+  padding-bottom: 4px;
+}
+
+.taste-timeline-rail {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* The dotted line down to the next step: in this step's colour once it's
+   done, grey from the current step on. */
+.taste-timeline li:not(:last-child) .taste-timeline-rail::after {
+  content: '';
+  position: absolute;
+  top: 30px;
+  bottom: -18px;
+  left: 50%;
+  width: 6px;
+  margin-left: -4px;
+  background: repeating-linear-gradient(
+    to bottom,
+    var(--line, var(--step)) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+.taste-timeline li[data-state='current'] .taste-timeline-rail::after {
+  --line: #c3c8d6;
+}
+
+.taste-timeline-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--step);
+  background: #ffffff;
+  box-shadow: 3px 3px 0 #33406a;
+  font:
+    700 14px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: var(--step-ink);
+}
+
+.taste-timeline li[data-state='done'] .taste-timeline-node {
+  background: var(--step);
+  color: var(--step-on, #ffffff);
+}
+
+.taste-timeline li[data-state='next'] .taste-timeline-node {
+  border-color: #c3c8d6;
+  box-shadow: 3px 3px 0 #c3c8d6;
+}
+
+/* Kopi stands on the current step, with a small two-frame hop. */
+.taste-timeline li[data-state='current'] {
+  padding-top: 46px;
+}
+
+/* The steps and Kopi, who's measured against it. */
+.taste-timeline-track {
+  position: relative;
+}
+
+/* Kopi stands above the current step's node and walks along the line to
+   a new one, with a small two-frame hop while she waits. */
+.taste-timeline-kopi {
+  position: absolute;
+  top: -22px;
+  left: 17px;
+  z-index: 2;
+  width: 44px;
+  height: 46px;
+  margin-left: -22px;
+  animation: taste-timeline-hop 0.9s steps(1) infinite;
+}
+
+.taste-timeline-kopi[data-walking] {
+  transition: translate 0.9s ease-in-out;
+  animation: none;
+}
+
+@keyframes taste-timeline-hop {
+  50% {
+    margin-top: -4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-timeline-kopi,
+  .taste-timeline-kopi[data-walking] {
+    transition: none;
+    animation: none;
+  }
+}
+
+.taste-timeline-body p {
+  margin: 0;
+}
+
+.taste-timeline-label {
+  font:
+    700 12px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 1px;
+  color: #4a5270;
+}
+
+.taste-timeline li[data-state='current'] .taste-timeline-label {
+  color: var(--step-ink);
+}
+
+.taste-timeline-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font:
+    700 16px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #16162a;
+}
+
+.taste-timeline li[data-state='next'] .taste-timeline-title {
+  color: #5d6375;
+}
+
+.taste-timeline-email {
+  padding: 1px 6px;
+  background: #7c5ce0;
+  box-shadow: 2px 2px 0 #33406a;
+  font:
+    700 11px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #ffffff;
+}
+
+.taste-timeline-detail {
+  margin-top: 2px;
+  font: 400 14px var(--taste-font);
+  color: #4a5270;
+}
+
+.taste-timeline-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.taste-timeline-actions button {
+  height: 38px;
+  padding: 0 12px;
+  border: 2px solid #cdd8ef;
+  border-radius: 10px;
+  background: #ffffff;
+  font:
+    700 14px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  color: #1557c0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taste-timeline-actions button[data-main] {
+  border-color: #1667e0;
+  background: #1667e0;
+  box-shadow: 3px 3px 0 #0b3e94;
+  color: #ffffff;
+}
+
+.taste-timeline-actions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* ---------- The matching stamp lifts in history ---------- */
+.taste-stamps li[data-active] {
+  translate: 0 -2px;
+  border-radius: 3px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1.5px #1a73f5;
+  transition: translate 0.15s ease-out;
+}

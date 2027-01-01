@@ -1,0 +1,169 @@
+/* Status pills and the "Where's it at?" menu, shared by the Tailored CVs
+   folder and Application history. */
+
+.taste-pill[data-status='ready'],
+.taste-status-menu [data-status='ready'],
+.taste-funnel [data-status='ready'] {
+  --status-dot: #f5b301;
+  --status-fill: #fdf0c2;
+  --status-ink: #7a5a00;
+}
+
+.taste-pill[data-status='applied'],
+.taste-status-menu [data-status='applied'],
+.taste-funnel [data-status='applied'] {
+  --status-dot: #1a73f5;
+  --status-fill: #e3ecfd;
+  --status-ink: #1a56c7;
+}
+
+.taste-pill[data-status='heard'],
+.taste-status-menu [data-status='heard'],
+.taste-funnel [data-status='heard'] {
+  --status-dot: #7c5ce6;
+  --status-fill: #ece6fb;
+  --status-ink: #5a3fc0;
+}
+
+.taste-pill[data-status='interview'],
+.taste-status-menu [data-status='interview'],
+.taste-funnel [data-status='interview'] {
+  --status-dot: #1e9e4a;
+  --status-fill: #dff3e4;
+  --status-ink: #17713a;
+}
+
+.taste-pill[data-status='offer'],
+.taste-status-menu [data-status='offer'],
+.taste-funnel [data-status='offer'] {
+  --status-dot: #0f7f6f;
+  --status-fill: #d9f1ec;
+  --status-ink: #0b5e52;
+}
+
+.taste-pill[data-status='rejected'],
+.taste-status-menu [data-status='rejected'],
+.taste-funnel [data-status='rejected'] {
+  --status-dot: #7d8494;
+  --status-fill: #e9eaee;
+  --status-ink: #4b5160;
+}
+
+.taste-pill[data-status='withdrawn'],
+.taste-status-menu [data-status='withdrawn'],
+.taste-funnel [data-status='withdrawn'] {
+  --status-dot: #c4c8d0;
+  --status-fill: #f1f2f4;
+  --status-ink: #6b7180;
+}
+
+.taste-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--status-fill);
+  font: 600 17px var(--taste-font);
+  color: var(--status-ink);
+  white-space: nowrap;
+}
+
+button.taste-pill {
+  cursor: pointer;
+  transition:
+    box-shadow 0.15s,
+    translate 0.15s;
+}
+
+/* No arrow, so the hover says it can be tapped. */
+button.taste-pill:hover:not(:disabled),
+button.taste-pill[aria-expanded='true'] {
+  box-shadow: 0 0 0 2px var(--status-dot);
+}
+
+button.taste-pill:active:not(:disabled) {
+  translate: 0 1px;
+}
+
+button.taste-pill[data-busy] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.taste-status-menu {
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 300px;
+  padding: 10px;
+  border-radius: 18px;
+  background: #ffffff;
+  box-shadow:
+    0 18px 40px #1d3b6433,
+    0 2px 6px #1d3b641a;
+  animation: taste-status-pop 0.16s ease-out;
+}
+
+@keyframes taste-status-pop {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+.taste-status-menu p {
+  margin: 6px 10px 8px;
+  font:
+    700 14px 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  letter-spacing: 2px;
+  color: #33406a;
+}
+
+.taste-status-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font: 500 18px var(--taste-font);
+  color: #16162a;
+  text-align: left;
+  cursor: pointer;
+}
+
+.taste-status-menu button:hover,
+.taste-status-menu button:focus-visible,
+.taste-status-menu button[aria-checked='true'] {
+  background: #eef3fd;
+  outline: none;
+}
+
+.taste-status-menu button svg {
+  width: 20px;
+  height: 20px;
+  margin-left: auto;
+  color: #1a73f5;
+  stroke-width: 3;
+}
+
+.taste-status-dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--status-dot);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-status-menu {
+    animation: none;
+  }
+}

@@ -2,7 +2,15 @@
 import { fakeLottie } from './fixtures/fake-lottie';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
 import type {
@@ -97,6 +105,28 @@ let backend: ReturnType<typeof vi.fn>;
 let listFails: boolean;
 let runSettled: boolean;
 let detailFails: boolean;
+// Where CV tailoring has got to, and whether roles' pages were read.
+let tailoringPhase: 'selecting' | 'review';
+let unreadable: boolean;
+
+function progress() {
+  return {
+    runId: id(80),
+    phase: tailoringPhase,
+    current: 1,
+    total: 2,
+    rewritten: tailoringPhase === 'review' ? 2 : 0,
+    unchanged: 0,
+    failed: 0,
+    issue: null,
+  };
+}
+
+const snapshot = {
+  displayName: 'Sam',
+  templateId: 'classic',
+  content: { version: 1, personal: { name: 'Sam' } },
+};
 
 const decisions = () =>
   backend.mock.calls
@@ -122,6 +152,8 @@ beforeEach(() => {
   listFails = false;
   runSettled = false;
   detailFails = false;
+  tailoringPhase = 'selecting';
+  unreadable = false;
   records = [
     summary(1, 0.5),
     summary(2, 0.88),
@@ -129,12 +161,25 @@ beforeEach(() => {
   ];
   backend = vi.fn(
     async ({
+      module,
       action,
       payload,
     }: {
+      module: string;
       action: string;
       payload: Record<string, string>;
     }) => {
+      if (module === 'cvTailoring') {
+        if (action === 'finish') return { ok: true, data: { snapshot } };
+        if (action === 'cancel') return { ok: true, data: { cancelled: true } };
+        return { ok: true, data: progress() };
+      }
+      if (action === 'cv.generatedIds') return { ok: true, data: [] };
+      if (action === 'cv.templates')
+        return { ok: true, data: [{ id: 'classic', displayName: 'Classic' }] };
+      if (action === 'cv.preview') return { ok: true, data: { html: 'CV' } };
+      if (module === 'documents' && action === 'list')
+        return { ok: true, data: { items: [] } };
       if (action === 'runs.list')
         return { ok: true, data: { items: [], nextCursor: null } };
       if (action === 'savedSearches.list')
@@ -199,7 +244,13 @@ beforeEach(() => {
         const item = records.find(
           (r) => r.opportunityId === payload.opportunityId,
         )!;
-        return { ok: true, data: { item: detail(item) } };
+        const found = detail(item);
+        return {
+          ok: true,
+          data: {
+            item: unreadable ? { ...found, verifiedCaptureId: null } : found,
+          },
+        };
       }
       if (action === 'opportunities.decide') {
         const item = records.find(
@@ -373,6 +424,111 @@ describe('Taste saving and failures', () => {
     );
     expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
     expect(decisions()).toEqual([]);
+  });
+});
+
+describe('Taste CV tailoring', () => {
+  beforeEach(() => {
+    // jsdom has no modal top layer for the CV editor's dialog.
+    Object.defineProperties(HTMLDialogElement.prototype, {
+      showModal: { configurable: true, value: vi.fn() },
+      close: { configurable: true, value: vi.fn() },
+    });
+  });
+
+  // After every test's own clean-up, which closes the editor.
+  afterAll(() => {
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  });
+
+  const calls = (action: string) =>
+    backend.mock.calls
+      .map(([input]) => input)
+      .filter(
+        (input) => input.module === 'cvTailoring' && input.action === action,
+      );
+
+  const generate = () =>
+    container.querySelector<HTMLButtonElement>('.taste-generate');
+
+  async function generateCv() {
+    await render();
+    await act(async () => generate()!.click());
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+    });
+  }
+
+  async function openFolder() {
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('.taste-folder')!.click(),
+    );
+  }
+
+  it('saves the role, then tailors a CV to it and files the card', async () => {
+    await generateCv();
+
+    expect(decisions()).toEqual([[id(2), 'saved']]);
+    expect(calls('start')[0].payload).toEqual({
+      opportunityId: id(2),
+      captureId: id(90),
+      extractionId: id(91),
+    });
+    expect(container.querySelector('h1')?.textContent).toBe('Design Intern 1');
+    expect(container.textContent).toContain('1 tailored CV');
+    // One CV at a time.
+    expect(generate()!.disabled).toBe(true);
+    expect(generate()!.textContent).toContain('Writing another CV…');
+
+    await openFolder();
+    expect(container.textContent).toContain('Design Intern 2');
+    expect(container.textContent).toContain(
+      'Picking your best evidence · 1 of 2',
+    );
+  });
+
+  it('opens the finished draft in the CV editor, named for the role', async () => {
+    tailoringPhase = 'review';
+    await generateCv();
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+    });
+
+    await openFolder();
+    expect(container.textContent).toContain('2 rewritten');
+    const check = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Check & save',
+    )!;
+    await act(async () => check.click());
+
+    expect(calls('finish')[0].payload).toEqual({
+      runId: id(80),
+      keepOriginalForFailures: false,
+    });
+    const name = container.querySelector<HTMLInputElement>('.cv-editor input');
+    expect(name?.value).toBe('Design Intern 2 – Studio 2');
+  });
+
+  it('lets the run go when cancelled', async () => {
+    await generateCv();
+    await openFolder();
+    const cancel = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Cancel',
+    )!;
+    await act(async () => cancel.click());
+
+    expect(calls('cancel')[0].payload).toEqual({ runId: id(80) });
+    expect(container.textContent).toContain(
+      'Hit Generate CV on a role and it’ll land here',
+    );
+  });
+
+  it('offers no Generate CV for a role whose page wasn’t read', async () => {
+    unreadable = true;
+    await render();
+
+    expect(generate()).toBeNull();
   });
 });
 

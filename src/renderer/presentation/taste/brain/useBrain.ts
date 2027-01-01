@@ -58,10 +58,13 @@ export async function readWaitingCv(): Promise<boolean> {
 /**
  * After setup: if a CV is still waiting for Kopi's brain (they finished
  * before the download did), look for the brain every so often and read
- * the CV once it's there. Nothing to wait for, nothing happens.
+ * the CV once it's there. Nothing to wait for, nothing happens. Only
+ * looks while `active`: during setup, the brain step does this itself.
  */
-export function useWaitingCvReader(): void {
+export function useWaitingCvReader(active: boolean): void {
   useEffect(() => {
+    if (!active) return;
+
     let stopped = false;
     let timer = 0;
 
@@ -90,7 +93,7 @@ export function useWaitingCvReader(): void {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [active]);
 }
 
 /**

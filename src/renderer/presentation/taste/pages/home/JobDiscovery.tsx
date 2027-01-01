@@ -1,13 +1,39 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { OpportunityDetail } from '../../../../../shared/contracts/job-discovery';
+import type { CvTailoringTarget } from '../../../../../shared/contracts/cv-tailoring';
+import { CvEditor } from '../../../../pages/profile/CvEditor';
 import { Stage } from '../../Stage';
 import { CaughtUp } from './CaughtUp';
 import { RevealScreen } from './RevealScreen';
 import { RoleDeck } from './RoleDeck';
 import { Searching } from './Searching';
 import { SearchWindow } from '../../search/SearchWindow';
+import { TailoredCvsWindow } from './TailoredCvsWindow';
+import { useCvTailoring } from './useCvTailoring';
 import { useRoleSearch } from './useRoleSearch';
 import { useDiscoveryDeck } from './useDiscoveryDeck';
 import './JobDiscovery.css';
+
+/**
+ * What CV tailoring needs from a role: its read job description, from the
+ * page we checked. Roles already applied for can't be tailored to.
+ */
+function tailoringTarget(
+  detail: OpportunityDetail | null,
+): CvTailoringTarget | null {
+  const extraction = detail?.extraction;
+  const readable =
+    detail?.verifiedCaptureId &&
+    extraction?.status === 'extracted' &&
+    extraction.captureId === detail.verifiedCaptureId;
+  if (!detail || !readable || detail.applicationId) return null;
+
+  return {
+    opportunityId: detail.opportunityId,
+    captureId: extraction.captureId,
+    extractionId: extraction.id,
+  };
+}
 
 /** Job discovery in the Taste theme: reveal, swipe, then all caught up. */
 export function JobDiscovery({
@@ -30,6 +56,9 @@ export function JobDiscovery({
   // Just pressed "Click to reveal": the first card arrives with a flourish.
   const [revealing, setRevealing] = useState(false);
   const [finding, setFinding] = useState(false);
+  // CVs tailored to roles, and the folder they're filed in.
+  const tailoring = useCvTailoring();
+  const [folderOpen, setFolderOpen] = useState(false);
 
   // The search finished while a card was open: reload once the deck ends.
   const reloadWhenDone = useRef(false);
@@ -118,14 +147,65 @@ export function JobDiscovery({
     />
   ) : null;
 
+  const folder = folderOpen ? (
+    <TailoredCvsWindow
+      run={tailoring.run}
+      saved={tailoring.saved}
+      onRetry={() => void tailoring.retry()}
+      onReview={() => {
+        setFolderOpen(false);
+        void tailoring.review();
+      }}
+      onCancel={tailoring.cancel}
+      onClose={() => setFolderOpen(false)}
+    />
+  ) : null;
+  const overlay = finder ?? folder;
+
+  // Ahmed's CV editor: check the tailored draft, then save it as a PDF.
+  const editor = tailoring.draft && (
+    <CvEditor
+      initialSnapshot={tailoring.draft.snapshot}
+      templates={tailoring.draft.templates}
+      backLabel="Back to your roles"
+      onClose={tailoring.closeDraft}
+      onSaved={() => {
+        tailoring.closeDraft();
+        setFolderOpen(true);
+      }}
+    />
+  );
+
+  const filedCount = tailoring.saved.length + (tailoring.run ? 1 : 0);
+  const cvWriting = Boolean(tailoring.run && !tailoring.run.error);
+
+  // The card pours into the folder, then the role is saved and its CV
+  // starts (tailoring works from saved roles).
+  const role = deck.current;
+  const target = tailoringTarget(deck.detail);
+  const generateCv =
+    role && target
+      ? () => {
+          const title = deck.detail?.title ?? role.title;
+          void deck
+            .fileRole()
+            .then(() =>
+              tailoring.start({ title, company: role.company, target }),
+            );
+        }
+      : undefined;
+
   if (deck.phase === 'done' || !deck.current)
     return (
       <CaughtUp
         onGrow={() => setFinding(true)}
         onDone={() => onDoneForDay?.()}
         onOpenSearch={() => setFinding(true)}
-        overlay={finder}
+        onOpenFolder={() => setFolderOpen(true)}
+        overlay={overlay ?? editor}
         doneCount={swiped.current}
+        filedCount={filedCount}
+        cvWriting={cvWriting}
         problem={
           search.state.phase === 'no-search'
             ? 'Tell us which roles to look for first: tap Search 🔎'
@@ -153,7 +233,12 @@ export function JobDiscovery({
       canGoBack={deck.position > 0}
       onToggleSaved={() => void deck.toggleSaved()}
       onOpenSearch={() => setFinding(true)}
-      overlay={finder}
+      onGenerateCv={generateCv}
+      cvBusy={Boolean(tailoring.run)}
+      filedCount={filedCount}
+      cvWriting={cvWriting}
+      onOpenFolder={() => setFolderOpen(true)}
+      overlay={overlay ?? editor}
       revealing={revealing && deck.position === 0}
       tutorial={tutorial}
       onRetry={deck.retry}

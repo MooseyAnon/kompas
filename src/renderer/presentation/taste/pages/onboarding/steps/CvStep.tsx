@@ -79,7 +79,7 @@ export function CvStep({
           {file
             ? brainReady
               ? 'READING IN THE BACKGROUND'
-              : 'READ ONCE KOPI’S BRAIN IS READY'
+              : 'READ ONCE KOMPAS’S BRAIN IS READY'
             : 'PDF OR WORD'}
         </p>
         {file ? (

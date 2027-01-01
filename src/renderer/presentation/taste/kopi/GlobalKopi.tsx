@@ -144,7 +144,7 @@ export function KopiProvider({
           data-hidden={hidden || undefined}
           inert={hidden || undefined}
         >
-          <Stage label="Kopi">
+          <Stage label="Kompas">
             <SkillChat
               topic={shown.topic}
               skills={current ? shown.skills : []}

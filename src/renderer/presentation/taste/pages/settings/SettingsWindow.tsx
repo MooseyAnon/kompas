@@ -47,7 +47,7 @@ function CharacterSettings() {
   return (
     <div className="taste-settings-character">
       <p>
-        Slide to try each look on. Kopi wears the one you pick everywhere she
+        Slide to try each look on. Kompas wears the one you pick everywhere she
         shows up.
       </p>
       <HoodPicker value={hood} onChange={pick} />

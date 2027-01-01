@@ -550,7 +550,7 @@ export function RoleDeck({
           className="taste-generate"
           data-state={cv}
           disabled={!detail || cv !== 'idle' || cvBusy}
-          title={cvBusy ? 'Kopi writes one CV at a time' : undefined}
+          title={cvBusy ? 'Kompas writes one CV at a time' : undefined}
           onClick={generateCv}
         >
           <Sparkles />

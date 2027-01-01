@@ -168,7 +168,7 @@ export function Opening({ onSkip }: { onSkip: () => void }) {
       <div className="a-bloom" aria-hidden="true" />
       <div className="a-tile" aria-hidden="true">
         <div className="a-tile-count">
-          <span className="a-tile-label">Kopi found</span>
+          <span className="a-tile-label">Kompas found</span>
           <span className="a-tile-roll">
             {COUNT.map((count) => (
               <span key={count}>{count}</span>

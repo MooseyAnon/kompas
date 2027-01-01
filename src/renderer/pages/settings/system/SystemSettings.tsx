@@ -157,7 +157,7 @@ export function SystemSettings({
       {showLookSwitch && (
         <Card padding="compact" className="system-theme">
           <div>
-            <h3>Taste look</h3>
+            <h3>New Kompas look</h3>
             <p>
               Try the new look. Some of its pages are still being made; you can
               come back to this one at any time. Replaying onboarding saves your
@@ -170,7 +170,7 @@ export function SystemSettings({
               data-testid="system-try-taste"
               onClick={() => saveTheme('taste')}
             >
-              Try Taste
+              Try the new look
             </Button>
             <Button
               variant="ghost"

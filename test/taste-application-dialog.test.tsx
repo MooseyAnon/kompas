@@ -139,13 +139,13 @@ describe('what the dialog shows', () => {
     ]);
   });
 
-  it('ticks what you’ve told Kopi since', () => {
+  it('ticks what you’ve told Kompas since', () => {
     const asks = requirementsOf(role(2), 'Skills: Motion');
 
     expect(asks.find((ask) => ask.text === 'Motion')?.shown).toBe(true);
   });
 
-  it('without a scored match, ticks only what you’ve told Kopi', () => {
+  it('without a scored match, ticks only what you’ve told Kompas', () => {
     const unscored = role(
       2,
       {},
@@ -234,7 +234,7 @@ describe('what the dialog shows', () => {
     ]);
   });
 
-  it('tags steps Kopi found in your inbox', () => {
+  it('tags steps Kompas found in your inbox', () => {
     const stages = [
       stage(4, 0, 'applied', 3),
       stage(4, 1, 'interview', 9, 'email'),
@@ -447,7 +447,7 @@ describe('the application dialog', () => {
     expect(host.textContent).toContain('your profile shows 3 of 3');
   });
 
-  it('has Kopi ask about what your profile doesn’t show yet', async () => {
+  it('has Kompas ask about what your profile doesn’t show yet', async () => {
     await show(1);
 
     const request = kopiAsked.get('application') as {
@@ -526,9 +526,9 @@ describe('the application dialog', () => {
 
     expect(shown).toEqual([
       ['Track automatically', 'I’ve heard back'],
-      ['Open the email', 'Draft a reply with Kopi'],
+      ['Open the email', 'Draft a reply with Kompas'],
       ['Practise a mock interview', 'Add to calendar'],
-      ['Talk it through with Kopi', 'Open the email'],
+      ['Talk it through with Kompas', 'Open the email'],
       ['Ask for feedback', 'See similar roles'],
       ['See similar roles'],
     ]);
@@ -578,7 +578,7 @@ describe('the application dialog', () => {
     expect(host.querySelector('.taste-pill')?.textContent).toBe('Interview');
   });
 
-  it('walks Kopi back up when the status moves back', async () => {
+  it('walks Kompas back up when the status moves back', async () => {
     await show(2);
     const titles = () =>
       [...host.querySelectorAll('.taste-timeline-title')].map((title) =>

@@ -171,7 +171,7 @@ describe('Taste onboarding', () => {
     await click(button('Carry on while it downloads'));
     await advance();
     expect(text()).toContain('Pass me your CV.');
-    expect(text()).toContain('Kopi’s brain: downloading…');
+    expect(text()).toContain('Kompas’s brain: downloading…');
 
     // It lands while they're on another step: the tag says so, and the
     // waiting CV is read, without a click or a jump elsewhere.
@@ -180,7 +180,7 @@ describe('Taste onboarding', () => {
     expect(calls('retry')).toHaveLength(0);
     modelReady = true;
     await advance(4000);
-    expect(text()).toContain('Kopi’s brain is ready ✨');
+    expect(text()).toContain('Kompas’s brain is ready ✨');
     expect(calls('retry')[0].payload).toEqual({ importId: id(8) });
     expect(text()).toContain('we won’t use this on your CV');
     await advance(5000);
@@ -207,7 +207,7 @@ describe('Taste onboarding', () => {
       page.container.querySelector<HTMLElement>('.taste-ob-brain-tag')!,
     );
     await advance();
-    expect(text()).toContain('A brain for Kopi.');
+    expect(text()).toContain('A brain for Kompas.');
   });
 
   it('fills in the name and place from the CV once it has been read', async () => {
@@ -261,7 +261,7 @@ describe('Taste onboarding', () => {
 });
 
 describe('Taste onboarding intro', () => {
-  it('opens with the cards, which scatter and wrap around Kopi', async () => {
+  it('opens with the cards, which scatter and wrap around Kompas', async () => {
     vi.useFakeTimers();
     await show();
     const intro = page.container.querySelector('.taste-intro-cards')!;
@@ -272,7 +272,7 @@ describe('Taste onboarding intro', () => {
     expect(button('Let’s go!')).toBeUndefined();
   });
 
-  it('hands the opening over to the teaser and ends on Kopi', async () => {
+  it('hands the opening over to the teaser and ends on Kompas', async () => {
     vi.useFakeTimers();
     await show();
     const opening = page.container.querySelector('.taste-intro-cards')!;
@@ -309,7 +309,7 @@ describe('Taste onboarding intro', () => {
     expect(teaser.querySelector('.b-end-kopi')).not.toBeNull();
     await click(button('Let’s go!'));
     await act(async () => vi.advanceTimersByTime(400));
-    expect(text()).toContain('A brain for Kopi.');
+    expect(text()).toContain('A brain for Kompas.');
   });
 
   it('waits while the window is in the background', async () => {

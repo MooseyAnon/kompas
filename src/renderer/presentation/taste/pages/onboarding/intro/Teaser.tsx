@@ -4,7 +4,7 @@ import { Companion } from '../../../companion/Companion';
 import { HOODS } from '../../../companion/hoods';
 import dance from '../../../companion/poses/tomato-dance.gif';
 import { JellyButton } from '../../../JellyButton';
-import wordmark from '../assets/kopi-wordmark.png';
+import wordmark from '../assets/kompas-wordmark.png';
 import megaphone from '../assets/megaphone.png';
 import { MiniRole } from './MiniRole';
 import { INTRO_ROLES } from './roles';
@@ -178,7 +178,7 @@ export function Teaser({ onBegin, skipped }: TeaserProps) {
       ))}
 
       <div className="b-ask taste-intro-bubble" aria-hidden="true">
-        <p className="b-ask-label">Tell Kopi what you’re after</p>
+        <p className="b-ask-label">Tell Kompas what you’re after</p>
         <p className="b-ask-text">
           <span className="b-ask-typed">
             Design roles in London, grad level

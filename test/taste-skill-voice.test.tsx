@@ -125,7 +125,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('answering Kopi out loud', () => {
+describe('answering Kompas out loud', () => {
   it('records, says why the words didn’t come, and retries without re-recording', async () => {
     await act(async () => root.render(<SkillChat skills={['CAD']} />));
     await act(async () => {

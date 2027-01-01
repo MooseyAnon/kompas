@@ -3,7 +3,7 @@ import cardFan from '../../assets/card-fan.png';
 import discoBall from '../../assets/disco-ball.png';
 import gradCap from '../../assets/grad-cap.png';
 import highlighter from '../../assets/highlighter.png';
-import kopiCup from '../../assets/kopi-cup.png';
+import kompasCup from '../../assets/kompas-cup.png';
 import laptop from '../../assets/laptop.png';
 import pen from '../../assets/pen.png';
 import revealPanel from '../../assets/reveal-panel.png';
@@ -60,7 +60,7 @@ export function RevealScreen({
         delay={0.5}
       />
       <Float
-        src={kopiCup}
+        src={kompasCup}
         left={1552}
         top={377}
         width={176}

@@ -6,11 +6,11 @@ const READY_SHOWN_MS = 5000;
 
 /** What the tag says for each thing setup might have found. */
 const SAYS: Record<Found['state'], string> = {
-  looking: 'Checking on Kopi’s brain…',
-  'no-ollama': 'Kopi’s brain: not set up yet',
-  'no-model': 'Kopi’s brain: downloading…',
-  'wrong-model': 'Kopi’s brain: needs a different model',
-  ready: 'Kopi’s brain is ready ✨',
+  looking: 'Checking on Kompas’s brain…',
+  'no-ollama': 'Kompas’s brain: not set up yet',
+  'no-model': 'Kompas’s brain: downloading…',
+  'wrong-model': 'Kompas’s brain: needs a different model',
+  ready: 'Kompas’s brain is ready ✨',
 };
 
 /**

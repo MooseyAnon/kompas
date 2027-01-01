@@ -6,7 +6,7 @@ import balloonTestTube from '../../assets/balloon-test-tube.png';
 import discoBall from '../../assets/disco-ball.png';
 import gradCap from '../../assets/grad-cap.png';
 import highlighter from '../../assets/highlighter.png';
-import kopiCup from '../../assets/kopi-cup.png';
+import kompasCup from '../../assets/kompas-cup.png';
 import laptop from '../../assets/laptop.png';
 import pen from '../../assets/pen.png';
 import starCharm from '../../assets/star-charm.png';
@@ -86,7 +86,7 @@ export function Searching({
         drift={110}
       />
       <Float
-        src={kopiCup}
+        src={kompasCup}
         left={1500}
         top={430}
         width={176}

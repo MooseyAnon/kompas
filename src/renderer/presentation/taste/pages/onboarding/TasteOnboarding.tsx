@@ -10,7 +10,7 @@ import { readHood, saveHood, type HoodId } from '../../companion/hoods';
 import { aimSearch, startSearch } from '../../search/searchSetup';
 import { Stage } from '../../Stage';
 import { WindowDrag } from '../../WindowDrag';
-import wordmark from './assets/kopi-wordmark.png';
+import wordmark from './assets/kompas-wordmark.png';
 import { BrainTag } from './BrainTag';
 import { Finale } from './Finale';
 import { Intro } from './intro/Intro';
@@ -256,7 +256,7 @@ export function TasteOnboarding({
       <SetupBackdrop />
       <Stage label="Getting started" width={FRAME_WIDTH} height={FRAME_HEIGHT}>
         {step !== 'intro' && !finale && (
-          <img className="taste-ob-wordmark" src={wordmark} alt="Kopi" />
+          <img className="taste-ob-wordmark" src={wordmark} alt="Kompas" />
         )}
         {finale && <Finale onDone={onComplete} />}
         <div

@@ -183,9 +183,9 @@ export function BrainStep({
 
   return (
     <div className="taste-ob-step taste-ob-brain">
-      <Heading title="A brain for *Kopi*." />
+      <Heading title="A brain for *Kompas*." />
       <p className="taste-ob-lede">
-        Kopi thinks with Ollama, right on your computer. No cloud, no snooping
+        Kompas thinks with Ollama, right on your computer. No cloud, no snooping
         🤫
       </p>
 
@@ -242,7 +242,7 @@ export function BrainStep({
           </Task>
           <Task
             number={3}
-            title="Download Kopi’s brain"
+            title="Download Kompas’s brain"
             done={ready}
             current={current === 3 && !ready}
           >
@@ -268,7 +268,7 @@ export function BrainStep({
         <ol className="taste-ob-tasks" start={4}>
           <Task
             number={4}
-            title="Let Kopi hear you"
+            title="Let Kompas hear you"
             done={mic === 'heard'}
             current={mic === 'listening'}
           >

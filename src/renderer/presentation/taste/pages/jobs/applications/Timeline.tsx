@@ -10,10 +10,10 @@ export const ACTION_LABEL: Record<StepAction, (company: string) => string> = {
   trackAutomatically: () => 'Track automatically',
   heardBack: () => 'I’ve heard back',
   openEmail: () => 'Open the email',
-  draftReply: () => 'Draft a reply with Kopi',
+  draftReply: () => 'Draft a reply with Kompas',
   practiseInterview: () => 'Practise a mock interview',
   addToCalendar: () => 'Add to calendar',
-  talkItThrough: () => 'Talk it through with Kopi',
+  talkItThrough: () => 'Talk it through with Kompas',
   askForFeedback: () => 'Ask for feedback',
   seeSimilarRoles: () => 'See similar roles',
 };

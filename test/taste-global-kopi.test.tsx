@@ -103,7 +103,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('one Kopi above every page', () => {
+describe('one Kompas above every page', () => {
   it('keeps her question when you move on to another role', async () => {
     await show('home', [role(1, ['CAD'])]);
     await wait(4000);

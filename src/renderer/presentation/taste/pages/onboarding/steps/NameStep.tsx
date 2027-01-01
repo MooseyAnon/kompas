@@ -71,7 +71,7 @@ export function NameStep({
         line={
           value.trim()
             ? `Nice to meet you, ${value.trim()}! 🫶`
-            : 'I’m Kopi, btw 👋'
+            : 'I’m Kompas, btw 👋'
         }
         cheer={value.trim() ? 'named' : ''}
       />

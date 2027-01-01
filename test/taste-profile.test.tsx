@@ -236,7 +236,7 @@ describe('Taste profile page and navigation', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reads a CV that waited for Kopi’s brain once the download lands', async () => {
+  it('reads a CV that waited for Kompas’s brain once the download lands', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
     let modelReady = false;
     const answer = backend.getMockImplementation()!;

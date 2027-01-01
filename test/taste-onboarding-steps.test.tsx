@@ -56,7 +56,7 @@ describe('Taste brain step', () => {
   it('picks the model Ollama has, ticks the checklist off and moves on', async () => {
     const onNext = await showBrain();
 
-    expect(page.container.textContent).toContain('A brain for Kopi.');
+    expect(page.container.textContent).toContain('A brain for Kompas.');
     expect(page.container.textContent).toContain('ollama pull qwen3.5:4b');
     expect(page.container.textContent).toContain(
       'qwen3.5:4b model, about 3.4 GB',
@@ -233,7 +233,7 @@ describe('Taste setup steps', () => {
     expect(page.container.textContent).toContain(
       'we won’t use this on your CV',
     );
-    expect(page.container.textContent).toContain('I’m Kopi, btw 👋');
+    expect(page.container.textContent).toContain('I’m Kompas, btw 👋');
 
     await act(async () => page.root.render(<Name fromCv="Sam Rivers" />));
     const input = page.container.querySelector('input')!;

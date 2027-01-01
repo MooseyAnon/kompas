@@ -211,7 +211,7 @@ function doneStep(
     status,
     label: stepDate(stage.occurredAt),
     title: titles[status],
-    detail: fromEmail ? 'Kopi spotted it in your inbox' : details[status],
+    detail: fromEmail ? 'Kompas spotted it in your inbox' : details[status],
     fromEmail,
     actions: [],
   };

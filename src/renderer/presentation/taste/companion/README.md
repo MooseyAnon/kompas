@@ -14,7 +14,8 @@ allow `eval`.
 | `hoods.ts` | The hood list shown in the picker, and the saved pick (`kompas.taste.hood` in local storage). |
 | `Companion.tsx` | Plays one hood: idle with a fidget every few loops, walking, or held still. It also shows the still frame when reduced motion is on. |
 | `HoodPicker.tsx` | Character select: slide through the hoods with the arrows, the arrow keys or a swipe. |
-| `poses/` | Stand-alone GIF poses used in onboarding. |
+| `Pose.tsx` | Plays a one-off pose that loops on its own, like `tomato-cheek` (hands on her cheeks, blinking) on the caught-up card. |
+| `poses/` | The poses: `tomato-dance.gif` for onboarding, and `tomato-cheek.json` with its PNG for `Pose`. |
 
 To add a hood, put its PNG in `art/` and add its layer to `hoods.json`.
 Give the layer the same `ind` and `parent` as the other hoods, then add the

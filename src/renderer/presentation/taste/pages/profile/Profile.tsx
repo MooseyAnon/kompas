@@ -950,10 +950,13 @@ function Skills({
 export function Profile({
   celebrate = false,
   onCelebrated,
+  onPractiseInterview,
 }: {
   /** Just finished for the day: throw a little party. */
   celebrate?: boolean;
   onCelebrated?: () => void;
+  /** Opens interview practice, from an application's dialog. */
+  onPractiseInterview?: () => void;
 } = {}) {
   const { data, failed, reload } = useProfileData();
   const [now, setNow] = useState(() => new Date());
@@ -1055,6 +1058,16 @@ export function Profile({
               onIndex={(index) => setViewing({ ...viewing, index })}
               onClose={() => setViewing(null)}
               onChanged={() => void reload()}
+              later={
+                onPractiseInterview
+                  ? {
+                      practiseInterview: () => {
+                        setViewing(null);
+                        onPractiseInterview();
+                      },
+                    }
+                  : undefined
+              }
             />
           )}
           {celebrate && <Celebration onDone={() => onCelebrated?.()} />}

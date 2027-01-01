@@ -1,0 +1,493 @@
+/* "Find / your next thing": a retro desktop window, made of the app's
+   frosted glass, floating over the sky with the companion beside it. */
+
+.taste-find-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: #cfe0fb66;
+  backdrop-filter: blur(6px);
+  animation: taste-find-fade 0.2s ease-out;
+}
+
+@keyframes taste-find-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.taste-find {
+  --mono: 'Taste Space Mono', ui-monospace, monospace;
+  position: relative;
+  width: 1120px;
+  overflow: hidden;
+  border: 3px solid #ffffffe6;
+  border-radius: 26px;
+  background: linear-gradient(150deg, #f7faffe6, #e4ecfbd9 45%, #f1efffe6);
+  box-shadow:
+    10px 12px 0 #0565f71f,
+    0 30px 60px #1d3b6433,
+    inset 0 0 18px #ffffffd9;
+  font: 400 20px var(--taste-font);
+  color: var(--taste-ink, #09090b);
+  animation: taste-find-open 0.4s cubic-bezier(0.2, 0.8, 0.3, 1.15);
+}
+
+@keyframes taste-find-open {
+  from {
+    scale: 0.85;
+    opacity: 0;
+    translate: -200px 200px;
+  }
+}
+
+/* Title bar: a strip of glass with mono caps and square buttons. */
+.taste-find-title {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 18px 0 28px;
+  border-bottom: 2px solid #ffffff;
+  background: linear-gradient(#ffffffb3, #dde8fbb3);
+}
+
+.taste-find-title h2 {
+  flex: 1;
+  margin: 0;
+  font: 400 24px var(--mono);
+  letter-spacing: 3px;
+  color: #33406a;
+}
+
+.taste-find-window-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.taste-find-window-buttons button {
+  display: grid;
+  place-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 2px solid #33406a;
+  border-radius: 6px;
+  background: #ffffffcc;
+  box-shadow: 2px 2px 0 #33406a;
+  color: #33406a;
+  cursor: pointer;
+}
+
+.taste-find-window-buttons button:active {
+  translate: 2px 2px;
+  box-shadow: none;
+}
+
+.taste-find-window-buttons svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 3;
+}
+
+.taste-find-form {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 26px 36px 28px;
+}
+
+.taste-find-search h3,
+.taste-find-field legend {
+  margin: 0 0 10px;
+  padding: 0;
+  font: 700 26px var(--taste-font);
+  letter-spacing: -0.6px;
+}
+
+/* The big search box: the glossy magnifier, a divider, then the roles. */
+.taste-find-searchbox {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 84px;
+  box-sizing: border-box;
+  padding: 12px 22px;
+  border: 2px solid #ffffff;
+  border-radius: 16px;
+  background: #ffffffd9;
+  box-shadow:
+    inset 0 2px 6px #1d3b6414,
+    0 4px 12px #4768871f;
+}
+
+.taste-find-searchbox > img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  padding-right: 16px;
+  border-right: 2px solid #c9d5f1;
+}
+
+.taste-find-searchbox .taste-find-field {
+  flex: 1;
+}
+
+.taste-find-quiet,
+.taste-find-searchbox .taste-find-field legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.taste-find-searchbox .taste-find-chips {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.taste-find-searchbox .taste-find-chips {
+  min-height: 60px;
+  padding: 0;
+}
+
+.taste-find-searchbox input {
+  height: 52px;
+  font-size: 26px;
+}
+
+.taste-find-section {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  font: 400 19px var(--mono);
+  letter-spacing: 2.5px;
+  color: #33406a;
+}
+
+.taste-find-section::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: #c9d5f1;
+}
+
+.taste-find-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 40px;
+}
+
+.taste-find-columns > div {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.taste-find-columns > div + div {
+  padding-left: 40px;
+  border-left: 2px solid #c9d5f1;
+}
+
+.taste-find-field {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.taste-find-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 2px solid #ffffff;
+  border-radius: 12px;
+  background: #ffffffbf;
+  box-shadow: 3px 3px 0 #0565f71f;
+}
+
+.taste-find-chips input {
+  flex: 1;
+  min-width: 180px;
+  height: 38px;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 500 20px var(--taste-font);
+  color: inherit;
+}
+
+.taste-find-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(#3d8bff, #0565f7);
+  font: 600 18px var(--taste-font);
+  color: white;
+  box-shadow: inset 0 2px 3px #ffffff66;
+}
+
+.taste-find-chip button {
+  display: grid;
+  place-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #ffffff33;
+  color: white;
+  cursor: pointer;
+}
+
+.taste-find-chip svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+}
+
+.taste-find-ideas {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  margin: 0;
+  padding: 6px;
+  border: 2px solid #ffffff;
+  border-radius: 12px;
+  background: #ffffffef;
+  box-shadow: 0 12px 28px #1d3b6433;
+  list-style: none;
+}
+
+.taste-find-ideas button {
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: 500 19px var(--taste-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.taste-find-ideas button:hover {
+  background: #eef4ff;
+}
+
+/* Checkbox buttons, like the reference: ticked ones turn blue. */
+.taste-find-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.taste-find-toggles button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 16px;
+  border: 2px solid #ffffff;
+  border-radius: 10px;
+  background: #ffffffbf;
+  box-shadow: 3px 3px 0 #33406a26;
+  font: 500 19px var(--taste-font);
+  color: #33406a;
+  cursor: pointer;
+}
+
+.taste-find-toggles button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.taste-find-toggles button[aria-pressed='true'] {
+  border-color: #0565f7;
+  background: #e6f0ff;
+  box-shadow: 3px 3px 0 #0565f7;
+  color: #0447b5;
+}
+
+.taste-find-hint {
+  margin: -10px 0 0;
+  font: 400 17px var(--mono);
+  color: #5a6485;
+}
+
+.taste-find-footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 20px;
+  border-top: 2px solid #c9d5f1;
+}
+
+.taste-find-footer > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.taste-find-note {
+  margin: 0;
+  font: 400 17px var(--mono);
+  color: #5a6485;
+}
+
+.taste-find-status {
+  margin: 0;
+  font: 600 18px var(--taste-font);
+  color: #b42318;
+}
+
+.taste-find-reset {
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid currentColor;
+  background: none;
+  font: 400 17px var(--mono);
+  color: #33406a;
+  cursor: pointer;
+}
+
+.taste-find-footer .taste-jelly svg {
+  width: 20px;
+  height: 20px;
+  margin-left: 6px;
+}
+
+.taste-find-loading {
+  margin: 80px 0;
+  text-align: center;
+  font: 400 24px var(--mono);
+  color: #5a6485;
+}
+
+.taste-find-chips:focus-within {
+  border-color: #f36fae;
+}
+
+.taste-find-chips input:focus-visible {
+  outline: 0;
+}
+
+.taste-find button:focus-visible {
+  outline: 3px solid #f36fae;
+  outline-offset: 2px;
+}
+
+/* The companion, free to be dragged anywhere, with a speech bubble. */
+.taste-find-buddy {
+  position: absolute;
+  z-index: 21;
+  width: 190px;
+  cursor: grab;
+  touch-action: none;
+  animation: taste-find-bob 3.2s ease-in-out infinite;
+}
+
+.taste-find-buddy[data-held] {
+  cursor: grabbing;
+  animation: none;
+  rotate: -6deg;
+  scale: 1.06;
+}
+
+.taste-find-buddy .taste-companion {
+  width: 190px;
+}
+
+@keyframes taste-find-bob {
+  50% {
+    translate: 0 -12px;
+  }
+}
+
+.taste-find-bubble {
+  position: absolute;
+  left: 120px;
+  top: -40px;
+  width: 170px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 2px solid #ffffff;
+  border-radius: 16px;
+  background: #ffffffe6;
+  box-shadow: 4px 4px 0 #0565f72e;
+  font:
+    400 20px/1.25 'Taste Space Mono',
+    ui-monospace,
+    monospace;
+  text-align: center;
+  color: #33406a;
+  user-select: none;
+}
+
+.taste-find-bubble::after {
+  content: '';
+  position: absolute;
+  left: 22px;
+  bottom: -12px;
+  border: 12px solid transparent;
+  border-top-color: #ffffffe6;
+  border-bottom: 0;
+}
+
+/* The launcher: the glossy magnifier, above the CV folder. */
+.taste-find-launch {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin: 0 0 14px 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.taste-find-launch img {
+  width: 104px;
+  height: auto;
+  filter: drop-shadow(0 10px 12px #1f5fd440);
+  transition:
+    rotate 0.2s,
+    scale 0.2s;
+}
+
+.taste-find-launch:hover img {
+  rotate: -10deg;
+  scale: 1.08;
+}
+
+.taste-find-launch span {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: #ffffffb3;
+  font: 700 18px var(--taste-font);
+  color: var(--taste-ink, #09090b);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .taste-find-backdrop,
+  .taste-find,
+  .taste-find-buddy {
+    animation: none;
+  }
+}

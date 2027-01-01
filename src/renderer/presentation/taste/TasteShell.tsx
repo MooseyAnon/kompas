@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { JobDiscovery } from './pages/home/JobDiscovery';
 import { TasteOnboarding } from './pages/onboarding/TasteOnboarding';
 import { TasteNav } from './nav/TasteNav';
 import { Placeholder } from './Placeholder';
@@ -13,10 +14,12 @@ export type TastePage = 'home' | 'profile';
 
 /**
  * The Taste theme. Until setup is done it shows Taste's onboarding, and
- * again whenever someone replays it. Then pages open on top of each other;
- * the yellow button goes back one, green goes home and red opens Profile.
+ * again whenever someone replays it; either way the app then opens with a
+ * dawn. Pages open on top of each other; the yellow button goes back one,
+ * green goes home and red opens Profile. Home (job discovery) stays
+ * mounted underneath, so the deck keeps its place while Profile is open.
  *
- * Each page arrives in its own change; until then it shows a placeholder.
+ * Profile arrives in its own change; until then it shows a placeholder.
  */
 export function TasteShell({
   setupDone,
@@ -31,33 +34,63 @@ export function TasteShell({
   const [replaying, setReplaying] = useState(isReplayWanted);
   useEffect(() => onReplayOnboarding(() => setReplaying(true)), []);
 
+  // Fresh out of onboarding: night brightens into the sky, and the deck
+  // shows how to swipe.
+  const [justOnboarded, setJustOnboarded] = useState(false);
+  const [rising, setRising] = useState(false);
+
+  function finishOnboarding() {
+    setJustOnboarded(true);
+    setRising(true);
+  }
+
   const open = (next: TastePage) =>
     setPages((stack) =>
       stack[stack.length - 1] === next ? stack : [...stack, next],
     );
   const back = () => setPages((stack) => stack.slice(0, -1));
 
-  if (!setupDone) return <TasteOnboarding onComplete={onSetupDone} />;
+  if (!setupDone)
+    return (
+      <TasteOnboarding
+        onComplete={() => {
+          finishOnboarding();
+          onSetupDone();
+        }}
+      />
+    );
   if (replaying)
     return (
       <TasteOnboarding
         replay
         onComplete={() => {
           finishReplay();
+          finishOnboarding();
           setReplaying(false);
         }}
       />
     );
 
   return (
-    <div className="taste-shell" data-testid="taste-shell">
+    <div
+      className="taste-shell"
+      data-testid="taste-shell"
+      data-dawn={rising || undefined}
+    >
       <WindowDrag />
       <Sky area={page === 'profile' ? 'profile' : 'discovery'} />
 
-      <div className="taste-page">
-        {page === 'home' && <Placeholder title="Home" />}
-        {page === 'profile' && <Placeholder title="Profile" />}
+      <div className="taste-page" hidden={page !== 'home'}>
+        <JobDiscovery
+          tutorial={justOnboarded}
+          onDoneForDay={() => open('profile')}
+        />
       </div>
+      {page === 'profile' && (
+        <div className="taste-page">
+          <Placeholder title="Profile" />
+        </div>
+      )}
 
       <TasteNav
         page={page}
@@ -65,6 +98,14 @@ export function TasteShell({
         onHome={() => setPages(['home'])}
         onProfile={() => open('profile')}
       />
+
+      {rising && (
+        <div
+          className="taste-dawn"
+          aria-hidden="true"
+          onAnimationEnd={() => setRising(false)}
+        />
+      )}
     </div>
   );
 }

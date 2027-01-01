@@ -36,6 +36,11 @@ vi.mock(
   }),
 );
 
+// Job discovery has its own tests; here Home only needs to show.
+vi.mock('../src/renderer/presentation/taste/pages/home/JobDiscovery', () => ({
+  JobDiscovery: () => <h1>Home</h1>,
+}));
+
 vi.mock('../src/renderer/pages/onboarding/Onboarding', () => ({
   Onboarding: () => <div data-testid="classic-onboarding" />,
 }));
@@ -85,7 +90,10 @@ function button(name: string): HTMLButtonElement {
 }
 
 function heading(): string | undefined {
-  return container.querySelector('h1')?.textContent ?? undefined;
+  return (
+    container.querySelector('.taste-page:not([hidden]) h1')?.textContent ??
+    undefined
+  );
 }
 
 describe('Taste shell', () => {
@@ -103,6 +111,8 @@ describe('Taste shell', () => {
     expect(shown('taste-shell')).toBe(true);
     expect(shown('classic-shell')).toBe(false);
 
+    // Profile is still a placeholder, with a way back.
+    await act(async () => button('Profile').click());
     await act(async () => button('Use the classic look').click());
     expect(shown('classic-shell')).toBe(true);
     expect(readTheme()).toBe('meadow');
@@ -140,6 +150,15 @@ describe('Taste shell', () => {
 
     await act(async () => button('Finish onboarding').click());
     expect(shown('taste-shell')).toBe(true);
+    expect(container.querySelector('.taste-dawn')).not.toBeNull();
+  });
+
+  it('opens without the dawn when simply starting the app again', async () => {
+    saveTheme('taste');
+    await renderApp();
+
+    expect(shown('taste-shell')).toBe(true);
+    expect(container.querySelector('.taste-dawn')).toBeNull();
   });
 
   it('replays Taste onboarding, then opens the Taste shell', async () => {

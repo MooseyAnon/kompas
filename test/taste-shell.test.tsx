@@ -70,6 +70,25 @@ vi.mock('../src/renderer/pages/interviews/InterviewsPage', () => ({
     </>
   ),
 }));
+// The settings window has its own tests; here it only needs to open.
+vi.mock(
+  '../src/renderer/presentation/taste/pages/settings/SettingsWindow',
+  () => ({
+    SettingsWindow: ({
+      start,
+      onClose,
+    }: {
+      start?: string;
+      onClose: () => void;
+    }) => (
+      <div data-testid="taste-settings" data-start={start}>
+        <button type="button" onClick={onClose}>
+          Close settings
+        </button>
+      </div>
+    ),
+  }),
+);
 vi.mock('../src/renderer/presentation/taste/pages/onboarding/Finale', () => ({
   Finale: ({ onDone }: { onDone: () => void }) => (
     <button type="button" onClick={onDone}>
@@ -199,7 +218,7 @@ describe('Taste shell', () => {
     expect(heading()).toBe('Profile');
   });
 
-  it('sends Local AI set-up to the classic look until Taste has settings', async () => {
+  it('opens Settings on Local AI from interview practice', async () => {
     saveTheme('taste');
     await renderApp();
     await act(async () => button('Welcome back').click());
@@ -207,8 +226,14 @@ describe('Taste shell', () => {
     await act(async () => button('Practise a mock interview').click());
 
     await act(async () => button('Set up local AI').click());
-    expect(readTheme()).toBe('meadow');
-    expect(shown('classic-shell')).toBe(true);
+    const settings = () =>
+      container.querySelector('[data-testid="taste-settings"]');
+    expect(settings()?.getAttribute('data-start')).toBe('local-ai');
+    expect(readTheme()).toBe('taste');
+
+    await act(async () => button('Close settings').click());
+    expect(settings()).toBeNull();
+    expect(heading()).toBe('Interviews');
   });
 
   it('onboards someone new in the look they picked', async () => {

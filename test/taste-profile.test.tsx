@@ -5,6 +5,20 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('lottie-web/build/player/lottie_light', () => fakeLottie());
+
+// The settings window has its own tests; here it only needs to open and close.
+vi.mock(
+  '../src/renderer/presentation/taste/pages/settings/SettingsWindow',
+  () => ({
+    SettingsWindow: ({ onClose }: { onClose: () => void }) => (
+      <div data-testid="taste-settings">
+        <button type="button" onClick={onClose}>
+          Close settings
+        </button>
+      </div>
+    ),
+  }),
+);
 import type { Application } from '../src/shared/contracts/applications';
 import { TasteShell } from '../src/renderer/presentation/taste/TasteShell';
 import { salaryTag } from '../src/renderer/presentation/taste/pages/home/roleCard';
@@ -415,7 +429,7 @@ describe('Taste profile page and navigation', () => {
     expect(lifted()).toBe(-1);
   });
 
-  it('switches back to the classic look from the gear on the ID card', async () => {
+  it('opens Settings from the gear on the ID card', async () => {
     window.localStorage.setItem('kompas.theme', 'taste');
     await act(async () => root.render(<Shell welcome={false} />));
     await act(async () =>
@@ -423,15 +437,32 @@ describe('Taste profile page and navigation', () => {
         .querySelector<HTMLButtonElement>('[aria-label="Profile"]')!
         .click(),
     );
+    const settings = () =>
+      document.querySelector('[data-testid="taste-settings"]');
+    const kopiHidden = () =>
+      container.querySelector('.taste-kopi-layer')!.hasAttribute('data-hidden');
+    expect(settings()).toBeNull();
+    expect(kopiHidden()).toBe(false);
+
     await act(async () =>
       container
+        .querySelector<HTMLButtonElement>('.taste-id [aria-label="Settings"]')!
+        .click(),
+    );
+    expect(settings()).not.toBeNull();
+    expect(window.localStorage.getItem('kompas.theme')).toBe('taste');
+    // Kopi waits, so her bubble isn't over the window.
+    expect(kopiHidden()).toBe(true);
+
+    await act(async () =>
+      document
         .querySelector<HTMLButtonElement>(
-          '.taste-id [aria-label="Use the classic look"]',
+          '[data-testid="taste-settings"] button',
         )!
         .click(),
     );
-
-    expect(window.localStorage.getItem('kompas.theme')).toBe('meadow');
+    expect(settings()).toBeNull();
+    expect(kopiHidden()).toBe(false);
   });
 
   it('opens with their ID card dropping in, then dawn on the roles', async () => {

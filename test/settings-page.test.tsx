@@ -3,6 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsPage } from '../src/renderer/pages/settings/SettingsPage';
+import { SystemSettings } from '../src/renderer/pages/settings/system/SystemSettings';
 
 const api = vi.hoisted(() => ({
   getInferenceStatus: vi.fn(),
@@ -914,6 +915,21 @@ describe('active Settings', () => {
 
     expect(window.localStorage.getItem('kompas.theme')).toBe('taste');
     window.localStorage.removeItem('kompas.theme');
+  });
+
+  it("leaves out its look switch where Taste's settings show their own", async () => {
+    await act(async () =>
+      root.render(
+        <SystemSettings showLookSwitch={false} onOpenLocalAi={() => {}} />,
+      ),
+    );
+
+    expect(
+      container.querySelector('[data-testid="system-try-taste"]'),
+    ).toBeNull();
+    expect(
+      container.querySelector('[data-testid="system-details"]'),
+    ).not.toBeNull();
   });
 
   it('replays onboarding in the Taste look from System', async () => {
